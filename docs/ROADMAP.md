@@ -360,7 +360,7 @@ I need you to rebuild dielify."
   "Cancel all" downloads on PC and phone (cancelled songs aren't re-queued by playlist sync); Pillow 13 security
   fixes; valid keys never locked out; background jobs and settings survive errors; faster database access.
 
-## Next release (not published yet)
+## 0.9.18: Play button, phone sign-in lockout, phone tests (published 29 Nov)
 
 - YouTube playlist / album pages: the round button plays everything (it was a hidden "Download missing"); Shuffle.
 - A phone whose login was removed no longer locks its address out of signing in again.
