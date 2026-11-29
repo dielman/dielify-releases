@@ -615,10 +615,13 @@ async function viewCollection(type, id, from = "discover") {
           h("div", { class: "muted small" }, type.toUpperCase()), h("h1", {}, info.title),
           h("div", { class: "muted" }, info.artists.join(", ") || info.subtitle || "", ` · ${tracks.length} songs`),
           h("div", { class: "row", style: "margin-top:12px" },
-            h("button", { class: "primary", disabled: !missing, onclick: () => requestDownload({ type, id }) },
-              missing ? `Download ${missing === tracks.length ? "all" : missing + " missing"}` : "All in library"),
-            have.length ? h("button", { onclick: async () => playList(await Promise.all(have.map((i) => api(`/api/library/tracks/${i}`))), 0) },
-              `▶ Play ${have.length} downloaded`) : null))),
+            // Play everything: downloaded songs from the library, the rest streamed through the PC
+            // (Josh, 29 Nov: the round button here was "Download missing" with its words hidden)
+            ibtn("play", "Play", { class: "primary", title: "Play", disabled: !tracks.length,
+              onclick: () => playList(tracks.map(ytAsTrack), 0) }),
+            ibtn("shuffle", "Shuffle", { disabled: !tracks.length, onclick: () => playList(shuffle(tracks.map(ytAsTrack)), 0) }),
+            ibtn("download", missing ? `Download ${missing === tracks.length ? "all" : missing + " missing"}` : "All in library",
+              { disabled: !missing, onclick: () => requestDownload({ type, id }) })))),
       ytTrackTable(tracks));
   } catch (e) { failed(e); }
 }

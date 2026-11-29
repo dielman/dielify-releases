@@ -186,6 +186,8 @@ button.ib.on, .player button.thumb.on { color: var(--accent); }
 .hero .row button.primary { width: 56px; height: 56px; border-radius: 50%; padding: 0; font-size: 0; display: grid; place-items: center;
   box-shadow: 0 10px 24px rgba(0, 0, 0, .35); }
 .hero .row button.primary .ico.lead { width: 28px; height: 28px; margin: 0; vertical-align: 0; }
+/* a header button with only words keeps them (it used to become a blank circle) */
+.hero .row button.primary:not(:has(.ico)) { width: auto; height: auto; border-radius: var(--r-full); padding: 10px 20px; font-size: var(--fs-md); }
 .hero .row button:not(.primary) { background: rgba(255, 255, 255, .08); }
 .hero .row button:not(.primary):hover { background: rgba(255, 255, 255, .16); }
 .page-actions { margin: -6px 0 18px; }

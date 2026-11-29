@@ -440,7 +440,9 @@ fun YtCollectionScreen(vm: AppViewModel, name: String, key: String, load: suspen
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                // play everything: downloaded songs from the PC's library, the rest streamed
+                                BigPlay(enabled = c.tracks.isNotEmpty()) { vm.openItem(c.tracks.first(), c.tracks) }
                                 if (missing > 0) Button(onClick = { vm.download(c.info) }) {
                                     Icon(Icons.Filled.Download, null); Spacer(Modifier.width(4.dp))
                                     Text(if (missing == c.tracks.size) "Download all" else "Download $missing missing")
