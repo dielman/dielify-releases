@@ -223,7 +223,14 @@ def cmd_publish(args) -> None:
     man, sig = write_manifest(setup, url, args.notes, key, apk, apk_url)
     print(f"Signed manifest for {__version__}: {man}")
     files = [str(setup), str(man), str(sig)] + ([str(apk)] if apk else [])
-    subprocess.run([gh, "release", "create", tag, *files, "--repo", repo,
+    # The tag goes on this release's own commit. Without --target, GitHub put it on main's tip (8 Nov), and
+    # its Releases page sorts by the tag's commit date: 0.9.11-0.9.18 were listed below 0.9.5 (Josh, 29 Nov).
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+    on_github = subprocess.run(["git", "branch", "-r", "--contains", head], cwd=ROOT, capture_output=True,
+                               text=True).stdout.strip()
+    if not on_github:  # GitHub needs the commit to put the tag on it
+        subprocess.run(["git", "push", "origin", "HEAD"], cwd=ROOT, check=True)
+    subprocess.run([gh, "release", "create", tag, *files, "--repo", repo, "--target", head,
                     "--title", f"Dielify {__version__}", "--notes", args.notes or f"Dielify {__version__}"],
                    check=True)
     print(f"Published {tag}. Installed copies will offer it within a day (or via Check for updates).")
