@@ -42,3 +42,19 @@ library, playlists and YouTube artist pages.
 - Phone only: keep on this phone (offline), cast to speakers (needs Google's Cast library, which the PC window
   can't use; the PC can send music to a phone or TV with Play on), home-screen widget, sign a TV in with the camera.
 - Removed on purpose everywhere: lyrics, crossfade, "From around the web".
+
+## Built (29 Nov, not released yet)
+
+All 9 gaps, Josh: "Build all 9".
+
+| # | What was built | Checked |
+|---|---|---|
+| 1 | PC: navigator.mediaSession (song, artist, cover, play/pause, next, previous, seek) for Windows' media overlay and media keys; WebView2 started with HardwareMediaKeyHandling. Follows whichever device is playing. | Browser: metadata, state and actions. Not yet: real keys in the installed app (Josh) |
+| 2 | PC: the list and place are saved and come back paused after a restart (nothing loads until Play). Phone: the same (LastSession), plus resume from a headset / car / system "play" while the app isn't running (onPlaybackResumption + MediaButtonReceiver). A list that played to the end restarts that song. | Browser (24 s -> resumed at 24 s); emulator (restored; headset play with the app closed -> PLAYING) |
+| 3 | Go to album / artist: PC player bar (click title / artist) and Now playing; phone Now playing (tap, or the buttons); TV Now playing buttons. Library first (songs now carry album_id / artist_id), else YouTube Music. | Browser (library + YouTube songs); emulator (Go to album) |
+| 4 | Phone: make smart playlists and change their rules (SmartEditorDialog). | Emulator |
+| 5 | Phone: parents allow / refuse kids' download requests (Downloads > Waiting for your OK; GET/POST /api/approvals, own household's kids only). | Tests + emulator |
+| 6 | Android Auto / system controls: thumbs up (again = undo) and thumbs down (also skips). | Emulator: published as custom actions. Not yet: a car |
+| 7 | Liked songs: everyone gets a smart playlist of their thumbs-up songs, first in Playlists on every device (incl. the car's Playlists tab). Deleting it is remembered. | Tests |
+| 8 | PC tray: the song, Play/Pause, Next, Previous; the tray tooltip shows the song. | Menu built and checked without showing it |
+| 9 | PC keyboard shortcuts (Help > Keyboard shortcuts): Space, Ctrl+arrows, Shift+arrows, Ctrl+S / R / L / Q / P, /. | Browser |

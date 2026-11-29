@@ -367,6 +367,14 @@ I need you to rebuild dielify."
 - Phone app: Guava security fix; automatic tests (contract with the PC, logic, emulator flows) and a library
   vulnerability check before every release.
 
+## Next release (not published yet): feature parity (Josh, 29 Nov)
+
+- PC: media keys and Windows' media controls, tray controls, keyboard shortcuts, pick up where you left off,
+  go to album / artist from what's playing.
+- Phone: pick up where you left off (also from headphones / the car with the app closed), go to album / artist,
+  make and change smart playlists, parents allow kids' downloads. TV: go to album / artist. Car: thumbs.
+- Everyone: a Liked songs playlist of their thumbs-up songs. Details: docs/PARITY-1.0.md.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,

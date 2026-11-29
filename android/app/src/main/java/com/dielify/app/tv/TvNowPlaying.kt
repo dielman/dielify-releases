@@ -48,6 +48,7 @@ import com.dielify.app.ui.Bg
 import com.dielify.app.ui.formatDuration
 import com.dielify.app.ui.hexColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // 0.9.10: Now playing on the TV: the whole screen in the song's colours, big cover, the
 // controls (the remote's play/pause and skip buttons work too) and what plays next.
@@ -95,6 +96,21 @@ fun TvNowPlaying(vm: AppViewModel, nav: TvNav) {
                     TvIconButton(if (p.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat", 40.dp) { vm.cycleRepeat() }
                 }
                 LaunchedEffect(Unit) { delay(150); runCatching { playButton.requestFocus() } }
+                // go to the song's album / artist (Josh, 29 Nov: parity)
+                val goScope = androidx.compose.runtime.rememberCoroutineScope()
+                fun go(album: Boolean) = goScope.launch {
+                    when (val place = vm.placeOfPlaying(album)) {
+                        is com.dielify.app.ui.AppViewModel.Place.LibAlbum -> nav.open(TvPage.Album(place.id, place.name))
+                        is com.dielify.app.ui.AppViewModel.Place.LibArtist -> nav.open(TvPage.Artist(place.id, place.name))
+                        is com.dielify.app.ui.AppViewModel.Place.YtAlbum -> nav.open(TvPage.YtAlbum(place.id, place.name))
+                        is com.dielify.app.ui.AppViewModel.Place.YtArtist -> nav.open(TvPage.YtArtist(place.id, place.name))
+                        null -> vm.messages.tryEmit(if (album) "Couldn't find its album" else "Couldn't find the artist")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TvButton("Go to album") { go(true) }
+                    TvButton("Go to artist") { go(false) }
+                }
                 if (p.shuffle || p.repeat != Player.REPEAT_MODE_OFF) {
                     Text(listOfNotNull(if (p.shuffle) "Shuffle on" else null, when (p.repeat) {
                         Player.REPEAT_MODE_ONE -> "Repeating this song"; Player.REPEAT_MODE_ALL -> "Repeating the list"; else -> null

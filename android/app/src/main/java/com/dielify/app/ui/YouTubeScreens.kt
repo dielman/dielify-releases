@@ -489,6 +489,8 @@ fun SimilarScreen(vm: AppViewModel, page: Screen.SimilarPage) {
 @Composable
 fun DownloadsScreen(vm: AppViewModel) {
     var askCancelAll by remember { mutableStateOf(false) }
+    // a parent: kids' requests waiting for an OK (a child gets 403: nothing shown)
+    var forMe by remember { mutableStateOf<List<com.dielify.app.net.Approval>>(emptyList()) }
     var active by remember { mutableStateOf<DownloadList?>(null) }
     var finished by remember { mutableStateOf<List<Download>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -519,6 +521,7 @@ fun DownloadsScreen(vm: AppViewModel) {
                 active = a
                 vm.setDownloadCount(a.activeTotal ?: 0)
                 finished = vm.server.finishedDownloads().downloads
+                forMe = runCatching { vm.server.approvals().approvals }.getOrDefault(emptyList())
                 error = null
             } catch (e: ApiError) {
                 if (e.code == 401) vm.tokenRejected()
@@ -551,6 +554,35 @@ fun DownloadsScreen(vm: AppViewModel) {
                     Modifier.padding(16.dp), color = if (error != null) MaterialTheme.colorScheme.error
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (forMe.isNotEmpty()) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Section("Waiting for your OK")
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch {
+                                runCatching { forMe = vm.server.decideApprovals(forMe.map { it.id }, true).approvals }
+                                    .onFailure { vm.messages.tryEmit(it.message ?: "Couldn't do that") }
+                                tick++
+                            }
+                        }, modifier = Modifier.padding(end = 8.dp)) { Text("Allow all") }
+                    }
+                }
+                items(forMe, key = { "ok${it.id}" }) { a ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SmallText("${a.person} asked" + (a.artist?.let { " · $it" } ?: ""))
+                        }
+                        TextButton(onClick = {
+                            scope.launch { runCatching { forMe = vm.server.decideApprovals(listOf(a.id), false).approvals }; tick++ }
+                        }) { Text("No") }
+                        Button(onClick = {
+                            scope.launch { runCatching { forMe = vm.server.decideApprovals(listOf(a.id), true).approvals }; tick++ }
+                        }) { Text("Allow") }
+                    }
+                }
             }
             if (asked.isNotEmpty()) {
                 item { Section("Waiting for a parent's OK") }

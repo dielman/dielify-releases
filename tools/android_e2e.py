@@ -112,10 +112,37 @@ def type_into(label: str, text: str) -> None:
     adb("shell", "input", "text", text.replace(" ", "%s"))
 
 
+def to_tabs() -> None:
+    """Back until the bottom tabs show (pages like an album hide them)."""
+    for _ in range(6):
+        if any(n["text"] == "Downloads" or n["desc"] == "Downloads" for n in screen()):
+            return
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.8)
+
+
 def media_state() -> str:
     out = adb("shell", "dumpsys", "media_session", check=False)
     m = re.search(r"package=" + re.escape(APP) + r".*?state=PlaybackState \{state=(\w+)", out, re.S)
     return m.group(1) if m else "none"
+
+
+def api(key: str, path: str, body: dict | None = None, method: str | None = None) -> dict:
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request("http://127.0.0.1:4796" + path, data=data, method=method or ("POST" if data else "GET"),
+                                 headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310 - the local test copy
+        return json.load(r) if r.status != 204 else {}
+
+
+def make_kid_request(desk_key: str) -> str:
+    """A child (emma) whose downloads need a parent's OK asks for a song: returns her key."""
+    pw = api(desk_key, "/api/desktop/people", {"name": "emma"})["password"]
+    cur = api(desk_key, "/api/desktop/people/emma/controls")
+    api(desk_key, "/api/desktop/people/emma/controls", {**cur, "downloads": "approve"}, method="PUT")
+    kid = api("", "/api/auth/login", {"username": "emma", "password": pw, "device_name": "e2e"})["token"]
+    api(kid, "/api/downloads", {"type": "song", "id": "BaxnrepwXck", "title": "Under Pressure"})
+    return kid
 
 
 def pc_queue(key: str) -> int:
@@ -165,14 +192,44 @@ def run() -> list[tuple[str, bool, str]]:
             tap("Paper Satellites")
             for _ in range(20):
                 if media_state() == "PLAYING":
+                    adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")  # the test songs are ~20 s long
                     return "(media session: PLAYING)"
                 time.sleep(1)
             raise AssertionError(f"the song didn't start (media session: {media_state()})")
         step("Open an album and play a song", play)
 
+        def go_to_album():
+            tap("Paper Satellites", last=True)  # the mini player -> Now playing
+            tap("Go to album", timeout=15)
+            find("Afterglow Avenue", timeout=20)
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        step("Now playing: Go to album", go_to_album)
+
+        def car_thumbs():
+            out = adb("shell", "dumpsys", "media_session")
+            if "Thumbs up" not in out and "Liked" not in out:
+                raise AssertionError("no thumbs buttons in the media session's custom actions")
+            return "(custom actions published)"
+        step("Car / system controls: thumbs buttons", car_thumbs)
+
+        def parent_allows():
+            kid_key = make_kid_request(key)
+            to_tabs()
+            tap("Downloads", last=True)
+            find("Waiting for your OK", timeout=20)
+            tap("Allow", last=True)
+            for _ in range(15):
+                st = api(kid_key, "/api/downloads?active=true")
+                if not any(d["status"] == "approval" for d in st["downloads"]):
+                    return "(the child's request left 'approval')"
+                time.sleep(1)
+            raise AssertionError("the request is still waiting")
+        step("Downloads: a parent allows a child's request", parent_allows)
+
         def cancel_all():
             waiting = pc_queue(key)
-            adb("shell", "input", "keyevent", "KEYCODE_BACK")  # the album page has no tabs
+            to_tabs()
             tap("Downloads", last=True)
             tap("Cancel all", timeout=20)
             find("Cancel all downloads?")
@@ -183,6 +240,43 @@ def run() -> list[tuple[str, bool, str]]:
                 time.sleep(1)
             raise AssertionError(f"the PC still has {pc_queue(key)} waiting")
         step("Downloads: Cancel all", cancel_all)
+
+        def smart_playlist():
+            to_tabs()
+            tap("Library", last=True)
+            tap("Playlists")
+            tap("Smart")
+            find("Smart playlist")
+            type_into("Name", "Neon songs")
+            tap("Type a word")
+            adb("shell", "input", "text", "Neon")
+            tap("Save")
+            find("Neon songs", timeout=20)
+        step("Playlists: make a smart playlist", smart_playlist)
+
+        def resume():
+            adb("shell", "am", "force-stop", APP)
+            time.sleep(1)
+            adb("shell", "am", "start", "-n", f"{APP}/com.dielify.app.ui.MainActivity")
+            find("Paper Satellites", timeout=30)  # the mini player shows the last song again
+            # Android ends the app in the background (not force-stop: that blocks every broadcast, headset
+            # buttons included, until the app is opened by hand)
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+            time.sleep(2)
+            adb("shell", "am", "kill", APP)
+            time.sleep(2)
+            adb("logcat", "-c", check=False)
+            adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PLAY")  # a headset's play, app not running
+            for _ in range(25):
+                if media_state() == "PLAYING":
+                    return "(restored; headset play with the app closed: PLAYING)"
+                time.sleep(1)
+            pid = adb("shell", "pidof", APP, check=False).strip()
+            log = [l for l in adb("logcat", "-d", check=False).splitlines()
+                   if (pid and f" {pid} " in l) and "MediaPlayerWrapper" not in l][-25:]
+            raise AssertionError(f"restored, but a headset play didn't resume it (media session: {media_state()}) | "
+                                 + " | ".join(l[:200] for l in log))
+        step("Pick up where you left off", resume)
     finally:
         pc.kill()
         adb("shell", "am", "force-stop", APP, check=False)

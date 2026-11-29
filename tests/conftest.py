@@ -20,6 +20,8 @@ def isolated_home(tmp_path, monkeypatch):
     from dielify import artwork, playlist_api
     artwork.forget_cache()  # cover colours of another test's database
     playlist_api._grid_colours.clear()
+    from dielify import smart  # "Liked songs" is made for everyone; tests that count playlists don't expect it
+    monkeypatch.setattr(smart, "ensure_liked", lambda profile: None)
     yield tmp_path / "appdata"
     _wait_for_background_jobs()
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "0.9.17"
+    "version": "0.9.18"
   },
   "paths": {
     "/api/auth/login": {
@@ -1000,6 +1000,78 @@
             }
           }
         }
+      }
+    },
+    "/api/approvals": {
+      "get": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Kid Approvals",
+        "description": "A parent's view of their kids' download requests waiting for an OK (the PC has this too).",
+        "operationId": "kid_approvals_api_approvals_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Kid Decide",
+        "description": "Allow (download) or refuse kids' requests. Only requests of this parent's own household's kids.",
+        "operationId": "kid_decide_api_approvals_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/downloads/cancel-all": {
@@ -5839,6 +5911,29 @@
         ],
         "title": "Approval"
       },
+      "ApprovalDecision": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "allow": {
+            "type": "boolean",
+            "title": "Allow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids",
+          "allow"
+        ],
+        "title": "ApprovalDecision"
+      },
       "ApprovalList": {
         "properties": {
           "approvals": {
@@ -10273,6 +10368,30 @@
               }
             ],
             "description": "From its album's cover"
+          },
+          "album_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Album Id",
+            "description": "Its album in the library (GET /library/albums/{id})"
+          },
+          "artist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist Id",
+            "description": "Its artist in the library (GET /library/artists/{id})"
           }
         },
         "type": "object",

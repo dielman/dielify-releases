@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -207,9 +208,15 @@ fun NowPlayingScreen(vm: AppViewModel) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(p.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(p.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { vm.goToPlaying(album = true) })
                     Text(listOf(p.artist, p.album).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f))
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.clickable { vm.goToPlaying(album = false) })
+                    Row {
+                        TextButton(onClick = { vm.goToPlaying(album = true) }) { Text("Go to album") }
+                        TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to artist") }
+                    }
                 }
                 SongThumbs(vm)
             }

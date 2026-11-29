@@ -68,6 +68,8 @@ data class Track(
     @SerialName("cover_url") val coverUrl: String? = null,
     @SerialName("gain_db") val gainDb: Double? = null,
     val colors: ArtColors? = null,
+    @SerialName("album_id") val albumId: Long? = null,
+    @SerialName("artist_id") val artistId: Long? = null,
 )
 
 @Serializable data class TrackList(val tracks: List<Track>)
@@ -275,6 +277,21 @@ data class MixStatus(
 @Serializable data class ImportPlaylist(@SerialName("yt_id") val ytId: String)
 @Serializable data class RenamePlaylist(val name: String)
 @Serializable data class LinkIn(val url: String)
+
+// Smart playlists (smart.py): value is text, a number or up/down/none
+@Serializable data class SmartRule(val field: String, val op: String, val value: kotlinx.serialization.json.JsonPrimitive)
+@Serializable data class SmartRules(
+    val match: String = "all", val rules: List<SmartRule>, val sort: String = "random", val limit: Int = 100,
+)
+@Serializable data class SmartPlaylistIn(val name: String, val rules: SmartRules)
+
+// A parent allows / refuses kids' download requests (also on the PC)
+@Serializable data class Approval(
+    val id: Long, val person: String, val title: String, val artist: String? = null,
+    @SerialName("video_id") val videoId: String, @SerialName("requested_at") val requestedAt: Double,
+)
+@Serializable data class ApprovalList(val approvals: List<Approval>)
+@Serializable data class ApprovalDecision(val ids: List<Long>, val allow: Boolean)
 
 /** A YouTube Music artist's page (api/yt/artist/{id}). */
 @Serializable

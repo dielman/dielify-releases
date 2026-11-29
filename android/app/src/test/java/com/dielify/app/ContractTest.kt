@@ -54,6 +54,8 @@ class ContractTest {
         "RenamePlaylist" to RenamePlaylist.serializer(), "ShareIn" to ShareIn.serializer(),
         "TasteIn" to TasteIn.serializer(),
         "DownloadRequest" to JamSongIn.serializer(),  // Jam songs: the PC reads them as download requests
+        "SmartPlaylistIn" to SmartPlaylistIn.serializer(), "SmartRules" to SmartRules.serializer(),
+        "SmartRule" to SmartRule.serializer(), "ApprovalDecision" to ApprovalDecision.serializer(),
     )
 
     /** What the phone reads (decoded with Server.json: unknown fields ignored). */
@@ -83,6 +85,8 @@ class ContractTest {
         "Link" to WebLink.serializer(), "YtArtist" to YtArtist.serializer(), "Collection" to YtCollection.serializer(),
         "AndroidApp" to PcApp.serializer(), "Approved" to PairApproved.serializer(), "PairPerson" to PairPerson.serializer(),
         "TasteOut" to TasteItem.serializer(),
+        "SmartPlaylistIn" to SmartPlaylistIn.serializer(), "SmartRules" to SmartRules.serializer(),
+        "SmartRule" to SmartRule.serializer(), "Approval" to Approval.serializer(), "ApprovalList" to ApprovalList.serializer(),
     )
 
     @Test fun everyPhoneTypeMatchesThePc() {

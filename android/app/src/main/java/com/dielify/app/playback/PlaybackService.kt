@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
+import com.dielify.app.net.Ratings
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -249,6 +250,18 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) = soundEq.attach(audioSessionId)
         })
+        // pick up where you left off: the last list, paused at the same place (nothing loads until Play)
+        if (player.mediaItemCount == 0) lastSession.load()?.let { (items, index, pos) ->
+            player.setMediaItems(items, index, pos)
+        }
+        player.addListener(object : Player.Listener {
+            override fun onEvents(p: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED))
+                    lastSession.save(player, force = true)
+                else if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_POSITION_DISCONTINUITY))
+                    lastSession.save(player, force = !player.isPlaying)
+            }
+        })
         prefetcher = Prefetcher(player, songs, songs.forPrefetch(network), saved, scope)
         player.addListener(prefetcher!!)
         startRemote(player)
@@ -321,12 +334,14 @@ class PlaybackService : MediaLibraryService() {
     // shows when the app offers it as a button of its own (Josh, 21 Nov: missing in the car).
     // They also show on the phone's media notification.
 
-    private var shownModes: Pair<Boolean, Int>? = null
+    private var shownModes: Triple<Boolean, Int, Int>? = null
+    private val lastSession by lazy { LastSession(this) }
 
     private fun modeButtons(p: Player): List<androidx.media3.session.CommandButton> {
         val shuffle = p.shuffleModeEnabled
         val repeat = p.repeatMode
-        shownModes = shuffle to repeat
+        val rated = currentRating(p)
+        shownModes = Triple(shuffle, repeat, rated)
         val b = androidx.media3.session.CommandButton.Builder(
             if (shuffle) androidx.media3.session.CommandButton.ICON_SHUFFLE_ON else androidx.media3.session.CommandButton.ICON_SHUFFLE_OFF)
             .setDisplayName(if (shuffle) "Shuffle on" else "Shuffle off")
@@ -342,13 +357,46 @@ class PlaybackService : MediaLibraryService() {
             .setSessionCommand(REPEAT_COMMAND)
             .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
             .build()
-        return listOf(b, r)
+        // thumbs (Josh, 29 Nov: parity; the car had none). Thumbs down also skips the song.
+        val up = androidx.media3.session.CommandButton.Builder(
+            if (rated == Ratings.UP) androidx.media3.session.CommandButton.ICON_THUMB_UP_FILLED
+            else androidx.media3.session.CommandButton.ICON_THUMB_UP_UNFILLED)
+            .setDisplayName(if (rated == Ratings.UP) "Liked" else "Thumbs up")
+            .setSessionCommand(THUMB_UP_COMMAND)
+            .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
+            .build()
+        val down = androidx.media3.session.CommandButton.Builder(androidx.media3.session.CommandButton.ICON_THUMB_DOWN_UNFILLED)
+            .setDisplayName("Thumbs down")
+            .setSessionCommand(THUMB_DOWN_COMMAND)
+            .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
+            .build()
+        return listOf(b, r, up, down)
+    }
+
+    private fun currentRating(p: Player): Int {
+        val m = p.currentMediaItem ?: return 0
+        return dielify.ratings.songValue(MediaItems.videoId(m), MediaItems.trackId(m))
+    }
+
+    private fun rateCurrent(value: Int) {
+        val p = session?.player ?: return
+        val m = p.currentMediaItem ?: return
+        val now = currentRating(p)
+        val v = if (value == Ratings.UP && now == Ratings.UP) 0 else value  // thumbs up again = take it back
+        scope.launch {
+            runCatching {
+                dielify.ratings.rate("song", m.mediaMetadata.title?.toString() ?: "", v, MediaItems.videoId(m), MediaItems.trackId(m))
+            }
+            shownModes = null
+            refreshModeButtons()
+        }
+        if (value == Ratings.DOWN && p.hasNextMediaItem()) p.seekToNextMediaItem()
     }
 
     private fun refreshModeButtons() {
         val s = session ?: return
         val p = s.player
-        if (shownModes == (p.shuffleModeEnabled to p.repeatMode)) return
+        if (shownModes == Triple(p.shuffleModeEnabled, p.repeatMode, currentRating(p))) return
         s.setMediaButtonPreferences(modeButtons(p))
     }
 
@@ -429,6 +477,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        local?.let { lastSession.save(it, force = true) }
         current = null
         PlayerWidget.show(this, PlayerWidget.State())
         dielify.levelPrefs.unregisterOnSharedPreferenceChangeListener(eqPrefs)
@@ -794,9 +843,25 @@ class PlaybackService : MediaLibraryService() {
         /** Every controller (the car, the notification, this app) may use the shuffle + repeat buttons. */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(SHUFFLE_COMMAND).add(REPEAT_COMMAND).build()
+                .add(SHUFFLE_COMMAND).add(REPEAT_COMMAND).add(THUMB_UP_COMMAND).add(THUMB_DOWN_COMMAND).build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(commands).build()
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+            // Something is loaded already (restored at start, or playing): hand that back unchanged. The system's
+            // media-resume part asks too, and answering with the saved list replaced what was playing (it stopped).
+            val p = mediaSession.player
+            if (p.mediaItemCount > 0) return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(
+                (0 until p.mediaItemCount).map(p::getMediaItemAt), p.currentMediaItemIndex, p.currentPosition))
+            val saved = lastSession.load()
+                ?: return Futures.immediateFailedFuture(UnsupportedOperationException("Nothing played yet"))
+            val (items, index, pos) = saved
+            return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, index, pos))
         }
 
         override fun onCustomCommand(
@@ -815,6 +880,8 @@ class PlaybackService : MediaLibraryService() {
                         Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
                         else -> Player.REPEAT_MODE_OFF
                     }
+                THUMB_UP_COMMAND.customAction -> rateCurrent(Ratings.UP)
+                THUMB_DOWN_COMMAND.customAction -> rateCurrent(Ratings.DOWN)
                 else -> return Futures.immediateFuture(
                     androidx.media3.session.SessionResult(androidx.media3.session.SessionError.ERROR_NOT_SUPPORTED))
             }
@@ -1071,6 +1138,8 @@ class PlaybackService : MediaLibraryService() {
         const val PHONE_ALBUM = "phone-album:"
         val SHUFFLE_COMMAND = androidx.media3.session.SessionCommand("com.dielify.SHUFFLE", android.os.Bundle.EMPTY)
         val REPEAT_COMMAND = androidx.media3.session.SessionCommand("com.dielify.REPEAT", android.os.Bundle.EMPTY)
+        val THUMB_UP_COMMAND = androidx.media3.session.SessionCommand("com.dielify.THUMB_UP", android.os.Bundle.EMPTY)
+        val THUMB_DOWN_COMMAND = androidx.media3.session.SessionCommand("com.dielify.THUMB_DOWN", android.os.Bundle.EMPTY)
         val TRUSTED_CONTROLLERS = setOf("com.android.systemui", "com.google.android.projection.gearhead")
         const val BUFFER_MS = 15 * 60_000
     }

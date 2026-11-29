@@ -99,6 +99,14 @@
         </provider>
 
         <!-- Home-screen widget: what's playing (here, on a speaker or on another device). -->
+        <!-- headset / Bluetooth "play" while the app isn't running: Media3 asks the service to resume -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <receiver
             android:name=".playback.PlayerWidget"
             android:exported="false">

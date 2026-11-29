@@ -298,6 +298,14 @@ class Server(private val context: Context, private val accounts: AccountStore) {
 
     suspend fun track(id: Long): Track = get("api/library/tracks/$id")
     suspend fun me(): Me = get("api/me")
+    suspend fun createSmart(body: SmartPlaylistIn): PlaylistDetail =
+        json.decodeFromString(send("POST", "api/playlists/smart", json.encodeToString(SmartPlaylistIn.serializer(), body)))
+    suspend fun smartRules(id: Long): SmartPlaylistIn = get("api/playlists/$id/rules")
+    suspend fun saveSmartRules(id: Long, body: SmartPlaylistIn): PlaylistDetail =
+        json.decodeFromString(send("PUT", "api/playlists/$id/rules", json.encodeToString(SmartPlaylistIn.serializer(), body)))
+    suspend fun approvals(): ApprovalList = get("api/approvals")
+    suspend fun decideApprovals(ids: List<Long>, allow: Boolean): ApprovalList =
+        json.decodeFromString(send("POST", "api/approvals", json.encodeToString(ApprovalDecision.serializer(), ApprovalDecision(ids, allow))))
     /** Songs already on the PC that someone else in the household has and you don't. */
     suspend fun household(q: String): List<Track> =
         get<TrackList>("api/library/household?limit=300&q=" + Uri.encode(q)).tracks

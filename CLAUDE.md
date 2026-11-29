@@ -909,6 +909,18 @@ src/dielify/
   GitHub's Releases page (sorted by tag commit date) listed them below 0.9.5. Moved each tag to its "Version 0.9.x"
   commit (GitHub API, Josh's OK); release.py now passes --target <HEAD> and pushes HEAD first if needed.
 
+- **Feature parity for 1.0 (Josh, 29 Nov: "Build all 9"; built, not released, 280 tests, phone 9/9 emulator flows):**
+  docs/PARITY-1.0.md. PC: mediaSession (systemMedia in paintBar; window.dielifyControl for tray/keys), WebView2
+  env WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS += HardwareMediaKeyHandling, saveSession/restoreSession (localStorage
+  "session", player.resumeAt: loads on Play), goAlbum/goArtist (library ids, library search, then YouTube search;
+  inLibraryTab), tray menu (desktop._now, Bridge.now_playing), keyboard shortcuts + Help "keys". Server: Track
+  album_id/artist_id; /api/approvals GET/POST (parents, own kids only); smart.ensure_liked ("Liked songs", pref
+  liked_made; tests switch it off in conftest). Phone: LastSession (filesDir/last_session.json) + onPlaybackResumption
+  (answers with what's loaded if anything is: SystemUI's resume browser otherwise replaced the playing list) +
+  androidx.media3 MediaButtonReceiver; AppViewModel.placeOfPlaying/goToPlaying (phone + TV); SmartEditorDialog;
+  Downloads "Waiting for your OK"; thumbs CommandButtons (THUMB_UP/DOWN). Emulator lesson: am force-stop blocks
+  media-button broadcasts (use HOME + am kill); test songs are ~20 s (pause after the play step).
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

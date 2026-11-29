@@ -189,6 +189,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- navigation ----------------------------------------------------------------------
 
+    /** Where the playing song's album / artist is: the library first, else YouTube Music (Josh, 29 Nov: parity). */
+    sealed interface Place {
+        data class LibAlbum(val id: Long, val name: String) : Place
+        data class LibArtist(val id: Long, val name: String) : Place
+        data class YtAlbum(val id: String, val name: String) : Place
+        data class YtArtist(val id: String, val name: String) : Place
+    }
+
+    suspend fun placeOfPlaying(album: Boolean): Place? {
+        val p = player.value
+        if (!p.hasItem) return null
+        val t = p.trackId?.let { runCatching { server.track(it) }.getOrNull() }
+        if (album) t?.albumId?.let { return Place.LibAlbum(it, t.album) }
+        else t?.artistId?.let { return Place.LibArtist(it, t.artist) }
+        val artist = p.artist.substringBefore(',').trim()
+        val mine = runCatching { server.search(if (album) p.album.ifBlank { p.title } else artist) }.getOrNull()
+        if (album) mine?.albums?.firstOrNull { it.name.equals(p.album, true) }?.let { return Place.LibAlbum(it.id, it.name) }
+        else mine?.artists?.firstOrNull { it.name.equals(artist, true) }?.let { return Place.LibArtist(it.id, it.name) }
+        val q = if (album) listOf(p.album.ifBlank { p.title }, artist).filter { it.isNotBlank() }.joinToString(" ") else artist
+        val hit = runCatching { server.ytSearch(q, if (album) "album" else "artist") }.getOrNull()?.firstOrNull() ?: return null
+        return if (album) Place.YtAlbum(hit.id, hit.title) else Place.YtArtist(hit.id, hit.title)
+    }
+
+    fun goToPlaying(album: Boolean) = viewModelScope.launch {
+        when (val place = placeOfPlaying(album)) {
+            is Place.LibAlbum -> open(Screen.AlbumPage(place.id, place.name))
+            is Place.LibArtist -> open(Screen.ArtistPage(place.id, place.name))
+            is Place.YtAlbum -> open(Screen.YtAlbumPage(place.id, place.name))
+            is Place.YtArtist -> open(Screen.YtArtistPage(place.id, place.name))
+            null -> messages.tryEmit(if (album) "Couldn't find its album" else "Couldn't find the artist")
+        }
+    }
+
     fun open(screen: Screen) {
         _stack.value = _stack.value + screen
     }

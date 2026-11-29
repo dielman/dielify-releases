@@ -62,7 +62,7 @@ import com.dielify.app.net.SongIn
 private fun describe(p: PlaylistSummary): String = if (p.kind == "mix") "${p.count} songs · ${p.description ?: "Dielify mix"} · new every week"
 else if (p.kind == "blend") "${p.count} songs · Blend · new every week"
 else if (p.shared) "${p.count} songs · " + (if (p.mine) "shared with the household" else "shared by ${p.owner}")
-else if (p.kind == "smart") "${p.count} songs · smart: ${p.description ?: ""} (change the rules on the PC)" else listOfNotNull(
+else if (p.kind == "smart") "${p.count} songs · smart: ${p.description ?: ""}" else listOfNotNull(
     "${p.count} songs",
     when {
         p.readOnly -> "from YouTube Music (one way)"
@@ -77,6 +77,7 @@ else if (p.kind == "smart") "${p.count} songs · smart: ${p.description ?: ""} (
 fun PlaylistsTab(vm: AppViewModel) {
     val version by vm.playlistsVersion.collectAsStateWithLifecycle()
     var creating by remember { mutableStateOf(false) }
+    var smart by remember { mutableStateOf(false) }  // the smart playlist editor
     Loaded(vm, "playlists-$version", {
         val all = vm.server.playlists()
         val yt = runCatching { vm.server.myPlaylists() }.getOrDefault(emptyList())
@@ -105,6 +106,8 @@ fun PlaylistsTab(vm: AppViewModel) {
             item {
                 Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Your playlists", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    OutlinedButton(onClick = { smart = true }) { Text("Smart") }
+                    Spacer(Modifier.width(8.dp))
                     OutlinedButton(onClick = { vm.importLink.value = "" }) {
                         Icon(Icons.Filled.Link, null); Spacer(Modifier.width(4.dp)); Text("Link")
                     }
@@ -151,6 +154,7 @@ fun PlaylistsTab(vm: AppViewModel) {
         creating = false
         vm.newPlaylistWith(name, onYt, emptyList())
     }
+    if (smart) SmartEditorDialog(vm, null) { smart = false }
 }
 
 @Composable
@@ -201,6 +205,7 @@ fun PlaylistScreen(vm: AppViewModel, page: Screen.PlaylistPage) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var editRules by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<PlaylistEntry?>(null) }
     var current by remember { mutableStateOf<PlaylistSummary?>(null) }
     val scope = rememberCoroutineScope()
@@ -246,7 +251,9 @@ fun PlaylistScreen(vm: AppViewModel, page: Screen.PlaylistPage) {
                                 vm.openItem(s.first(), s)
                             }) { Icon(Icons.Filled.Shuffle, "Shuffle") }
                             if (p.ytId != null) FilledTonalIconButton(onClick = { vm.syncPlaylist(p) }) { Icon(Icons.Filled.Sync, "Sync now") }
+                            if (p.kind == "smart" && p.mine) FilledTonalButton(onClick = { editRules = true }) { Text("Change the rules") }
                         }
+                        if (editRules) SmartEditorDialog(vm, p.id) { editRules = false }
                         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             p.syncError?.let {
                                 Text("Couldn't reach YouTube: $it", style = MaterialTheme.typography.bodySmall,
