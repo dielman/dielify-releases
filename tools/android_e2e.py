@@ -254,6 +254,33 @@ def run() -> list[tuple[str, bool, str]]:
             find("Neon songs", timeout=20)
         step("Playlists: make a smart playlist", smart_playlist)
 
+        def podcasts_on_phone():
+            to_tabs()
+            tap("Podcasts", last=True)
+            type_into("Search for a podcast", "tape")
+            tap("Search")
+            tap("Late Night Tape Talk")
+            find("Episode 12: Drum machines", timeout=20)
+            tap("Follow")
+            tap("Episode 12: Drum machines")
+            for _ in range(20):
+                if media_state() == "PLAYING":
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError(f"the episode didn't play (media session: {media_state()})")
+            time.sleep(4)
+            adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+            time.sleep(2)
+            page = api(key, "/api/podcasts/PLpod0")
+            ep = next(e for e in page["episodes"] if e["id"] == "pod0ep00000")
+            if not page["show"]["subscribed"]:
+                raise AssertionError("Follow didn't reach the PC")
+            if ep["position_s"] < 2:
+                raise AssertionError(f"the place in the episode wasn't saved ({ep['position_s']})")
+            return f"(followed; played and paused at {ep['position_s']:.0f} s, saved on the PC)"
+        step("Podcasts: search, follow, play, place saved", podcasts_on_phone)
+
         def resume():
             adb("shell", "am", "force-stop", APP)
             time.sleep(1)

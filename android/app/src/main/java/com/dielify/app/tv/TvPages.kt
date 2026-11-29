@@ -114,6 +114,8 @@ private class HomeData(
     val recent: List<Album>,
     val playlists: List<PlaylistSummary>,
     val youtube: List<com.dielify.app.net.Shelf>,
+    val newEpisodes: List<com.dielify.app.net.PodNewEpisode> = emptyList(),
+    val shows: List<com.dielify.app.net.PodShow> = emptyList(),
 )
 
 @Composable
@@ -126,8 +128,10 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             val recent = async { runCatching { vm.server.recentAlbums().take(24) }.getOrDefault(emptyList()) }
             val lists = async { runCatching { vm.server.playlists() }.getOrDefault(emptyList()) }
             val yt = async { runCatching { vm.server.home().shelves }.getOrDefault(emptyList()) }
+            val episodes = async { runCatching { vm.server.newEpisodes().episodes }.getOrDefault(emptyList()) }
+            val shows = async { runCatching { vm.server.podcasts().shows }.getOrDefault(emptyList()) }
             HomeData(forYou.await(), mixes.await(), newFor.await(), recent.await(),
-                lists.await().filter { it.kind == "user" }, yt.await())
+                lists.await().filter { it.kind == "user" }, yt.await(), episodes.await(), shows.await())
         }
     }) { d ->
         LazyColumn(contentPadding = PaddingValues(top = TvPadV, bottom = TvPadV * 2)) {
@@ -165,6 +169,17 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             item { TvShelf("Recently added", d.recent, { it.id }) { AlbumCard(vm, nav, it) } }
             item { TvShelf("More like your top songs", d.forYou?.moreLike.orEmpty(), { it.id }) { ItemCard(nav, vm, it) } }
             item { TvShelf("Your playlists", d.playlists, { it.id }) { PlaylistCard(vm, nav, it) } }
+            // podcasts (1.1): your new episodes, then your shows
+            item { TvShelf("New episodes", d.newEpisodes, { it.episode.id }) { n ->
+                TvCard(n.episode.title, n.show.title, onClick = { nav.playAnd { vm.playEpisodes(listOf(n.episode to n.show), 0) } }) {
+                    Thumb(n.episode.thumbnail ?: n.show.thumbnail, null, modifier = Modifier.fillMaxSize())
+                }
+            } }
+            item { TvShelf("Your podcasts", d.shows, { it.id }) { sh ->
+                TvCard(sh.title, sh.author, onClick = { nav.open(TvPage.Podcast(sh.id, sh.title)) }) {
+                    Thumb(sh.thumbnail, null, modifier = Modifier.fillMaxSize())
+                }
+            } }
             d.youtube.forEach { shelf ->
                 val noSongs = shelf.items.filter { !it.isSong }
                 item { TvShelf(shelf.title, noSongs, { it.id }) { ItemCard(nav, vm, it) } }
@@ -475,5 +490,35 @@ private fun Line(label: String, value: String) {
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+
+/** A podcast show on the TV (1.1): play from the first one you haven't heard, or any episode. */
+@Composable
+fun TvPodcast(vm: AppViewModel, nav: TvNav, p: TvPage.Podcast) {
+    TvLoaded("podcast:${p.id}", { vm.server.podcast(p.id) }) { d ->
+        val list = d.episodes.map { it to d.show }
+        LazyColumn(contentPadding = PaddingValues(bottom = TvPadV * 2)) {
+            item {
+                TvHeader(d.show.title, d.show.author ?: "Podcast", null, { Thumb(d.show.thumbnail, null, modifier = Modifier.fillMaxSize()) }) {
+                    TvActions {
+                        FocusFirst { m ->
+                            TvButton("Play", Icons.Filled.PlayArrow, m, primary = true) {
+                                val i = d.episodes.indexOfFirst { !it.played }.coerceAtLeast(0)
+                                if (list.isNotEmpty()) nav.playAnd { vm.playEpisodes(list, i) }
+                            }
+                        }
+                    }
+                }
+            }
+            itemsIndexed(d.episodes, key = { _, e -> e.id }) { i, e ->
+                val left = e.durationS?.takeIf { e.positionS > 5 && !e.played }?.let { com.dielify.app.ui.minutesLong(maxOf(60.0, it - e.positionS)) + " left" }
+                TvSongRow(i + 1, e.title, listOfNotNull(if (e.played) "Played" else left ?: "New", e.date).joinToString(" · "),
+                    e.durationS?.let { com.dielify.app.ui.minutesLong(it.toDouble()) } ?: "") {
+                    nav.playAnd { vm.playEpisodes(list, i) }
+                }
+            }
+        }
     }
 }

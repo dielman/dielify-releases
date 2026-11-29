@@ -76,6 +76,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     # podcasts: new episodes of followed shows download by themselves (podcasts.py, step 3)
     from .podcasts import Worker as PodcastWorker
     podcast_worker = PodcastWorker(youtube.background, queue)
+    from . import podcasts as podcasts_mod
+    podcasts_mod.QUEUE, podcasts_mod.WORKER = queue, podcast_worker
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

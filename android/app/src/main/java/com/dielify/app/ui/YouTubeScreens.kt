@@ -90,6 +90,7 @@ fun RootScreen(vm: AppViewModel) {
         when (tab) {
             Tab.Library -> LibraryScreen(vm)
             Tab.Discover -> DiscoverScreen(vm)
+            Tab.Podcasts -> PodcastsScreen(vm)
             Tab.Search -> YtSearchScreen(vm)
             Tab.Downloads -> DownloadsScreen(vm)
         }

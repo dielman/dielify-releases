@@ -62,6 +62,8 @@ object MediaItems {
     private fun mediaUri(path: String): Uri = Uri.parse("${Server.MEDIA_SCHEME}://server$path")
 
     private const val YT_PREFIX = "yt-"
+    const val EP_PREFIX = "ep-"              // a podcast episode (1.1): never a song, never in play history
+    const val SHOW_ID = "show_id"
     const val VIDEO_ID = "video_id"
     const val GAIN_DB = "gain_db"
     const val COLOR_BG = "color_bg"         // the cover's colours (Now playing, mini player)
@@ -75,6 +77,29 @@ object MediaItems {
         item?.mediaMetadata?.extras?.getString(VIDEO_ID) ?: item?.mediaId?.takeIf { it.startsWith(YT_PREFIX) }?.removePrefix(YT_PREFIX)
 
     fun streamUri(trackId: Long) = mediaUri("/api/library/tracks/$trackId/stream")
+
+    fun episodeUri(id: String) = mediaUri("/api/podcasts/episodes/$id/stream")
+    fun isEpisode(item: MediaItem?) = item?.mediaId?.startsWith(EP_PREFIX) == true
+    fun episodeId(item: MediaItem?): String? = item?.mediaId?.takeIf { it.startsWith(EP_PREFIX) }?.removePrefix(EP_PREFIX)
+
+    /** A podcast episode: plays from the phone copy if kept, else through the PC. */
+    fun fromEpisode(e: com.dielify.app.net.PodEpisode, show: com.dielify.app.net.PodShow): MediaItem = episodeItem(
+        e.id, e.title, show.title, show.author, e.durationS, e.thumbnail ?: show.thumbnail, show.id)
+
+    fun episodeItem(id: String, title: String, show: String?, author: String?, durationS: Int?, thumbnail: String?,
+                    showId: String?): MediaItem = MediaItem.Builder()
+        .setMediaId(EP_PREFIX + id)
+        .setUri(episodeUri(id))
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(title).setArtist(show).setAlbumTitle(author)
+                .setDurationMs(durationS?.let { it * 1000L })
+                .setArtworkUri(thumbnail?.let(Uri::parse))
+                .setExtras(android.os.Bundle().apply { showId?.let { putString(SHOW_ID, it) } })
+                .setIsPlayable(true).setIsBrowsable(false)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+                .build()
+        ).build()
 
     /** Any YouTube song: the PC relays it (and downloads it next in line). */
     fun ytStreamUri(videoId: String) = mediaUri("/api/yt/stream/$videoId")
@@ -129,8 +154,11 @@ object MediaItems {
     private val pathPattern = Regex("""^/api/library/tracks/(\d+)/(stream|cover)$""")
 
     /** The phone's own copy of a song or its cover, if it has been saved. */
+    private val episodePath = Regex("^/api/podcasts/episodes/([A-Za-z0-9_-]+)/stream$")
+
     fun localFile(uri: Uri, saved: SavedSongs): java.io.File? {
         if (uri.scheme != Server.MEDIA_SCHEME) return null
+        episodePath.find(uri.path ?: return null)?.let { return com.dielify.app.saved.EpisodeStore.file(it.groupValues[1]) }
         val m = pathPattern.find(uri.path ?: return null) ?: return null
         val id = m.groupValues[1].toLong()
         return if (m.groupValues[2] == "stream") saved.audioFile(id) else saved.coverFile(id)
@@ -140,6 +168,7 @@ object MediaItems {
 
     /** A song sent by another device (remote control). */
     fun fromSong(s: RemoteSong): MediaItem? {
+        if (s.episode && s.videoId != null) return episodeItem(s.videoId, s.title, s.artist, s.album, s.durationS, s.thumbnail, null)
         val id = s.trackId
         val video = s.videoId
         if (id == null && video == null) return null
@@ -168,11 +197,12 @@ object MediaItems {
     fun toSong(i: MediaItem): RemoteSong {
         val m = i.mediaMetadata
         return RemoteSong(
-            trackId = trackId(i), videoId = videoId(i), title = m.title?.toString() ?: "",
+            trackId = trackId(i), videoId = episodeId(i) ?: videoId(i), title = m.title?.toString() ?: "",
             artist = m.artist?.toString(), album = m.albumTitle?.toString(),
             durationS = m.durationMs?.let { (it / 1000).toInt() },
             thumbnail = m.artworkUri?.takeIf { it.scheme == "https" }?.toString(),
             gainDb = gainDb(i),
+            episode = isEpisode(i),
         )
     }
 
@@ -180,6 +210,9 @@ object MediaItems {
     fun restore(item: MediaItem, known: MediaItem? = null): MediaItem {
         val base = if (item.mediaMetadata.title == null && known != null) known else item
         if (base.localConfiguration != null) return base
+        if (base.mediaId.startsWith(EP_PREFIX)) {
+            return base.buildUpon().setUri(episodeUri(base.mediaId.removePrefix(EP_PREFIX))).build()
+        }
         if (base.mediaId.startsWith(YT_PREFIX)) {
             return base.buildUpon().setUri(ytStreamUri(base.mediaId.removePrefix(YT_PREFIX))).build()
         }
@@ -267,6 +300,7 @@ class PlaybackService : MediaLibraryService() {
         startRemote(player)
         local = player
         startSleepTimer(player)
+        startEpisodes(player)
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 dielify.endless.onTransition(player, mediaItem, scope)
@@ -476,6 +510,54 @@ class PlaybackService : MediaLibraryService() {
         if (key != null && key.startsWith("eq_")) soundEq.apply()
     }
 
+    // --- podcasts (1.1): podcast speed + skip silence for episodes only, your place saved on the PC ------------
+    private var episodeTicker: kotlinx.coroutines.Job? = null
+
+    private fun applyEpisodeSettings(player: ExoPlayer) {
+        val ep = MediaItems.isEpisode(player.currentMediaItem)
+        val prefs = dielify.levelPrefs
+        player.setPlaybackSpeed(if (ep) prefs.getFloat(POD_SPEED, 1f) else 1f)
+        player.skipSilenceEnabled = ep && prefs.getBoolean(POD_SKIP_SILENCE, false)
+    }
+
+    private fun saveEpisode(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false) {
+        val id = MediaItems.episodeId(item) ?: return
+        val dur = player.duration.takeIf { it > 0 && item == player.currentMediaItem }?.let { it / 1000.0 }
+            ?: item?.mediaMetadata?.durationMs?.let { it / 1000.0 }
+        val pos = if (ended) (dur ?: 0.0) else player.currentPosition / 1000.0
+        if (ended) com.dielify.app.saved.EpisodeStore.played(id)
+        scope.launch { runCatching { dielify.server.episodeProgress(id, pos, dur, if (ended) true else null) } }
+    }
+
+    private fun startEpisodes(player: ExoPlayer) {
+        dielify.levelPrefs.registerOnSharedPreferenceChangeListener { _, key ->
+            if (key == POD_SPEED || key == POD_SKIP_SILENCE) applyEpisodeSettings(player)
+        }
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                applyEpisodeSettings(player)
+            }
+            override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
+                // finished an episode and moved on by itself: heard to the end
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItem != new.mediaItem)
+                    saveEpisode(player, old.mediaItem, ended = true)
+                else if (old.mediaItem != new.mediaItem) saveEpisode(player, old.mediaItem)
+            }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (!isPlaying && player.playbackState != Player.STATE_ENDED) saveEpisode(player)
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) saveEpisode(player, ended = true)
+            }
+        })
+        episodeTicker = scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(10_000)
+                if (player.isPlaying && MediaItems.isEpisode(player.currentMediaItem)) saveEpisode(player)
+            }
+        }
+    }
+
     override fun onDestroy() {
         local?.let { lastSession.save(it, force = true) }
         current = null
@@ -669,6 +751,18 @@ class PlaybackService : MediaLibraryService() {
                     .build()
             ).build()
 
+    /** Where to start each episode listed in the car (where you stopped it, on any device). */
+    private val episodeStart = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private fun episodeNode(e: com.dielify.app.net.PodEpisode, show: com.dielify.app.net.PodShow, group: String? = null): MediaItem {
+        val base = MediaItems.fromEpisode(e, show)
+        episodeStart[base.mediaId] = if (e.played) 0L else (e.positionS * 1000).toLong()
+        val left = e.durationS?.takeIf { e.positionS > 5 && !e.played }?.let { com.dielify.app.ui.minutesLong(maxOf(60.0, it - e.positionS)) + " left" }
+        val sub = listOfNotNull(show.title, if (e.played) "Played" else left).joinToString(" · ")
+        return base.buildUpon().setMediaMetadata(base.mediaMetadata.buildUpon().setSubtitle(sub)
+            .setExtras(style(android.os.Bundle(base.mediaMetadata.extras ?: android.os.Bundle()), group = group)).build()).build()
+    }
+
     private fun albumItem(a: Album, group: String? = null): MediaItem = MediaItem.Builder()
         .setMediaId("$ALBUM${a.id}")
         .setMediaMetadata(
@@ -750,12 +844,27 @@ class PlaybackService : MediaLibraryService() {
         val saved = dielify.saved
         fun <T> safe(block: suspend () -> T): suspend () -> T? = { runCatching { block() }.getOrNull() }
         return when {
+            // Android Auto shows at most 4 tabs: Podcasts (1.1) took the place of "On this phone", now in Library
             parentId == ROOT -> listOf(
                 folder(HOME, "Home"),
                 folder(LIBRARY, "Library", children = list),
                 folder(PLAYLISTS, "Playlists"),
-                folder(PHONE, "On this phone"),
+                folder(PODCASTS, "Podcasts", children = list),
             )
+            parentId == PODCASTS -> coroutineScope {
+                val fresh = async { safe { server.newEpisodes().episodes }() }
+                val shows = async { safe { server.podcasts().shows }() }
+                buildList {
+                    fresh.await()?.take(20)?.forEach { (e, sh) -> add(episodeNode(e, sh, "New episodes")) }
+                    shows.await()?.forEach { sh ->
+                        add(folder(POD_SHOW + sh.id, sh.title, children = list, art = sh.thumbnail?.let(Uri::parse), group = "Your shows"))
+                    }
+                }
+            }
+            parentId.startsWith(POD_SHOW) -> runCatching {
+                val page = server.podcast(parentId.removePrefix(POD_SHOW))
+                page.episodes.map { episodeNode(it, page.show) }
+            }.getOrDefault(emptyList())
             parentId == HOME -> coroutineScope {
                 val forYou = async { safe { server.forYou() }() }
                 val mixes = async { safe { server.mixes().mixes }() }
@@ -775,6 +884,7 @@ class PlaybackService : MediaLibraryService() {
                 folder(RECENT, "Recently added"),
                 folder(ALBUMS, "Albums"),
                 folder(ARTISTS, "Artists", children = list),
+                folder(PHONE, "On this phone"),
             )
             parentId == RECENT -> runCatching { server.recentAlbums().take(100).map { albumItem(it) } }.getOrDefault(emptyList())
             parentId == ALBUMS -> runCatching { server.albums().map { albumItem(it) } }.getOrDefault(emptyList())
@@ -1027,8 +1137,10 @@ class PlaybackService : MediaLibraryService() {
                 val album = siblings[id]
                 if (album != null) {
                     val index = album.indexOfFirst { it.mediaId == id }.coerceAtLeast(0)
+                    // an episode starts where you stopped it
+                    val start = if (MediaItems.isEpisode(album[index])) episodeStart[id] ?: startPositionMs else startPositionMs
                     return Futures.immediateFuture(
-                        MediaSession.MediaItemsWithStartPosition(album.map { MediaItems.restore(it) }, index, startPositionMs)
+                        MediaSession.MediaItemsWithStartPosition(album.map { MediaItems.restore(it) }, index, start)
                     )
                 }
             }
@@ -1063,6 +1175,7 @@ class PlaybackService : MediaLibraryService() {
             val played = (heardMs / 1000).toInt()
             heardMs = 0
             if (item == null || played < 1) return
+            if (MediaItems.isEpisode(item)) return  // podcasts aren't music: no stats, history or recaps
             val m = item.mediaMetadata
             dielify.plays.add(
                 com.dielify.app.net.PlayReport(
@@ -1136,9 +1249,13 @@ class PlaybackService : MediaLibraryService() {
         const val YT_ALBUM = "yt-album:"
         const val YT_PLAYLIST = "yt-playlist:"
         const val PHONE_ALBUM = "phone-album:"
+        const val PODCASTS = "podcasts"
+        const val POD_SHOW = "pod-show:"
         val SHUFFLE_COMMAND = androidx.media3.session.SessionCommand("com.dielify.SHUFFLE", android.os.Bundle.EMPTY)
         val REPEAT_COMMAND = androidx.media3.session.SessionCommand("com.dielify.REPEAT", android.os.Bundle.EMPTY)
         val THUMB_UP_COMMAND = androidx.media3.session.SessionCommand("com.dielify.THUMB_UP", android.os.Bundle.EMPTY)
+        const val POD_SPEED = "pod_speed"                 // in the "playback" prefs
+        const val POD_SKIP_SILENCE = "pod_skip_silence"
         val THUMB_DOWN_COMMAND = androidx.media3.session.SessionCommand("com.dielify.THUMB_DOWN", android.os.Bundle.EMPTY)
         val TRUSTED_CONTROLLERS = setOf("com.android.systemui", "com.google.android.projection.gearhead")
         const val BUFFER_MS = 15 * 60_000

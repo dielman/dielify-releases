@@ -397,7 +397,7 @@ Planned, in steps (each one usable on its own):
    episodes and songs.
 3. (**built 30 Nov, not released**) **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
    played ones are cleaned up (decision), a "New episodes" shelf and a notification.
-4. **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
+4. (**built 30 Nov, not released**) **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
    the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).
 5. **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
 6. **Podcasts that aren't on YouTube Music** (decision): add a show by its RSS link; episodes are the show's own

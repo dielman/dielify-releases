@@ -36,6 +36,7 @@ data class RemoteSong(
     val durationS: Int? = null,
     val thumbnail: String? = null,
     val gainDb: Double? = null,
+    val episode: Boolean = false,   // a podcast episode (videoId = the episode)
 )
 
 @Serializable

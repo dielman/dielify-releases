@@ -962,6 +962,20 @@ src/dielify/
   the show (YouTube Music hadn't listed it yet): follows from the last hour are kept. No separate notification (the
   badge does that job).
 
+- **Podcasts step 4 (Josh, 30 Nov; built, not released, 288 tests, phone 10/10 emulator flows):** phone: Podcasts tab
+  (PodcastScreens.kt: search, New episodes, Your shows, On this phone; show page with Follow + Play from the first
+  unheard; episode menu: play next / queue / mark played / keep on phone / keep on the PC); episodes are media ids
+  "ep-<id>" (MediaItems.fromEpisode / episodeUri, restore, RemoteSong.episode, never PlayReports); PlaybackService
+  saves the place (every 10 s, pause, change, end = played) via PUT .../progress, podcast speed + skip silence for
+  episodes only (prefs pod_speed / pod_skip_silence), Now playing -15 s / +30 s / speed / silences (EpisodeControls);
+  EpisodeStore (filesDir/episodes, played copies go after 7 days). Android Auto: root tab Podcasts (replaced "On this
+  phone", now inside Library): new episodes + your shows -> episodes, starting where you stopped (episodeStart).
+  TV: "New episodes" + "Your podcasts" rows on Home, TvPage.Podcast. Subsonic: getPodcasts, getNewestPodcasts,
+  downloadPodcastEpisode, deletePodcastEpisode, refreshPodcasts, delete/createPodcastChannel, stream pe-<id>
+  (downloaded episodes only, as Subsonic expects). Found by the emulator tests: AppViewModel's init read _jam before it
+  was declared, crashing a fresh signed-out start when the first request failed at once (latent since 0.9.8): moved
+  up. Not seen yet: the TV and car screens (compile only).
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

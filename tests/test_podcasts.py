@@ -173,3 +173,31 @@ def test_new_episodes_download_by_themselves_and_played_ones_go(monkeypatch, tmp
         assert any(e["id"] == "ep000000000" for e in c.get("/api/podcasts/PLshow1", headers=h).json()["episodes"])
         # a played episode isn't downloaded again
         assert podcasts.fetch_new("josh", custom_api.youtube.call, queue) == 0
+
+
+def test_subsonic_apps_list_shows_and_play_downloaded_episodes(monkeypatch):
+    with client(monkeypatch, FakeDownloader()) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)
+        c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
+        sub = {"u": "josh", "p": "sesame", "c": "test", "v": "1.16.1", "f": "json"}
+        r = c.get("/rest/getPodcasts", params=sub).json()["subsonic-response"]
+        [ch] = r["podcasts"]["channel"]
+        assert ch["id"] == "pc-PLshow1" and [e["status"] for e in ch["episode"]] == ["skipped", "skipped"]
+        assert "streamId" not in ch["episode"][0]
+        assert c.get("/rest/stream", params={**sub, "id": "pe-ep000000002"}).json()["subsonic-response"]["status"] == "failed"
+        c.get("/rest/downloadPodcastEpisode", params={**sub, "id": "pe-ep000000002"})
+        for _ in range(100):
+            if podcasts.file_of("ep000000002", "josh"):
+                break
+            time.sleep(0.05)
+        ch = c.get("/rest/getPodcasts", params=sub).json()["subsonic-response"]["podcasts"]["channel"][0]
+        assert ch["episode"][0]["status"] == "completed" and ch["episode"][0]["streamId"] == "pe-ep000000002"
+        r = c.get("/rest/stream", params={**sub, "id": "pe-ep000000002"})
+        assert r.status_code == 200 and r.content == podcasts.file_of("ep000000002", "josh").read_bytes()
+        newest = c.get("/rest/getNewestPodcasts", params=sub).json()["subsonic-response"]["newestPodcasts"]["episode"]
+        assert [e["id"] for e in newest] == ["pe-ep000000002", "pe-ep000000001"]
+        c.get("/rest/deletePodcastEpisode", params={**sub, "id": "pe-ep000000002"})
+        assert not podcasts.file_of("ep000000002", "josh")
+        c.get("/rest/deletePodcastChannel", params={**sub, "id": "pc-PLshow1"})
+        assert c.get("/rest/getPodcasts", params=sub).json()["subsonic-response"]["podcasts"]["channel"] == []

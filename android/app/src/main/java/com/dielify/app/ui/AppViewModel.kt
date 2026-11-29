@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class Tab(val label: String) { Library("Library"), Discover("Discover"), Search("Search"), Downloads("Downloads") }
+enum class Tab(val label: String) { Library("Library"), Discover("Discover"), Podcasts("Podcasts"), Search("Search"), Downloads("Downloads") }
 
 sealed interface Screen {
     data object Library : Screen    // the tabs (Library / Discover / Search / Downloads)
@@ -49,6 +49,7 @@ sealed interface Screen {
     data class PlaylistPage(val id: Long, val name: String) : Screen
     data object JamPage : Screen
     data class PairTv(val code: String? = null) : Screen  // sign a TV in (0.9.10)
+    data class PodcastPage(val id: String, val name: String) : Screen  // a podcast show (1.1)
 }
 
 data class PlayerUi(
@@ -58,6 +59,7 @@ data class PlayerUi(
     val album: String = "",
     val trackId: Long? = null,
     val videoId: String? = null,
+    val episode: Boolean = false,   // a podcast episode: skip 15/30, speed, skip silence
     val isPlaying: Boolean = false,
     val buffering: Boolean = false,
     val hasNext: Boolean = false,
@@ -129,6 +131,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The song playing now and the ones coming up, in play order (shuffle included). */
     val upNext: StateFlow<UpNext> = _upNext
 
+    // Declared before init: init's Jam loop reads it at once when the first request fails straight away
+    // (signed out), which crashed a fresh start (found by the emulator tests, 30 Nov 2026).
+    private val _jam = MutableStateFlow<com.dielify.app.net.Jam?>(null)
+    val jam: StateFlow<com.dielify.app.net.Jam?> = _jam
     val lastAddresses: List<String> get() = accounts.lastAddresses()
     val lastUsername: String get() = accounts.lastUsername()
 
@@ -175,6 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             album = m.albumTitle?.toString() ?: "",
             trackId = MediaItems.trackId(c.currentMediaItem),
             videoId = MediaItems.videoId(c.currentMediaItem),
+            episode = MediaItems.isEpisode(c.currentMediaItem),
             isPlaying = c.isPlaying,
             buffering = c.playbackState == Player.STATE_BUFFERING,
             hasNext = c.hasNextMediaItem(),
@@ -294,8 +301,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Jam: one shared queue for the household --------------------------------------------------
 
-    private val _jam = MutableStateFlow<com.dielify.app.net.Jam?>(null)
-    val jam: StateFlow<com.dielify.app.net.Jam?> = _jam
 
     private fun jamDone(j: com.dielify.app.net.Jam?, what: String) {
         _jam.value = j
@@ -467,6 +472,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().dielify.endless.allow(items)
         val what = if (items.size == 1) "\"${items[0].mediaMetadata.title}\"" else "${items.size} songs"
         messages.tryEmit(if (next) "$what will play next" else "Added $what to the queue")
+    }
+
+    // --- podcasts (1.1) ---
+    /** Play episodes from this one on, where you stopped it last time (on any device). */
+    fun playEpisodes(list: List<Pair<com.dielify.app.net.PodEpisode, com.dielify.app.net.PodShow>>, index: Int) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        val e = list[index].first
+        c.shuffleModeEnabled = false
+        val start = if (e.played) 0L else (e.positionS * 1000).toLong()
+        c.setMediaItems(list.map { (ep, sh) -> MediaItems.fromEpisode(ep, sh) }, index, start)
+        c.prepare()
+        c.play()
+    }
+
+    fun queueEpisode(e: com.dielify.app.net.PodEpisode, show: com.dielify.app.net.PodShow, next: Boolean) =
+        addToQueue(listOf(MediaItems.fromEpisode(e, show)), next)
+
+    /** Skip back / forward in what's playing (podcasts: 15 back, 30 forward). */
+    fun skipBy(seconds: Int) {
+        val c = controller ?: return
+        val target = (c.currentPosition + seconds * 1000L).coerceAtLeast(0)
+        c.seekTo(if (c.duration > 0) target.coerceAtMost(c.duration - 500) else target)
     }
 
     fun queueItems(items: List<Item>, next: Boolean) = addToQueue(items.filter { it.isSong }.map(MediaItems::fromItem), next)

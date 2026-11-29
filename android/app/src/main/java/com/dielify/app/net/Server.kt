@@ -298,6 +298,20 @@ class Server(private val context: Context, private val accounts: AccountStore) {
 
     suspend fun track(id: Long): Track = get("api/library/tracks/$id")
     suspend fun me(): Me = get("api/me")
+
+    // --- podcasts (1.1) ---
+    suspend fun podcasts(): PodShowList = get("api/podcasts")
+    suspend fun podcastSearch(q: String): PodShowList = get("api/podcasts/search?q=${java.net.URLEncoder.encode(q, "UTF-8")}")
+    suspend fun podcast(id: String): PodShowPage = get("api/podcasts/$id")
+    suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
+    suspend fun followShow(id: String, on: Boolean): PodShow =
+        json.decodeFromString(send("PUT", "api/podcasts/$id/subscription", json.encodeToString(PodSubscription.serializer(), PodSubscription(on))))
+    suspend fun downloadEpisodeOnPc(id: String, showId: String) {
+        send("POST", "api/podcasts/episodes/$id/download", json.encodeToString(PodEpisodeDownload.serializer(), PodEpisodeDownload(showId)))
+    }
+    suspend fun episodeProgress(id: String, positionS: Double, durationS: Double?, played: Boolean? = null): PodProgressOut =
+        json.decodeFromString(send("PUT", "api/podcasts/episodes/$id/progress",
+            json.encodeToString(PodProgress.serializer(), PodProgress(positionS, durationS, played))))
     suspend fun createSmart(body: SmartPlaylistIn): PlaylistDetail =
         json.decodeFromString(send("POST", "api/playlists/smart", json.encodeToString(SmartPlaylistIn.serializer(), body)))
     suspend fun smartRules(id: Long): SmartPlaylistIn = get("api/playlists/$id/rules")

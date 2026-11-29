@@ -213,13 +213,14 @@ fun NowPlayingScreen(vm: AppViewModel) {
                     Text(listOf(p.artist, p.album).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1,
                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f),
                         modifier = Modifier.clickable { vm.goToPlaying(album = false) })
-                    Row {
+                    if (!p.episode) Row {
                         TextButton(onClick = { vm.goToPlaying(album = true) }) { Text("Go to album") }
                         TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to artist") }
                     }
                 }
                 SongThumbs(vm)
             }
+            if (p.episode) { Spacer(Modifier.height(8.dp)); EpisodeControls(vm) }
             p.error?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, color = MaterialTheme.colorScheme.error)

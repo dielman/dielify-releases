@@ -470,6 +470,118 @@ def _track(ctx: Ctx):
     return t
 
 
+# --- podcasts (1.1): Subsonic apps (Symfonium...) list followed shows and play downloaded episodes ----------
+# Episode ids are "pe-<video id>", show ids "pc-<podcast id>". As in Subsonic, an episode plays once the PC has
+# it (status "completed"); downloadPodcastEpisode asks the PC for it.
+
+def _episode(e: dict, store: str) -> dict:
+    from . import podcasts
+    have = bool(e.get("relpath")) and (e.get("store") or "").casefold() == store.casefold()
+    suffix = (e.get("relpath") or "").rsplit(".", 1)[-1] if have else None
+    return _clean({
+        "id": f"pe-{e['id']}", "streamId": f"pe-{e['id']}" if have else None, "channelId": f"pc-{e['show_id']}",
+        "title": e["title"], "description": e.get("description"), "album": e.get("show_title"),
+        "artist": e.get("show_author"), "duration": e.get("duration_s"), "size": e.get("size"),
+        "suffix": suffix, "contentType": CONTENT_TYPES.get(f".{suffix}") if suffix else None,
+        "status": "completed" if have else "skipped", "isDir": False, "genre": "Podcast",
+        "publishDate": _iso(e.get("downloaded_at")) if have else None,
+    }) if podcasts else {}
+
+
+@api("getPodcasts")
+def get_podcasts(ctx: Ctx) -> dict:
+    from . import podcasts
+    from .custom_api import youtube
+    try:
+        podcasts.sync(ctx.lib.profile, youtube.call)
+    except Exception:  # noqa: BLE001 - offline / YouTube trouble: what Dielify has
+        pass
+    want = ctx.p.get("id")
+    with_eps = (ctx.p.get("includeEpisodes") or "true").lower() != "false"
+    channels = []
+    for sh in podcasts.subscribed(ctx.lib.profile):
+        if want and want != f"pc-{sh['id']}":
+            continue
+        ch = _clean({"id": f"pc-{sh['id']}", "url": f"https://music.youtube.com/playlist?list={sh['id']}",
+                     "title": sh["title"], "description": sh.get("description"), "originalImageUrl": sh.get("thumbnail"),
+                     "status": "completed"})
+        if with_eps:
+            ch["episode"] = [_episode(e, ctx.lib.store) for e in podcasts.episodes_of(sh["id"], 100)]
+        channels.append(ch)
+    return {"podcasts": {"channel": channels}}
+
+
+@api("getNewestPodcasts")
+def get_newest_podcasts(ctx: Ctx) -> dict:
+    from . import podcasts
+    count = ctx.p.int("count", 20, 1, 200)
+    return {"newestPodcasts": {"episode": [_episode(e, ctx.lib.store) for e in podcasts.newest(ctx.lib.profile, count)]}}
+
+
+def _episode_id(ctx: Ctx) -> str:
+    text = ctx.p.need("id")
+    if not text.startswith("pe-"):
+        raise ApiError(NOT_FOUND, f"Not an episode: {text}")
+    return text[3:]
+
+
+@api("downloadPodcastEpisode")
+def download_podcast_episode(ctx: Ctx) -> dict:
+    from . import podcasts
+    from .downloads import EPISODE
+    from .yt_adapter import YTItem
+    vid = _episode_id(ctx)
+    e = podcasts.episode_row(vid)
+    if e is None:
+        raise ApiError(NOT_FOUND, "Episode not found")
+    if podcasts.QUEUE is not None and not podcasts.file_of(vid, ctx.lib.profile):
+        podcasts.QUEUE.enqueue(ctx.lib.profile, [YTItem("video", vid, e["title"], [e.get("show_author") or ""],
+                                                        e.get("show_title"))], EPISODE, e.get("show_title") or "Podcast",
+                               ctx.user.name)
+    return {}
+
+
+@api("deletePodcastEpisode")
+def delete_podcast_episode(ctx: Ctx) -> dict:
+    from . import podcasts
+    podcasts.delete_file(_episode_id(ctx), ctx.lib.profile)
+    return {}
+
+
+@api("refreshPodcasts")
+def refresh_podcasts(ctx: Ctx) -> dict:
+    from . import podcasts
+    if podcasts.WORKER is not None:
+        podcasts.WORKER.kick()
+    return {}
+
+
+@api("deletePodcastChannel")
+def delete_podcast_channel(ctx: Ctx) -> dict:
+    from . import podcasts
+    from .custom_api import youtube
+    text = ctx.p.need("id")
+    row = podcasts.show_row(text.removeprefix("pc-"))
+    if row is None:
+        raise ApiError(NOT_FOUND, "Podcast not found")
+    podcasts.subscribe(ctx.lib.profile, row, False, youtube.call)
+    return {}
+
+
+@api("createPodcastChannel")
+def create_podcast_channel(ctx: Ctx) -> dict:
+    """Follow a show by its YouTube Music link (RSS links come in a later step)."""
+    import re
+    from . import podcasts
+    from .custom_api import youtube
+    m = re.search(r"list=([A-Za-z0-9_-]+)", ctx.p.need("url"))
+    if not m:
+        raise ApiError(GENERIC, "Dielify follows YouTube Music podcasts by their link (with list=...) for now")
+    show = youtube.call(ctx.user.profile, "podcast", m.group(1), 20)
+    podcasts.subscribe(ctx.lib.profile, show, True, youtube.call)
+    return {}
+
+
 @api("stream", "download")
 def stream(ctx: Ctx) -> Response:
     # The original file, always: no transcoding (maxBitRate/format are ignored).
@@ -478,10 +590,16 @@ def stream(ctx: Ctx) -> Response:
         msg = kids.quiet_message(kids.load(ctx.lib.profile))
         if msg:
             raise ApiError(NOT_AUTHORIZED, msg)
-    t = _track(ctx)
-    path = ctx.lib.path_of(t)
-    if not path.exists():
-        raise ApiError(NOT_FOUND, "The file is missing; run a library scan")
+    if (ctx.p.get("id") or "").startswith("pe-"):  # a podcast episode on the PC
+        from . import podcasts
+        path = podcasts.file_of(_episode_id(ctx), ctx.lib.profile)
+        if path is None:
+            raise ApiError(NOT_FOUND, "This episode isn't on the PC yet: download it first")
+    else:
+        t = _track(ctx)
+        path = ctx.lib.path_of(t)
+        if not path.exists():
+            raise ApiError(NOT_FOUND, "The file is missing; run a library scan")
     media_type = CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
     if ctx.p.get("_method") == "download":
         return FileResponse(path, media_type=media_type, filename=path.name)

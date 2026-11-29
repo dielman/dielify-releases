@@ -2,6 +2,7 @@ package com.dielify.app.ui
 
 import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
@@ -157,6 +158,7 @@ private fun TabBar(vm: AppViewModel) {
                     val icon = when (t) {
                         Tab.Library -> Icons.Filled.LibraryMusic
                         Tab.Discover -> Icons.Filled.Explore
+                        Tab.Podcasts -> Icons.Filled.Podcasts
                         Tab.Search -> Icons.Filled.Search
                         Tab.Downloads -> Icons.Filled.Download
                     }

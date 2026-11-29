@@ -29,6 +29,8 @@ NEW_FOR_S = 14 * 86400       # "New episodes": unplayed episodes of your shows f
 CHECK_EVERY_S = 3 * 3600
 FIRST_CHECK_S = 10 * 60
 AUTO = "new episodes"        # requested_by of the downloads this does
+QUEUE = None                 # the download queue and the Worker (server.py sets them; Subsonic uses them)
+WORKER = None
 
 
 # --- shows and episodes ---------------------------------------------------------------------------
@@ -302,6 +304,33 @@ def fetch_new(profile: str, call, queue) -> int:
                                     for e in todo], EPISODE, show["title"], AUTO)
             queued += len(todo)
     return queued
+
+
+def delete_file(episode_id: str, profile: str) -> bool:
+    """Remove an episode's file from the PC (it stays listed)."""
+    path = file_of(episode_id, profile)
+    if path is None:
+        return False
+    path.unlink(missing_ok=True)
+    with connect() as conn:
+        conn.execute("UPDATE podcast_episodes SET relpath = NULL, size = NULL, downloaded_at = NULL WHERE id = ?", (episode_id,))
+    return True
+
+
+def episodes_of(show_id: str, limit: int = 100) -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT e.*, s.title AS show_title, s.author AS show_author FROM podcast_episodes e JOIN podcast_shows s "
+            "ON s.id = e.show_id WHERE e.show_id = ? ORDER BY e.seen_at DESC LIMIT ?", (show_id, limit))]
+
+
+def newest(profile: str, limit: int = 20) -> list[dict]:
+    """The newest episodes of the shows this person follows."""
+    with connect() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT e.*, s.title AS show_title, s.author AS show_author FROM podcast_episodes e JOIN podcast_subs sub "
+            "ON sub.show_id = e.show_id AND sub.profile = ? COLLATE NOCASE JOIN podcast_shows s ON s.id = e.show_id "
+            "WHERE e.seen_at > 0 ORDER BY e.seen_at DESC LIMIT ?", (profile, limit))]
 
 
 def remove_played(now: float | None = None) -> int:
