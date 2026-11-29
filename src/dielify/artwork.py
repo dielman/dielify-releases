@@ -79,7 +79,7 @@ _HUES = [350, 5, 18, 28, 155, 168, 185, 200, 212, 225, 245, 262, 278, 292, 310, 
 
 def _seed_colours(seed: str) -> dict:
     """Pleasant colours from a name (for generated covers)."""
-    n = int(hashlib.sha1(seed.casefold().encode()).hexdigest()[:8], 16)
+    n = int(hashlib.sha1(seed.casefold().encode(), usedforsecurity=False).hexdigest()[:8], 16)
     h = _HUES[n % len(_HUES)] / 360
     return {"bg": _hex(_rgb(h, 0.2, 0.5)), "accent": _hex(_rgb(h, 0.62, 0.65)), "fg": "#ffffff",
             "_top": _rgb(h, 0.5, 0.62), "_bottom": _rgb((h + 0.08) % 1, 0.24, 0.55)}
@@ -220,7 +220,7 @@ def designed(title: str, label: str | None = None, subtitle: str | None = None, 
                               Image.new("RGB", (S, S), tuple(int(c) for c in top)), mask)
         glow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
         g = ImageDraw.Draw(glow)
-        n = int(hashlib.sha1((seed or title).encode()).hexdigest()[8:12], 16)
+        n = int(hashlib.sha1((seed or title).encode(), usedforsecurity=False).hexdigest()[8:12], 16)
         r1 = 260 + n % 160
         g.ellipse((S - r1 - 40 - n % 120, -r1 // 2, S + r1 // 2, r1 + 60), fill=(255, 255, 255, 34))
         r2 = 180 + n % 90
@@ -328,7 +328,7 @@ def _photo_dir() -> Path:
 
 def photo_path(name: str) -> Path:
     from .ratings import artist_key
-    return _photo_dir() / (hashlib.sha1(artist_key(name).encode()).hexdigest()[:20] + ".jpg")
+    return _photo_dir() / (hashlib.sha1(artist_key(name).encode(), usedforsecurity=False).hexdigest()[:20] + ".jpg")
 
 
 def save_photo(name: str, url: str, http=None) -> bool:

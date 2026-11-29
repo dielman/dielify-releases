@@ -20,7 +20,33 @@ def isolated_home(tmp_path, monkeypatch):
     from dielify import artwork, playlist_api
     artwork.forget_cache()  # cover colours of another test's database
     playlist_api._grid_colours.clear()
-    return tmp_path / "appdata"
+    yield tmp_path / "appdata"
+    _wait_for_background_jobs()
+
+
+ONE_OFF = ("dielify-blend", "dielify-discovery-now", "dielify-feed-refresh", "dielify-deps-update",
+           "dielify-deps-test", "dielify-deps-back", "dielify-tv-update-now")
+
+
+def _wait_for_background_jobs(limit_s: float = 10.0) -> None:
+    """One-off background jobs a test started (Blend rebuild, a feed refresh...) and workers that were told
+    to stop may still be running after the test. They find the database through DIELIFY_HOME, so they'd
+    write into the NEXT test's fresh database (seen 29 Nov: a new install already had "josh" in it).
+    Wait for them to end before the next test starts."""
+    import threading
+    import time
+    end = time.monotonic() + limit_s
+    while time.monotonic() < end:
+        busy = [t for t in threading.enumerate() if t.is_alive() and (t.name in ONE_OFF or _told_to_stop(t))]
+        if not busy:
+            return
+        time.sleep(0.05)
+def _told_to_stop(t) -> bool:
+    """A worker thread whose owner set its stop event (Worker._stop) but that hasn't ended yet."""
+    target = getattr(t, "_target", None)
+    owner = getattr(target, "__self__", None)
+    stop = getattr(owner, "_stop", None)
+    return bool(stop is not None and hasattr(stop, "is_set") and stop.is_set())
 
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="FFmpeg not installed")

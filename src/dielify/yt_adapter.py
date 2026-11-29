@@ -323,7 +323,7 @@ def sapisid_hash(sapisid: str, origin: str = YTM_ORIGIN, now: int | None = None)
     """The `authorization` header browsers send, derived from the SAPISID cookie."""
     import hashlib
     ts = str(now or int(time.time()))
-    return f"SAPISIDHASH {ts}_{hashlib.sha1(f'{ts} {sapisid} {origin}'.encode()).hexdigest()}"
+    return f"SAPISIDHASH {ts}_{hashlib.sha1(f'{ts} {sapisid} {origin}'.encode(), usedforsecurity=False).hexdigest()}"
 
 
 def headers_from_cookies(cookies: dict[str, str], authuser: str = "0", pageid: str | None = None,

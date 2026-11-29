@@ -55,3 +55,22 @@ Tests: tests/test_hardening.py (8 new). 275 tests pass; the phone app compiles.
 - Android libraries weren't checked against a vulnerability database (no offline tool for Gradle here).
 - Plain HTTP on home Wi-Fi, the TV's USB debugging and the open cover provider stay accepted risks (see
   SECURITY-REVIEW-0.9.11.md).
+
+## Re-run after 0.9.18 (29 Nov 2026)
+
+| Check | Result |
+|---|---|
+| PC tests | 277 pass (4 full runs, after fixing a test-isolation problem below) |
+| ruff + bandit (security rules) | Clean. The 5 "weak hash" notes were cache names / protocol-required: now marked `usedforsecurity=False`. 4 unused imports removed. |
+| Endpoints without the standard login | Same 6 as before, all by design (135 endpoints, 33 PC-only) |
+| Python packages (pip-audit) | No known vulnerabilities |
+| Phone libraries (tools/android_vulns.py, osv.dev) | 224 checked, none known |
+| Phone unit + contract tests | 8 / 8 |
+| Phone emulator flows (tools/android_e2e.py) | 4 / 4: sign in, library, play, Cancel all |
+| Installed 0.9.18 build start-up (build/frozen_checks.sh on dist/) | 7 / 7: older leftover download dropped, newer kept, 2 failed starts go back, safe mode, damaged state, missing folder |
+| Dependency update trial (real PyPI) and live switch | Pass; switching under a running download still breaks it, which is why Dielify waits |
+
+Found and fixed: the PC test suite failed about every other run. A test pressed "refresh outside discovery", which
+started a real rebuild over the internet; it kept running for minutes and wrote into later tests' databases (a fresh
+install already had "josh"). The test now only checks the refresh was asked for, and tests wait for one-off
+background jobs to end (tests/conftest.py). Not a product bug: the app has one database.

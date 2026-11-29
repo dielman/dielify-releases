@@ -147,7 +147,6 @@ class Playlists:
     def _download(self, profile: str, name: str, items: list[YTItem]) -> None:
         if self.queue is None or not items:
             return
-        from . import settings as settings_mod
         have = library_for(profile).video_ids()
         from .downloads import skipped
         no = skipped(profile)  # songs the person cancelled

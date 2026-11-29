@@ -113,7 +113,11 @@ def test_lists_are_built_and_matches_remembered():
     assert len(yt.searches) == before
 
 
-def test_api_serves_the_lists():
+def test_api_serves_the_lists(monkeypatch):
+    # the refresh button starts a real rebuild over the internet; here: only check it was asked for
+    # (a real one kept running into later tests' databases, 29 Nov)
+    asked = []
+    monkeypatch.setattr(discovery.Discovery, "refresh_soon", lambda self: asked.append(1))
     add_library()
     discovery.rebuild("josh", FakeYouTube(), FakeWeb())
     with make_client(FakeDownloader()) as c:
@@ -122,4 +126,5 @@ def test_api_serves_the_lists():
         assert shelves[0]["title"] == "triple j: most played this week"
         assert shelves[0]["items"][0]["title"] == "Adeline" and shelves[0]["items"][0]["type"] == "song"
         assert c.post("/api/discover/outside/refresh", headers=h).status_code == 202
+        assert asked == [1]
         assert c.get("/api/discover/outside").status_code == 401

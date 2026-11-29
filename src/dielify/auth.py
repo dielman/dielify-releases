@@ -88,7 +88,7 @@ def check_subsonic(user: ServerUser, password: str | None, token: str | None,
                    salt: str | None) -> bool:
     """Subsonic login: either t=md5(password+s)&s=salt, or p=password / p=enc:HEX."""
     if token and salt:
-        expected = hashlib.md5((user.password + salt).encode("utf-8")).hexdigest()
+        expected = hashlib.md5((user.password + salt).encode("utf-8"), usedforsecurity=False).hexdigest()
         return hmac.compare_digest(expected, token.lower())
     if password:
         if password.startswith("enc:"):

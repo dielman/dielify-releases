@@ -49,7 +49,6 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from . import auth
 from . import settings as settings_mod
-from . import custom_api
 
 log = logging.getLogger(__name__)
 router = APIRouter()
