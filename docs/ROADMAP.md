@@ -360,6 +360,13 @@ I need you to rebuild dielify."
   "Cancel all" downloads on PC and phone (cancelled songs aren't re-queued by playlist sync); Pillow 13 security
   fixes; valid keys never locked out; background jobs and settings survive errors; faster database access.
 
+## Next release (not published yet)
+
+- YouTube playlist / album pages: the round button plays everything (it was a hidden "Download missing"); Shuffle.
+- A phone whose login was removed no longer locks its address out of signing in again.
+- Phone app: Guava security fix; automatic tests (contract with the PC, logic, emulator flows) and a library
+  vulnerability check before every release.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,

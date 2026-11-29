@@ -889,6 +889,20 @@ src/dielify/
 - **Published v0.9.17** (29 Nov; Josh: "Publish"; 275 tests; not yet tried by Josh): the code review + hardening
   above (Cancel all, scan guard, Pillow 13, lockout, settings, background jobs, DB setup).
 
+- **Phone tests (Josh, 29 Nov: "both"; not released):** (1) tools/android_vulns.py: Gradle's resolved release
+  libraries -> api.osv.dev querybatch (OSV-Scanner itself was blocked by the permission check: no downloaded
+  binaries); found Guava 33.3.1 via media3 -> pinned 33.7.2-android; now 224 clean. (2) android/app/src/test (JUnit,
+  `gradlew :app:testDebugUnitTest`): ContractTest = every phone data type vs docs/openapi.json (names, nullability,
+  types, required request fields incl. @EncodeDefault; proven by breaking a name), LogicTest = addresses, Tailscale,
+  home-before-Tailscale, error words, pairing codes, Jam JSON, rating keys vs tests/fixtures/shared_rules.json (also
+  checked by the PC). tests/test_contract.py keeps docs/openapi.json current (it was 8 releases stale). (3)
+  tools/android_e2e.py: emulator (AVD Medium_Phone_API_37.0, headless) + build/dev_design.py: sign in, Library albums,
+  play (media session PLAYING), Downloads Cancel all (PC queue -> 0): 4/4 pass. release.py publish runs (1)+(2) first;
+  run (3) by hand before releases that change the phone app. Found by (3): wrong device keys counted as failed logins,
+  so a phone with a removed key locked its own address out of signing in again: wrong keys no longer count (only
+  passwords). Also fixed (Josh's screenshot): YouTube playlist/album page's round header button was "Download missing"
+  with its words hidden; now Play (all, streamed where needed) + Shuffle + Download; phone page got Play too.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

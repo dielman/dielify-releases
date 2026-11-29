@@ -82,14 +82,21 @@ def test_scan_removes_missing_files_only_when_few_or_confirmed(household, tmp_pa
 
 # --- a valid key always works ----------------------------------------------------------------
 
-def test_a_locked_out_address_still_lets_valid_keys_in(setup):
+def test_wrong_keys_never_lock_anyone_out_but_wrong_passwords_do(setup):
+    """A phone whose key was removed retries it in the background; that used to lock its own address out
+    of signing in again (found by the emulator tests, 29 Nov). Keys can't be guessed; passwords can."""
     from dielify import custom_api
     with make_client() as c:
-        h = login(c)
-        for _ in range(12):  # an old device at the same address keeps trying a dead key
-            c.get("/api/library/albums", headers={"Authorization": "Bearer dielify_dead"})
-        assert c.get("/api/library/albums", headers={"Authorization": "Bearer dielify_dead"}).status_code == 429
-        assert c.get("/api/library/albums", headers=h).status_code == 200  # this device still works
+        for _ in range(15):
+            r = c.get("/api/library/albums", headers={"Authorization": "Bearer dielify_dead"})
+        assert r.status_code == 401
+        h = login(c)  # the right password still works
+        assert c.get("/api/library/albums", headers=h).status_code == 200
+        for _ in range(10):
+            c.post("/api/auth/login", json={"username": "josh", "password": "wrong", "device_name": "x"})
+        r = c.post("/api/auth/login", json={"username": "josh", "password": "sesame", "device_name": "x"})
+        assert r.status_code == 429  # guessing passwords is still stopped
+        assert c.get("/api/library/albums", headers=h).status_code == 200  # signed-in devices carry on
         desk = {"Authorization": f"Bearer {auth.enable_desktop_token()}"}
         assert c.get("/api/desktop/maintenance", headers=desk).status_code == 200  # and the PC app
     custom_api.lockout.succeeded("127.0.0.1")

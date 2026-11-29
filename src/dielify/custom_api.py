@@ -213,10 +213,9 @@ def session(request: Request,
     found = auth.check_token(creds.credentials) if creds else None
     if found is not None:
         return Session(*found)
-    if lockout.is_locked(client):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed logins. Try again later.")
-    if creds:
-        lockout.failed(client)
+    # A wrong key isn't counted as a failed login: keys can't be guessed, and a phone whose key was
+    # removed keeps retrying it in the background, which locked its own address out of signing in
+    # again with the right password (found by the emulator tests, 29 Nov 2026). Passwords count.
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first",
                         headers={"WWW-Authenticate": "Bearer"})
 
@@ -230,7 +229,6 @@ def media_session(request: Request,
     if creds is not None and creds.credentials.startswith(auth.CAST_PREFIX):  # a speaker: play only
         found = auth.check_cast_token(creds.credentials)
         if found is None:
-            lockout.failed(_client(request))
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This cast link has run out: cast again from the phone")
         return Session(*found)
     return session(request, creds)

@@ -185,6 +185,19 @@ def write_manifest(setup: Path, url: str, notes: str, key,
     return man, sig
 
 
+def release_checks() -> None:
+    """Before building a release (29 Nov 2026): the phone app's tests (logic + the contract with the PC's
+    API) and its libraries against osv.dev. The emulator flows (tools/android_e2e.py) need an emulator,
+    so they're run by hand before a release that changes the phone app."""
+    env = dict(os.environ, JAVA_HOME=os.environ.get("JAVA_HOME") or r"C:\Program Files\Android\Android Studio\jbr")
+    print("Phone app tests…")
+    subprocess.run([str(ROOT / "android" / "gradlew.bat"), "-q", ":app:testDebugUnitTest"], cwd=ROOT / "android",
+                   env=env, check=True)
+    print("Phone app libraries against osv.dev…")
+    if subprocess.run([sys.executable, str(ROOT / "tools" / "android_vulns.py")]).returncode != 0:
+        sys.exit("A phone app library has a known security problem (above): update it first.")
+
+
 def cmd_publish(args) -> None:
     repo = _repo_from_config()
     key = _load_key()
@@ -196,6 +209,7 @@ def cmd_publish(args) -> None:
     if subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout.strip():
         sys.exit("Commit your changes first, so the release matches the code in git.")
     if not args.skip_build:
+        release_checks()
         subprocess.run([sys.executable, str(ROOT / "packaging" / "build.py")], check=True)
     setup = ROOT / "dist" / f"Dielify-setup-{__version__}.exe"
     tag = f"v{__version__}"
