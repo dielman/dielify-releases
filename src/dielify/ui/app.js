@@ -1301,8 +1301,8 @@ async function viewSettings() {
             } }, "Choose folder…") : null));
 
     const about = h("div", { class: "panel" }, h("h2", {}, "About"), setting("Version", `Dielify ${s.version}`),
-      setting("Data folder", s.data_folder), setting("Log file", s.log_file),
-      await updateSetting(setting));
+      setting("Data folder", s.data_folder), setting("Log file", s.log_file));
+    const dielifyUpdates = h("div", { class: "panel" }, h("h2", {}, "Dielify"), await updateSetting(setting));
     await refreshRatings();
     const sections = [
       ["Playback", [playbackPanel()]],
@@ -1310,6 +1310,7 @@ async function viewSettings() {
       ["People & phones", [peoplePanel(s), phones, tvsPanel()]],
       ["Your taste", [ratingsPanel(), tastePanel(), await newReleasesPanel()]],
       ["This PC", [windows, backups, about]],
+      ["Maintenance", [dielifyUpdates, ...maintenancePanels(setting)]],
     ];
     // each kids account has its own tab with all of their controls (Josh, 10 Nov)
     for (const p of (s.people || []).filter((x) => x.role === "child")) sections.push([p.name, await kidTab(p.name)]);
@@ -1325,6 +1326,95 @@ async function viewSettings() {
     const start = typeof settingsTab === "string" ? sections.findIndex(([label]) => label === settingsTab) : settingsTab;
     pick(Math.max(0, Math.min(start, sections.length - 1)));
   } catch (e) { failed(e); }
+}
+
+// --- Maintenance (Josh, 29 Nov): YouTube parts that update themselves, and how the PC side is doing ---
+// deps.py keeps yt-dlp, its challenge solver, ytmusicapi and Deno current without a new Dielify build.
+function maintenancePanels(setting) {
+  const parts = h("div", { class: "panel" }, h("h2", {}, "YouTube parts"), h("p", { class: "muted" }, "Loading…"));
+  const health = h("div", { class: "panel" }, h("h2", {}, "Health"), h("p", { class: "muted" }, "Loading…"));
+  const when = (t) => (t ? new Date(t * 1000).toLocaleString() : "never");
+  const age = (t) => {
+    const hrs = (Date.now() / 1000 - t) / 3600;
+    return hrs < 1 ? "released less than an hour ago" : hrs < 48 ? `released ${Math.round(hrs)} hours ago`
+      : `released ${Math.round(hrs / 24)} days ago`;
+  };
+  const act = async (path, opts, msg) => {
+    try { await api(path, opts); if (msg) toast(msg); } catch (e) { toast(e.message, 7000); }
+    load();
+  };
+  let timer = null;
+  const paint = (m) => {
+    const d = m.deps;
+    const busy = d.working || d.checking;
+    const test = d.last_test;
+    const upd = d.last_update;
+    const anyNewer = d.items.some((i) => i.newer);
+    parts.replaceChildren(...[h("h2", {}, "YouTube parts"),
+      h("p", { class: "muted small" }, "These follow YouTube's changes, so Dielify keeps them up to date by itself: it "
+        + "downloads a new version from PyPI, checks its fingerprint, tests it on your sign-in, and only uses it if "
+        + "YouTube works. Updates are taken once they're a day old (3 hours while YouTube is broken)."),
+      d.broken_since ? h("p", { class: "warn" }, `YouTube changed something on ${when(d.broken_since)}: songs that aren't `
+        + "downloaded can't play and downloads are on hold. Dielify is looking for a fix by itself.") : null,
+      d.note ? h("p", { class: "warn" }, d.note) : null,
+      busy ? h("p", { class: "ok" }, `${d.working || "Checking for new versions"}…`) : null,
+      ...d.items.map((i) => setting(i.label,
+        h("span", {}, i.running || "not found", h("span", { class: "muted small" }, i.source === "downloaded" ? " (updated by Dielify)" : " (built in)"),
+          i.newer ? h("span", { class: "badge", style: "margin-left:8px" }, `${i.latest} available`) : null,
+          i.newer && i.latest_uploaded ? h("div", { class: "muted small" }, `${i.latest}: ${age(i.latest_uploaded)}`) : null))),
+      setting("Update by itself", d.auto ? "On: checks every day (every hour while YouTube is broken)" : "Off: only when you press Update now",
+        h("input", { type: "checkbox", checked: d.auto, onchange: (e) => act("/api/desktop/maintenance",
+          { method: "PUT", body: { auto: e.target.checked } }, e.target.checked ? "Dielify will keep them up to date" : "Automatic updates off") })),
+      setting("Last check", d.checked_at ? when(d.checked_at) : "Not yet", d.error ? h("div", { class: "warn small" }, d.error) : null),
+      upd ? setting("Last update", h("span", { class: upd.ok ? "ok" : "warn" }, upd.text), h("div", { class: "muted small" }, when(upd.at))) : null,
+      test ? setting("Last YouTube test", h("span", {},
+        h("span", { class: test.ok ? "ok" : "warn" }, test.ok ? "Works" : (test.detail || "Failed")),
+        h("div", { class: "muted small" }, `${when(test.at)} · ${test.of || ""}`),
+        ...(test.checks || []).map((c) => h("div", { class: "small " + (c.ok ? "muted" : "warn") }, `${c.name}: ${c.detail}`)))) : null,
+      h("div", { class: "row", style: "margin-top:12px;flex-wrap:wrap" },
+        h("button", { disabled: busy, onclick: () => act("/api/desktop/maintenance/check", { method: "POST" }) }, "Check now"),
+        h("button", { class: anyNewer ? "primary" : "", disabled: busy, onclick: () => act("/api/desktop/maintenance/update",
+          { method: "POST", body: {} }, "Downloading and testing…") }, "Update now"),
+        h("button", { disabled: busy, onclick: () => act("/api/desktop/maintenance/test", { method: "POST" }, "Testing YouTube…") }, "Test YouTube now"),
+        d.has_previous ? h("button", { disabled: busy, onclick: () => {
+          if (confirm("Go back to the versions used before? Dielify tests them first.")) act("/api/desktop/maintenance/back", { method: "POST", body: { builtin: false } });
+        } }, "Go back") : null,
+        d.using_downloaded ? h("button", { disabled: busy, onclick: () => {
+          if (confirm("Use the versions built into this Dielify again?")) act("/api/desktop/maintenance/back", { method: "POST", body: { builtin: true } });
+        } }, "Use built-in versions") : null)].filter(Boolean));
+
+    const q = m.queue;
+    const app = desktopApp();
+    const held = q.held.map((x) => x.reason).filter((v, i, a) => a.indexOf(v) === i);
+    health.replaceChildren(h("h2", {}, "Health"),
+      setting("Downloads", h("span", {},
+        h("span", { class: q.running ? "ok" : "warn" }, q.running ? "Running" : "Stopped (Dielify starts it again within a minute)"),
+        ` · ${q.waiting} waiting${q.downloading ? ` · ${q.downloading} downloading` : ""}`,
+        ...held.map((r) => h("div", { class: "warn small" }, r)))),
+      setting("Failed downloads", String(q.failed), q.failed ? h("button", { onclick: async () => {
+        try { const r = await api("/api/desktop/maintenance/retry-failed", { method: "POST" }); toast(`${r.requeued} songs back in the queue`); } catch (e) { toast(e.message, 6000); }
+        load();
+      } }, "Try them again") : null),
+      setting("YouTube sign-in", m.youtube_signed_in ? h("span", { class: "ok" }, "Saved on this PC") : h("span", { class: "warn" }, "Not signed in")),
+      setting("YouTube Music Premium", m.premium === null ? "Not known yet" : m.premium ? h("span", { class: "ok" }, "Yes: full quality") : h("span", { class: "warn" }, "Not offered: standard quality")),
+      setting("Music drive", m.disk ? `${m.disk.free_gb} GB free of ${m.disk.total_gb} GB` : "Can't read it",
+        m.disk && m.disk.free_gb < 10 ? h("div", { class: "warn small" }, "Almost full: downloads will fail") : null),
+      setting("Logs", `${m.logs.mb} MB`, app ? h("button", { onclick: () => app.open_logs() }, "Open folder") : null),
+      setting("Running since", when(m.started_at),
+        app ? h("button", { onclick: async () => {
+          if (!confirm("Restart Dielify? Phones lose the connection for a few seconds.")) return;
+          await app.restart_app();
+        } }, "Restart Dielify") : null));
+    clearTimeout(timer);
+    if (busy && document.body.contains(parts)) timer = setTimeout(load, 2000);
+  };
+  const load = async () => {
+    try { paint(await api("/api/desktop/maintenance")); } catch (e) {
+      parts.replaceChildren(h("h2", {}, "YouTube parts"), h("p", { class: "warn" }, e.message));
+    }
+  };
+  load();
+  return [parts, health];
 }
 
 // --- updates ----------------------------------------------------------------------------------

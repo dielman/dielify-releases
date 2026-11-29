@@ -80,6 +80,10 @@ src/dielify/
                   (desktop key only; phones get 403)
   remote.py       /api/remote WebSocket: devices of one profile see + control each other
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
+  depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
+                  finder ahead of PyInstaller's), Deno first on PATH; 2 failed starts -> previous set
+  deps.py         updates those from PyPI (sha256), self-test in a separate process (`dielify-cli selftest`),
+                  hot swap; YouTube-broken detection, notices, queue watchdog. Settings > Maintenance
   ui/             desktop screens: index.html, app.js, app.css (no build step)
   # planned (Phase 5): Tailscale binding, token management CLI, rate limits
 ```
@@ -825,6 +829,33 @@ src/dielify/
   active device's modes; phone reports + obeys them, RemoteDevicePlayer exposes them (phone Now playing / Android Auto
   buttons change the PC's). Checked: PC in the browser, phone emulator both ways. 248 tests.
 - **Published v0.9.15** (29 Nov; Josh: "Publish"; 248 tests; not yet tried by Josh): shuffle + repeat in the PC player bar (above).
+- **Away-from-home "connection issues" (Josh, 29 Nov) were YouTube, not Tailscale.** From the real log + db
+  (read-only via terminal tabs; build/log_remote.py, log_ytfail.py, db_queue.py, pc_state.ps1): Tailscale fine
+  (phone via DERP "syd" relay), PC awake. (1) YouTube changed its player ~25 Nov: yt-dlp 2026.10.26's challenge
+  solver failed ("a.addOnDisposeCallback is not a function"), with cookies no formats at all -> every
+  /api/yt/stream 502 (213 on 29 Nov). yt-dlp 2026.11.23 fixes it (checked on Josh's real sign-in: 774, 252 kbps).
+  (2) The download queue stopped 22 Nov 14:00 (790 waiting): a non-NotSignedIn YouTubeError from the sign-in
+  check escaped _process and ended the worker thread silently (no desktop.log; logs held only 4 days).
+  (3) The phone treats any stream error as "PC unreachable" (forgetAddress + re-probe). Josh must not restart
+  the installed 0.9.15 before the fix ships (790 songs would fail out on the broken yt-dlp).
+- **Keeps working by itself (Josh, 29 Nov; built, not released, 261 tests):** deps.py + depsboot.py (above):
+  PyPI wheels (py3-none-any; Deno = the "deno" win_amd64 wheel's scripts/deno.exe), ejs version = yt-dlp's
+  default-extra pin, Deno >= yt-dlp's "deno" pin; auto (settings.deps_auto, default on) daily / hourly while
+  broken, min age 24 h / 3 h; self-test = search + stream_info of TEST_VIDEOS, fails on a degraded lookup
+  (challenge failed, fallback formats); a failing set is deleted; if the set in use fails too the message says
+  so (sign-in, not the update). Switch = depsboot.apply + drop sys.modules + youtube.reset() +
+  queue.reset_adapters(). YouTubeChanged (yt_adapter: _YdlLogger.challenge_failed + no formats) -> /api 503,
+  queue holds all ("Waiting: YouTube changed...", attempts not used), notice "youtube-changed:<store>", fix ->
+  queue.resume_after_youtube. Premium misses aren't counted when the challenge failed. Queue: _process errors
+  caught, sign-in check YouTubeError pauses the profile, ensure_running watchdog (deps thread, every 60 s).
+  threading.excepthook -> server.log; logs 5 MB x 7. Settings > Maintenance (app.js maintenancePanels,
+  /api/desktop/maintenance[/check|/update|/test|/back|/retry-failed], PUT auto), Bridge.restart_app
+  (--restart waits for the old instance), open_logs. Spec: copy_metadata for versions + the whole stdlib as
+  hidden imports (newer packages may need modules the built-in ones didn't). Checked: real PyPI trial
+  (build/dev_deps.py), frozen dielify-cli.exe loads downloaded copies (a deliberately broken yt-dlp copy is
+  caught), Maintenance tab in the browser on the test copy. Phone: an HTTP error from the PC skips to the next
+  song (max 3 in a row) instead of forgetAddress. Not yet: on Josh's PC.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -909,6 +940,10 @@ src/dielify/
 - Wake-on-LAN wanted?
 
 ## Decisions log
+
+- 2026-11-29 (Josh): **Dielify updates its YouTube parts itself** (yt-dlp, its solver, ytmusicapi, Deno) from
+  PyPI with a self-test, plus a Maintenance tab in PC Settings ("Yt-dlp updating shouldn't mean I need you to
+  rebuild dielify"). Accepted risk noted in docs/SECURITY-REVIEW-0.9.11.md.
 
 - 2026-11-21 (Josh): **if YouTube Music Premium lapses, keep downloading at the lower quality**, with a notice in
   Notifications. Never replace a higher-quality file with a lower one; when Premium is back, re-download the

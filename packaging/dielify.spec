@@ -2,12 +2,20 @@
 # (command line) sharing the same Python and libraries. Build with:  python packaging\build.py
 # (Not "dielify.exe": Windows file names ignore case, so it would overwrite Dielify.exe.)
 # FFmpeg and Deno are not bundled here: the installer puts them in {app}\bin.
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 ROOT = SPECPATH + "\\.."
+# The whole standard library: a newer yt-dlp / ytmusicapi that Dielify downloads by itself (deps.py) may
+# import parts of it the built-in copies never did.
+import importlib.util as _iu
+import sys as _sys
+stdlib = [m for m in sorted(_sys.stdlib_module_names) if not m.startswith(("_", "idlelib", "test", "turtledemo"))
+          and _iu.find_spec(m) is not None]  # (Unix-only modules don't exist here)
 hidden = (collect_submodules("uvicorn") + collect_submodules("websockets") + collect_submodules("dielify")
-          + ["pystray._win32", "webview.platforms.winforms", "webview.platforms.edgechromium"])
+          + ["pystray._win32", "webview.platforms.winforms", "webview.platforms.edgechromium"] + stdlib)
 datas = [(ROOT + "\\src\\dielify\\ui", "dielify\\ui")] + collect_data_files("ytmusicapi")
+# package versions for Settings > Maintenance (deps.py compares them with PyPI)
+datas += copy_metadata("ytmusicapi") + copy_metadata("yt-dlp") + copy_metadata("yt-dlp-ejs")
 
 common = dict(pathex=[ROOT + "\\src"], hiddenimports=hidden, datas=datas,
               excludes=["pytest", "PyInstaller"])  # keep tkinter: `auth login --clipboard`

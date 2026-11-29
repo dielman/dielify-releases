@@ -450,11 +450,23 @@ def build_parser() -> argparse.ArgumentParser:
     br.add_argument("zip", help="the dielify-backup-....zip file")
     br.set_defaults(fn=cmd_backup_restore)
 
+    st = sub.add_parser("selftest", help=argparse.SUPPRESS)  # deps.py: tries YouTube with a set of copies
+    st.set_defaults(fn=cmd_selftest)
+
     sr = sub.add_parser("serve", help="serve the library to phone apps (home network/Tailscale)")
     sr.add_argument("--port", type=int, help="override server_port for this run")
     sr.add_argument("--bind", help="override server_bind for this run, e.g. 127.0.0.1")
     sr.set_defaults(fn=cmd_serve)
     return p
+
+
+def cmd_selftest(args) -> int:
+    """One line of JSON: does YouTube work with the yt-dlp / ytmusicapi this process loaded?"""
+    import json
+    from . import deps
+    res = deps.selftest_here()
+    print(json.dumps(res), flush=True)
+    return 0 if res.get("ok") else 1
 
 
 def main(argv: list[str] | None = None) -> int:

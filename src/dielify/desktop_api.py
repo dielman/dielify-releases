@@ -557,6 +557,114 @@ def update_install(s: Session = Depends(desktop_session)) -> UpdateInfo:
     return UpdateInfo(**updater.as_dict())
 
 
+# --- Maintenance (Josh, 29 Nov): Dielify's YouTube parts, health of the PC side -------------------
+
+class DepsChoice(BaseModel):
+    names: list[str] | None = Field(None, description="only these (yt-dlp, ytmusicapi, deno); none = all")
+
+
+class DepsBack(BaseModel):
+    builtin: bool = Field(False, description="True: the versions built into this Dielify")
+
+
+class DepsSettings(BaseModel):
+    auto: bool
+
+
+def _in_background(name: str, fn) -> None:
+    import threading
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
+@router.get("/maintenance")
+def maintenance(request: Request, s: Session = Depends(desktop_session)) -> dict:
+    """Everything Settings > Maintenance shows: the YouTube parts and how the PC side is doing."""
+    import shutil
+    import time as _time
+    from . import deps
+    from .library import connect
+    q = request.app.state.queue
+    with connect() as conn:
+        counts = dict(conn.execute("SELECT status, COUNT(*) FROM downloads GROUP BY status").fetchall())
+        prem = conn.execute("SELECT premium FROM premium_state WHERE account = ? COLLATE NOCASE",
+                            (library_mod.signin_of(s.user.profile),)).fetchone()
+    cfg = settings_mod.load()
+    try:
+        disk = shutil.disk_usage(cfg.library_root)
+        free = {"free_gb": round(disk.free / 1e9, 1), "total_gb": round(disk.total / 1e9, 1)}
+    except OSError:
+        free = None
+    logs = app_data_dir() / "logs"
+    log_bytes = sum(p.stat().st_size for p in logs.glob("*.log*")) if logs.is_dir() else 0
+    return {
+        "deps": deps.manager.as_dict(),
+        "queue": {"running": q.running(), "held": q.held(), "waiting": counts.get("queued", 0),
+                  "downloading": counts.get("downloading", 0) + counts.get("processing", 0),
+                  "failed": counts.get("failed", 0)},
+        "youtube_signed_in": credstore.load(library_mod.signin_of(s.user.profile)) is not None,
+        "premium": None if prem is None else bool(prem[0]),
+        "disk": free, "library_root": cfg.library_root,
+        "logs": {"folder": str(logs), "mb": round(log_bytes / 1e6, 1)},
+        "started_at": _started_at, "now": _time.time(), "version": __version__,
+    }
+
+
+@router.post("/maintenance/check")
+def maintenance_check(request: Request, s: Session = Depends(desktop_session)) -> dict:
+    from . import deps
+    try:
+        deps.manager.check()
+    except deps.DepsError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return maintenance(request, s)
+
+
+@router.post("/maintenance/update", status_code=202)
+def maintenance_update(body: DepsChoice, s: Session = Depends(desktop_session)) -> dict:
+    """Download, test and switch to newer versions (takes a minute or two: poll GET /maintenance)."""
+    from . import deps
+    _in_background("dielify-deps-update", lambda: deps.manager.update(body.names))
+    return {"started": True}
+
+
+@router.post("/maintenance/test", status_code=202)
+def maintenance_test(s: Session = Depends(desktop_session)) -> dict:
+    from . import deps
+    _in_background("dielify-deps-test", deps.manager.test_now)
+    return {"started": True}
+
+
+@router.post("/maintenance/back", status_code=202)
+def maintenance_back(body: DepsBack, s: Session = Depends(desktop_session)) -> dict:
+    from . import deps
+    _in_background("dielify-deps-back", lambda: deps.manager.go_back(body.builtin))
+    return {"started": True}
+
+
+@router.put("/maintenance")
+def maintenance_settings(body: DepsSettings, request: Request, s: Session = Depends(desktop_session)) -> dict:
+    cfg = settings_mod.load()
+    cfg.deps_auto = body.auto
+    settings_mod.save(cfg)
+    return maintenance(request, s)
+
+
+@router.post("/maintenance/retry-failed")
+def maintenance_retry_failed(request: Request, s: Session = Depends(desktop_session)) -> dict:
+    """Put failed downloads back in the queue (e.g. after YouTube was broken)."""
+    from .library import connect
+    with connect() as conn:
+        n = conn.execute("UPDATE downloads SET status = 'queued', attempts = 0, error = NULL, not_before = 0, "
+                         "progress = 0 WHERE status = 'failed' AND error NOT LIKE 'Daily download limit%' "
+                         "AND error NOT LIKE 'Not allowed%'").rowcount
+    request.app.state.queue.wake()
+    return {"requeued": n}
+
+
+import time as _t  # noqa: E402
+_started_at = _t.time()
+
+
 # --- 0.9.10: the PC installs app updates on the TVs (tvupdate.py) ------------------------------
 
 class Tv(BaseModel):

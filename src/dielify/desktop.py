@@ -103,6 +103,20 @@ class Bridge:
             threading.Timer(0.5, self._quit).start()
         return {"ok": True}
 
+    def restart_app(self) -> dict:
+        """Settings > Maintenance: close and open Dielify again."""
+        cmd = ([sys.executable] if getattr(sys, "frozen", False) else [sys.executable, "-m", "dielify.desktop"])
+        subprocess.Popen([*cmd, "--restart"], close_fds=True, creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        if self._quit:
+            threading.Timer(0.5, self._quit).start()
+        return {"ok": True}
+
+    def open_logs(self) -> None:
+        """Open the log folder in Explorer (a folder: nothing runs)."""
+        folder = app_data_dir() / "logs"
+        folder.mkdir(exist_ok=True)
+        os.startfile(folder)
+
     def clear_sign_in(self) -> None:
         """Forget any Google cookies in the main window (it never needs them)."""
         self._window.clear_cookies()
@@ -246,6 +260,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--signin", metavar="PROFILE", help=argparse.SUPPRESS)  # internal
     p.add_argument("--result", help=argparse.SUPPRESS)
     p.add_argument("--restore", metavar="BACKUP", help=argparse.SUPPRESS)  # from the wizard
+    p.add_argument("--restart", action="store_true", help=argparse.SUPPRESS)  # Settings > Maintenance
     args = p.parse_args(argv)
     if args.signin:
         from . import server
@@ -253,11 +268,12 @@ def main(argv: list[str] | None = None) -> int:
         return signin_main(args.signin, args.result)
 
     use_bundled_tools()
-    if args.restore:
+    if args.restore or args.restart:
         # the wizard started us and is closing: wait for it, then restore before anything
         # opens the database
         if not winint.claim_single_instance_wait(60):
-            winint.message_box("Dielify couldn't restore the backup: the old window didn't close.")
+            winint.message_box("Dielify couldn't restore the backup: the old window didn't close." if args.restore
+                               else "Dielify couldn't restart: the old window didn't close.")
             return 1
     elif not winint.claim_single_instance():
         winint.signal_show()  # already running: bring its window forward
@@ -265,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from . import server
     log_file = server.setup_file_logging()
+    # two starts in a row that never got going put the YouTube parts used before back (depsboot)
+    from .deps import manager as deps_manager
+    deps_manager.boot_begin()
     if sys.stdout is None or sys.stderr is None:  # the installed app has no console
         out = open(log_file.with_name("desktop.log"), "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stdout or out

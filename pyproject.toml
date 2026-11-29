@@ -11,7 +11,7 @@ requires-python = ">=3.12"
 # ytmusicapi together, run `dielify doctor` and the tests, then commit the new pins.
 dependencies = [
     "ytmusicapi==1.12.3",
-    "yt-dlp[default]==2026.10.26",
+    "yt-dlp[default]==2026.11.23",
     "mutagen==1.48.1",
     "Pillow>=11,<13",
     "platformdirs>=4,<5",

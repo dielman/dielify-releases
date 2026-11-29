@@ -18,7 +18,7 @@ from . import credstore
 from . import settings as settings_mod
 from .downloader import download_track
 from .library import connect, library_for
-from .yt_adapter import NotSignedIn, Offline, YTItem, YTMusicAdapter
+from .yt_adapter import NotSignedIn, Offline, YouTubeChanged, YouTubeError, YTItem, YTMusicAdapter
 
 log = logging.getLogger(__name__)
 
@@ -293,6 +293,13 @@ class DownloadQueue:
         with connect() as conn:
             conn.execute(sql, args)
 
+    def _hold_for_youtube(self) -> None:
+        """YouTube changed its player: hold every download (deps.py fetches a fixed yt-dlp and
+        resumes the queue once it works) instead of failing them one by one."""
+        self._pause_queue(None, "Waiting: YouTube changed something on its side. Dielify is fetching a fixed "
+                                "yt-dlp by itself (Settings > Maintenance).")
+        log.warning("Downloads on hold: YouTube changed its player")
+
     def _next_job(self) -> tuple[dict | None, float]:
         """The next job that's due, and how long until the next one becomes due."""
         now = time.time()
@@ -325,7 +332,51 @@ class DownloadQueue:
                 self._wake.wait(wait)
                 self._wake.clear()
                 continue
-            self._process(job)
+            try:
+                self._process(job)
+            except Exception:  # never let one song stop the queue (it stopped for a week in Nov 2026)
+                log.exception("Download queue: unexpected error with %s; trying it again later", job["video_id"])
+                try:
+                    with connect() as conn:
+                        conn.execute("UPDATE downloads SET status = 'queued', progress = 0, not_before = ? "
+                                     "WHERE id = ? AND status IN ('queued', 'downloading', 'processing')",
+                                     (time.time() + 600, job["id"]))
+                except Exception:  # noqa: BLE001
+                    log.exception("Download queue: database error")
+                self._stop.wait(5)
+
+    # --- safety nets (deps.py's watchdog calls these) ------------------------------------
+
+    def wake(self) -> None:
+        self._wake.set()
+
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def ensure_running(self) -> None:
+        """Start the worker again if it ever stopped (it isn't meant to)."""
+        if self._thread is not None and not self._stop.is_set() and not self._thread.is_alive():
+            log.error("Download queue had stopped; starting it again")
+            self.start()
+
+    def reset_adapters(self) -> None:
+        """New YouTube connections next time (yt-dlp / ytmusicapi were just swapped)."""
+        self._adapters.clear()
+        self._signin_ok.clear()
+
+    def resume_after_youtube(self) -> None:
+        """YouTube works again: the songs held for it go now."""
+        if self._paused.pop("*", None) is not None:
+            with connect() as conn:
+                conn.execute("UPDATE downloads SET not_before = 0, error = NULL WHERE status = 'queued' AND "
+                             "error LIKE 'Waiting: YouTube changed%'")
+        self._wake.set()
+
+    def held(self) -> list[dict]:
+        """Why downloads are waiting right now (for Settings > Maintenance)."""
+        now = time.time()
+        return [{"who": k, "until": until, "reason": reason} for k, (until, reason) in list(self._paused.items())
+                if until > now]
 
     def _adapter(self, profile: str):
         if profile not in self._adapters:
@@ -373,11 +424,19 @@ class DownloadQueue:
             return
         try:
             adapter = self._confirm_signin(profile)
+        except YouTubeChanged:
+            self._hold_for_youtube()
+            return
         except NotSignedIn as e:
             self._adapters.pop(profile, None)  # pick up a fresh sign-in next time
             self._signin_ok.pop(profile, None)
             self._pause_queue(profile, f"Waiting for YouTube sign-in on the PC (Settings, then Sign in). {e}")
             log.warning("Profile %s: YouTube sign-in not working; its downloads wait %ds. %s",
+                        profile, SIGNIN_WAIT_S, e)
+            return
+        except YouTubeError as e:  # couldn't reach YouTube to check: try again in a while
+            self._pause_queue(profile, f"Waiting: couldn't reach YouTube to check the sign-in ({e})")
+            log.warning("Profile %s: couldn't check the YouTube sign-in; its downloads wait %ds. %s",
                         profile, SIGNIN_WAIT_S, e)
             return
         lib = library_for(profile)
@@ -421,6 +480,9 @@ class DownloadQueue:
             elif job_id in self._cancel or isinstance(e, _Cancelled) or "_Cancelled" in repr(e):
                 self._set(job_id, status="cancelled", error=None)
                 log.info("Cancelled %s", job["video_id"])
+            elif isinstance(e, YouTubeChanged):  # not this song's fault: wait for a fixed yt-dlp
+                self._set(job_id, status="queued", attempts=attempt - 1, progress=0.0)
+                self._hold_for_youtube()
             elif isinstance(e, NotSignedIn):  # sign-in died mid-download: wait, don't count it
                 self._adapters.pop(profile, None)
                 self._signin_ok.pop(profile, None)

@@ -978,6 +978,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private inner class Watcher(private val player: ExoPlayer, private val server: Server) : Player.Listener {
         private var retries = 0
+        private var skipped = 0  // songs skipped in a row because the PC couldn't send them
         private var current: MediaItem? = null
         private var startedAt = 0.0
         private var heardMs = 0L
@@ -1007,6 +1008,19 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            // The PC answered with an error for this song (e.g. 503 while YouTube is broken, 29 Nov
+            // 2026): the connection is fine, so don't go looking for the PC again; play the next song.
+            var cause: Throwable? = error.cause
+            while (cause != null && cause !is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) cause = cause.cause
+            if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException && cause.responseCode != 401) {
+                if (skipped < 3 && player.hasNextMediaItem()) {
+                    skipped++
+                    player.seekToNextMediaItem()
+                    player.prepare()
+                    player.play()
+                }
+                return
+            }
             val network = error.errorCode in 2000..2999
             if (network && retries < 3) {
                 retries++
@@ -1018,6 +1032,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 retries = 0
+                skipped = 0
                 if (current == null) { current = player.currentMediaItem; startedAt = System.currentTimeMillis() / 1000.0 }
                 if (playingSince == null) playingSince = android.os.SystemClock.elapsedRealtime()
             } else pause()

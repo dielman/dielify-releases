@@ -80,6 +80,10 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         import anyio.to_thread
         anyio.to_thread.current_default_thread_limiter().total_tokens = 100
         queue.start()
+        # keeps yt-dlp & co. working by itself, and restarts the download queue if it ever stops
+        from .deps import manager as deps_manager
+        deps_manager.queue = queue
+        deps_manager.start()
         playlists.start()
         mix_maker.start()
         leveller.start()
@@ -101,6 +105,7 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         leveller.stop()
         mix_maker.stop()
         playlists.stop()
+        deps_manager.stop()
         queue.stop()
 
     # /api/openapi.json is the Android app's contract (also saved in docs/openapi.json).
@@ -210,15 +215,26 @@ def setup_file_logging() -> Path:
     from .paths import app_data_dir
     logs = app_data_dir() / "logs"
     logs.mkdir(exist_ok=True)
-    fh = RotatingFileHandler(logs / "server.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    # 5 MB x 7: about two weeks (2 MB x 3 held only 4 days, so the cause of a stop on 22 Nov was gone)
+    fh = RotatingFileHandler(logs / "server.log", maxBytes=5_000_000, backupCount=6, encoding="utf-8")
     fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     root = logging.getLogger()
     root.addHandler(fh)
     logging.getLogger("asyncio").addFilter(_not_a_dropped_connection)
     if root.level > logging.WARNING or root.level == logging.NOTSET:
         root.setLevel(logging.WARNING)
-    for name in ("dielify.server", "dielify.subsonic_api", "dielify.downloads", "dielify.remote", "dielify.details"):
+    for name in ("dielify.server", "dielify.subsonic_api", "dielify.downloads", "dielify.remote", "dielify.details",
+                 "dielify.deps"):
         logging.getLogger(name).setLevel(logging.INFO)
+    # a crash in any background thread is written down (it used to vanish: the download queue
+    # stopped on 22 Nov 2026 and nothing said why)
+    import threading
+
+    def thread_crashed(args) -> None:
+        logging.getLogger("dielify.threads").error(
+            "Thread %s stopped with an error", args.thread.name if args.thread else "?",
+            exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    threading.excepthook = thread_crashed
     return logs / "server.log"
 
 

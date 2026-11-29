@@ -37,6 +37,8 @@ def use_bundled_tools() -> None:
         bin_dir = Path(sys.executable).parent / "bin"
         if bin_dir.is_dir():
             os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+    from . import depsboot
+    depsboot.put_deno_first()  # a newer Deno that Dielify downloaded (deps.py) comes first
 
 
 def default_library_root() -> Path:

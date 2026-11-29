@@ -25,7 +25,7 @@ from . import settings as settings_mod
 from .downloads import DownloadQueue
 from .leveller import gain_db
 from .library import CONTENT_TYPES, Library, connect, library_for, signin_of
-from .yt_adapter import SONG_MIX, NotSignedIn, Offline, YouTubeError, YTItem, YTMusicAdapter
+from .yt_adapter import SONG_MIX, NotSignedIn, Offline, YouTubeChanged, YouTubeError, YTItem, YTMusicAdapter
 
 log = logging.getLogger(__name__)
 
@@ -293,6 +293,8 @@ class _YouTube:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
         except NotSignedIn as e:
             self._adapters.pop(profile, None)
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
+        except YouTubeChanged as e:  # 503: the PC is fine, YouTube's player changed (deps.py fixes it)
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e)) from e
         except YouTubeError as e:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e

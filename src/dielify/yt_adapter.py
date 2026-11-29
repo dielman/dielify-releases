@@ -36,6 +36,34 @@ class NotSignedIn(YouTubeError):
     pass
 
 
+class YouTubeChanged(YouTubeError):
+    """YouTube changed its player and this yt-dlp can't read it (its challenge solver failed and
+    no audio came back). Not the song's fault: downloads wait and deps.py looks for a fixed yt-dlp."""
+
+
+CHANGED_MESSAGE = ("YouTube changed something on its side, so songs that aren't downloaded yet can't play "
+                   "and downloads are on hold. Dielify is fetching a fixed yt-dlp by itself (PC: Settings > "
+                   "Maintenance).")
+
+
+def _changed(logger: "_YdlLogger", e: Exception) -> bool:
+    text = str(e)
+    return logger.challenge_failed and ("Requested format is not available" in text
+                                        or "Only images are available" in text)
+
+
+def _report(broken: str | None) -> None:
+    """Tell deps.py whether YouTube's player could be read (it fixes itself when it can't)."""
+    try:
+        from . import deps
+        if broken:
+            deps.manager.youtube_broken(broken)
+        else:
+            deps.manager.youtube_ok()
+    except Exception:  # noqa: BLE001 - only a report
+        log.debug("deps report failed", exc_info=True)
+
+
 class Offline(YouTubeError):
     """Offline mode is on: Dielify doesn't contact YouTube at all."""
 
@@ -768,9 +796,13 @@ class YTMusicAdapter:
             os.chmod(cookie_file, 0o600)
         return cookie_file
 
-    def _note_premium(self, info: dict, video_id: str, cookie_file: str | None) -> None:
+    def _note_premium(self, info: dict, video_id: str, cookie_file: str | None,
+                      logger: "_YdlLogger | None" = None) -> None:
         """Tell premium.py whether YouTube offered the Premium formats for this song. Never stops
-        anything: a lapsed Premium only means standard quality (and a notice)."""
+        anything: a lapsed Premium only means standard quality (and a notice). Not when yt-dlp
+        couldn't solve YouTube's challenge: formats go missing then, Premium or not."""
+        if logger is not None and logger.challenge_failed:
+            return
         if not (self.account and cookie_file and info.get("formats")):
             return
         from . import premium
@@ -794,8 +826,9 @@ class YTMusicAdapter:
         _check_online()
         cookie_dir = tempfile.mkdtemp(prefix="dielify-")
         try:
+            ylog = _YdlLogger()
             opts: dict = {"format": self._format(quality, preferred_format), "noplaylist": True,
-                          "quiet": True, "no_warnings": False, "logger": _YdlLogger()}
+                          "quiet": True, "no_warnings": False, "logger": ylog}
             cookie_file = self._cookie_file(cookie_dir)
             if cookie_file:
                 opts["cookiefile"] = cookie_file
@@ -805,13 +838,19 @@ class YTMusicAdapter:
                         info = ydl.extract_info(YTM_WATCH_URL.format(video_id), download=False)
                     break
                 except yt_dlp.utils.DownloadError as e:
+                    if _changed(ylog, e):
+                        _report(f"yt-dlp couldn't read YouTube's player ({video_id})")
+                        raise YouTubeChanged(CHANGED_MESSAGE) from e
                     # YouTube sometimes refuses one of yt-dlp's page requests (403) and the
                     # audio formats go missing with it; asking again works (seen in Josh's log,
                     # where downloads recovered on their retry but instant play gave up).
                     if attempt == 2 or "Requested format is not available" not in str(e):
                         raise
                     log.info("No audio formats for %s this time, asking YouTube again", video_id)
-            self._note_premium(info, video_id, cookie_file)
+            self._note_premium(info, video_id, cookie_file, ylog)
+            # a failed challenge with some audio anyway (fallback formats): still look for a fix
+            _report(f"yt-dlp couldn't read YouTube's player ({video_id}, fallback audio)"
+                    if ylog.challenge_failed else None)
             fmt = (info.get("requested_formats") or [info])[0]
             url = fmt.get("url") or info.get("url")
             if not url:
@@ -824,7 +863,9 @@ class YTMusicAdapter:
                               mime=mime, size=fmt.get("filesize") or fmt.get("filesize_approx"),
                               title=info.get("track") or info.get("title") or video_id,
                               artist=info.get("artist") or info.get("uploader"),
-                              album=info.get("album"), available_at=float(fmt.get("available_at") or 0))
+                              album=info.get("album"), available_at=float(fmt.get("available_at") or 0),
+                              format_id=str(fmt.get("format_id") or ""), kbps=fmt.get("abr"),
+                              degraded=ylog.challenge_failed)
         except yt_dlp.utils.DownloadError as e:
             raise YouTubeError(f"Can't play {video_id}: {e}") from e
         finally:
@@ -841,6 +882,7 @@ class YTMusicAdapter:
         dest_dir.mkdir(parents=True, exist_ok=True)
         cookie_dir = tempfile.mkdtemp(prefix="dielify-")
         cookie_file = None
+        ylog = _YdlLogger()
         try:
             opts: dict = {
                 "format": fmt,
@@ -852,7 +894,7 @@ class YTMusicAdapter:
                 "sleep_interval_requests": min(self._delay, 2.0),
                 "retries": 3,
                 "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "best"}],
-                "logger": _YdlLogger(),
+                "logger": ylog,
             }
             cookie_file = self._cookie_file(cookie_dir)
             if cookie_file:
@@ -862,7 +904,10 @@ class YTMusicAdapter:
 
             with yt_dlp.YoutubeDL(opts) as ydl:
                 info = ydl.extract_info(YTM_WATCH_URL.format(video_id), download=True)
-            self._note_premium(info, video_id, cookie_file)
+            self._note_premium(info, video_id, cookie_file, ylog)
+            # a failed challenge with some audio anyway (fallback formats): still look for a fix
+            _report(f"yt-dlp couldn't read YouTube's player ({video_id}, fallback audio)"
+                    if ylog.challenge_failed else None)
             path = Path(info["requested_downloads"][0]["filepath"])
             if not path.exists():
                 raise YouTubeError("yt-dlp reported success but no file was written")
@@ -870,6 +915,9 @@ class YTMusicAdapter:
                      info.get("abr"))
             return path
         except yt_dlp.utils.DownloadError as e:
+            if _changed(ylog, e):
+                _report(f"yt-dlp couldn't read YouTube's player ({video_id})")
+                raise YouTubeChanged(CHANGED_MESSAGE) from e
             hint = ""
             if not shutil.which("deno") and not shutil.which("node"):
                 hint = " (No JavaScript runtime found: install Deno, see README.)"
@@ -889,11 +937,18 @@ class StreamInfo:
     artist: str | None = None
     album: str | None = None
     available_at: float = 0.0  # YouTube refuses the address (403) before this time
+    format_id: str = ""        # e.g. 774 = Premium Opus (self-tests show it)
+    kbps: float | None = None
+    degraded: bool = False     # YouTube's challenge failed: only fallback formats came back
     fetched_at: float = field(default_factory=time.time)
 
 
 class _YdlLogger:
-    """Route yt-dlp output through logging (and keep it quiet by default)."""
+    """Route yt-dlp output through logging (and keep it quiet by default). Remembers whether
+    YouTube's JavaScript challenge couldn't be solved (= YouTube changed its player)."""
+    def __init__(self) -> None:
+        self.challenge_failed = False
+
     def debug(self, msg: str) -> None:
         log.debug(msg)
 
@@ -901,6 +956,9 @@ class _YdlLogger:
         log.debug(msg)
 
     def warning(self, msg: str) -> None:
+        if "challenge solving failed" in msg or "Signature solving failed" in msg or (
+                "[jsc]" in msg and "Error" in msg):
+            self.challenge_failed = True
         log.warning(msg)
 
     def error(self, msg: str) -> None:

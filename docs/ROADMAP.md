@@ -331,6 +331,25 @@ Also owed from earlier releases: Josh hasn't yet confirmed on his devices most o
 
 - PC player bar: Shuffle and Repeat buttons (also control the phone / PC the music is playing on).
 
+## Next release (not published yet): Keeps working by itself (Josh, 29 Nov)
+
+On 25 Nov YouTube changed its player: every song that wasn't downloaded failed to play (shown on the phone as
+connection trouble), and the download queue had already stopped on 22 Nov. Josh: "Yt-dlp updating shouldn't mean
+I need you to rebuild dielify."
+- yt-dlp 2026.11.23 built in (fixes YouTube's change; checked with Josh's real sign-in: Premium format 774).
+- The PC updates yt-dlp, its challenge solver, ytmusicapi and Deno by itself from PyPI: fingerprint checked,
+  tested on the PC's own sign-in in a separate process, used only if YouTube works, switched while running
+  (no restart). Daily, hourly while YouTube is broken; releases at least a day old (3 hours while broken).
+  Go back to the previous or the built-in versions; two failed starts in a row go back by themselves.
+- Settings > Maintenance: Dielify updates, the YouTube parts (versions, Check now / Update now / Test YouTube
+  now / Go back / Use built-in, update by itself on/off), Health (download queue, failed downloads + Try them
+  again, sign-in, Premium, music drive space, logs, Restart Dielify).
+- YouTube breaking is recognised: downloads wait instead of failing one by one, a notice tells the parents, and
+  the queue resumes by itself once a fixed version passes the test.
+- The download queue can't stop any more (an error with one song stopped it for a week); a watchdog starts it
+  again if it ever does; thread crashes are logged; logs keep about two weeks (was 4 days).
+- Phone: when the PC can't send a song, the phone plays the next one instead of looking for the PC again.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,

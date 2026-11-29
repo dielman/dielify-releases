@@ -73,3 +73,13 @@ the PC exposes on the network. Code at phase-8 after 7643cfd.
   The most it gives away is album covers.
 - **Subsonic passwords are stored so they can be recovered** (DPAPI, this Windows user only), because the
   Subsonic login protocol needs them.
+- **Dielify downloads and runs newer yt-dlp / yt-dlp-ejs / ytmusicapi / Deno from PyPI by itself** (Josh, 29 Nov:
+  so a YouTube change doesn't need a new Dielify build). deps.py.
+  - Same code a Dielify build would bundle, from the same place (pypi.org). Only over HTTPS, only from
+    files.pythonhosted.org, and the file must match the SHA-256 and size PyPI lists. Unpacked only inside
+    <data>\deps\pkgs; a package with paths outside its folder is refused.
+  - Not checked: PyPI's publisher attestations. If a maintainer's PyPI account were taken over, a bad release
+    could reach the PC. Lowered by waiting until a release is a day old (3 hours while YouTube is broken), when
+    bad releases are usually pulled, and by the self-test. "Update by itself" can be turned off in
+    Settings > Maintenance; "Use built-in versions" goes back.
+
