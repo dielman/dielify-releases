@@ -136,7 +136,8 @@ src/dielify/
 | 6 | Android app | Find, request and listen on the road | **Done** 2026-11-08 — closed by Josh before the car test ("assume it works"); Android Auto untested |
 | 7 | Polish (scope set by Josh 8 Nov) | Backups to E:, signed phone release with in-app updates, download-next, playlists, music-video fix | **Done** 2026-11-08 — 0.6.0 published; phone self-update to be confirmed with the first Phase 8 release (Josh) |
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
-| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.11 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening | In progress: 0.9.19 published 29 Nov; next 1.0.0 |
+| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.19 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening, parity | **Done** 2026-11-30: **1.0.0 published** |
+| 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | Next |
 
 ## Current status
 
@@ -923,6 +924,10 @@ src/dielify/
 
 - **Published v0.9.19** (29 Nov; Josh: "Publish"; 280 tests, phone 9/9 emulator flows; release checks clean; tag on
   its own commit; not yet tried by Josh): feature parity for 1.0 (all 9 gaps, above).
+
+- **Published v1.0.0** (30 Nov; Josh: "Publish + move main"; 280 tests, release checks clean; tag on 8a97b9f): the
+  README for people who use Dielify, docs/RELEASE-NOTES-1.0.md. `main` on GitHub fast-forwarded to 1.0.0 (it was at
+  0.6.0). Still not done: a first install on a fresh PC (Windows Sandbox). Podcasts (1.1) next.
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

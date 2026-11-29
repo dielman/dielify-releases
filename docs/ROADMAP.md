@@ -375,11 +375,11 @@ I need you to rebuild dielify."
   make and change smart playlists, parents allow kids' downloads. TV: go to album / artist. Car: thumbs.
 - Everyone: a Liked songs playlist of their thumbs-up songs. Details: docs/PARITY-1.0.md.
 
-## 1.0.0 (prepared 29 Nov, not published yet)
+## 1.0.0 (published 30 Nov)
 
 Version 1.0.0 (phone version code 10000, after 0.9.19's 919), a README for people who use Dielify (the build guide
 moved to docs/DEVELOPING.md), release notes in docs/RELEASE-NOTES-1.0.md. Still open: a first install on a PC that
-never had Dielify (Windows Sandbox), and moving `main` up to the 1.0 code (it is still at 0.6.0).
+never had Dielify (Windows Sandbox). `main` on GitHub now holds the 1.0 code.
 
 ## 1.1: Podcasts (Josh, 29 Nov; decided 30 Nov)
 
