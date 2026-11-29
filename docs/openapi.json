@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "0.9.18"
+    "version": "1.0.0"
   },
   "paths": {
     "/api/auth/login": {
@@ -4160,6 +4160,295 @@
         }
       }
     },
+    "/api/podcasts": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "My Shows",
+        "description": "The shows you follow (taken from YouTube Music every 15 minutes, both ways like playlists).",
+        "operationId": "my_shows_api_podcasts_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/podcasts/search": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Search Shows",
+        "operationId": "search_shows_api_podcasts_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcasts/{show_id}": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Show Page",
+        "description": "A show and its newest episodes (newest first), marked when they're on the PC.",
+        "operationId": "show_page_api_podcasts__show_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "show_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Show Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShowPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcasts/{show_id}/subscription": {
+      "put": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Set Subscription",
+        "description": "Follow or stop following a show (also on YouTube Music, except for kids accounts).",
+        "operationId": "set_subscription_api_podcasts__show_id__subscription_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "show_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Show Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Subscription"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Show"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcasts/episodes/{episode_id}/download": {
+      "post": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Download Episode",
+        "description": "Keep an episode on the PC (Podcasts/<show>/). It shows in Downloads like a song.",
+        "operationId": "download_episode_api_podcasts_episodes__episode_id__download_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EpisodeDownload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Download Episode Api Podcasts Episodes  Episode Id  Download Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcasts/episodes/{episode_id}/stream": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Stream Episode",
+        "description": "Play an episode: from the PC if it's downloaded, else streamed through the PC (nothing is downloaded).",
+        "operationId": "stream_episode_api_podcasts_episodes__episode_id__stream_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/*": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/desktop/setup/name": {
       "post": {
         "tags": [
@@ -7002,6 +7291,98 @@
         "type": "object",
         "title": "EndlessIn"
       },
+      "Episode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "The episode's video id"
+          },
+          "show_id": {
+            "type": "string",
+            "title": "Show Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "As YouTube Music words it (e.g. 'Nov 28, 2026'); may be missing"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "downloaded": {
+            "type": "boolean",
+            "title": "Downloaded",
+            "default": false
+          },
+          "stream_url": {
+            "type": "string",
+            "title": "Stream Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "show_id",
+          "title",
+          "stream_url"
+        ],
+        "title": "Episode"
+      },
+      "EpisodeDownload": {
+        "properties": {
+          "show_id": {
+            "type": "string",
+            "title": "Show Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "show_id"
+        ],
+        "title": "EpisodeDownload"
+      },
       "Follow": {
         "properties": {
           "name": {
@@ -9676,6 +10057,105 @@
         ],
         "title": "Shelf"
       },
+      "Show": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "YouTube Music podcast id (PL...)"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "subscribed": {
+            "type": "boolean",
+            "title": "Subscribed",
+            "default": false
+          },
+          "downloaded": {
+            "type": "integer",
+            "title": "Downloaded",
+            "description": "Episodes of it on the PC",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "Show"
+      },
+      "ShowList": {
+        "properties": {
+          "shows": {
+            "items": {
+              "$ref": "#/components/schemas/Show"
+            },
+            "type": "array",
+            "title": "Shows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shows"
+        ],
+        "title": "ShowList"
+      },
+      "ShowPage": {
+        "properties": {
+          "show": {
+            "$ref": "#/components/schemas/Show"
+          },
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/Episode"
+            },
+            "type": "array",
+            "title": "Episodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "show",
+          "episodes"
+        ],
+        "title": "ShowPage"
+      },
       "SmartPlaylistIn": {
         "properties": {
           "name": {
@@ -10141,6 +10621,19 @@
           "top_albums"
         ],
         "title": "Stats"
+      },
+      "Subscription": {
+        "properties": {
+          "subscribed": {
+            "type": "boolean",
+            "title": "Subscribed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "subscribed"
+        ],
+        "title": "Subscription"
       },
       "TasteIn": {
         "properties": {

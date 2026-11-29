@@ -158,6 +158,41 @@ def _items(raws) -> list[YTItem]:
     return [i for i in map(to_item, raws or []) if i]
 
 
+def podcast_id(text: str) -> str:
+    """A podcast's playlist id from its id or page id ("MPSPPL..." -> "PL...")."""
+    text = (text or "").strip()
+    if text.startswith("MPSP"):
+        text = text[4:]
+    if text.startswith("VL"):
+        text = text[2:]
+    return text
+
+
+def duration_words(text: str | None) -> int | None:
+    """YouTube Music's episode lengths ("25 min", "1 hr 5 min", "45 sec", "1:02:03") in seconds."""
+    if not text:
+        return None
+    if re.fullmatch(r"\d+(:\d{1,2}){1,2}", text.strip()):
+        return _parse_duration(text.strip())
+    total, found = 0, False
+    for n, unit in re.findall(r"(\d+)\s*(hr|hour|h|min|m|sec|s)\b", text.lower()):
+        found = True
+        total += int(n) * (3600 if unit.startswith("h") else 60 if unit.startswith("m") else 1)
+    return total if found else None
+
+
+def _episode(raw: dict) -> dict | None:
+    vid = raw.get("videoId")
+    if not vid:
+        return None
+    date = raw.get("date") if isinstance(raw.get("date"), str) else None
+    if date and "view" in date.lower():  # ytmusicapi sometimes puts the view count there
+        date = None
+    return {"video_id": vid, "title": raw.get("title") or "", "description": raw.get("description") or "",
+            "duration_s": duration_words(raw.get("duration")), "date": date,
+            "thumbnail": _best_thumb(raw.get("thumbnails"))}
+
+
 # --- helpers (pure functions, unit-tested) ----------------------------------
 
 def upscale_cover_url(url: str | None, size: int = 1200) -> str | None:
@@ -684,6 +719,49 @@ class YTMusicAdapter:
                 it.subtitle = f"{count} songs"
             items.append(it)
         return items
+
+    # --- podcasts (1.1, Josh 30 Nov) -----------------------------------------------------
+    # A YouTube Music podcast is a playlist (podcast id "PL..."; its page id is "MPSP" + it); an episode is a
+    # video. Subscribing = adding the podcast to the library (rate_playlist LIKE), as YouTube Music itself does.
+
+    def search_podcasts(self, query: str, limit: int = 20) -> list[YTItem]:
+        raw = self._call("Searching podcasts", self._yt.search, query, filter="podcasts", limit=limit)
+        out = []
+        for r in raw or []:
+            pid = podcast_id(r.get("browseId") or r.get("podcastId") or "")
+            if pid:
+                out.append(YTItem("podcast", pid, r.get("title") or "", thumbnail=_best_thumb(r.get("thumbnails")),
+                                  subtitle=r.get("category") if isinstance(r.get("category"), str) else None))
+        return out[:limit]
+
+    def podcast(self, pid: str, limit: int = 100) -> dict:
+        """A show and its newest episodes (newest first)."""
+        raw = self._call("Loading the podcast", self._yt.get_podcast, podcast_id(pid), limit=limit)
+        author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+        return {
+            "id": podcast_id(pid), "title": raw.get("title") or "", "author": author.get("name"),
+            "description": raw.get("description"), "thumbnail": _best_thumb(raw.get("thumbnails")),
+            "saved": bool(raw.get("saved")),
+            "episodes": [e for e in (_episode(x) for x in raw.get("episodes") or []) if e],
+        }
+
+    def my_podcasts(self) -> list[YTItem]:
+        """The shows in the account's YouTube Music library (not the automatic "New Episodes" list)."""
+        raw = self._call("Loading your podcasts", self._yt.get_library_podcasts, limit=None)
+        out = []
+        for r in raw or []:
+            pid = podcast_id(r.get("podcastId") or r.get("browseId") or "")
+            if not pid or pid.startswith("RD"):
+                continue
+            ch = r.get("channel") if isinstance(r.get("channel"), dict) else {}
+            out.append(YTItem("podcast", pid, r.get("title") or "", thumbnail=_best_thumb(r.get("thumbnails")),
+                              subtitle=ch.get("name")))
+        return out
+
+    def set_podcast_saved(self, pid: str, saved: bool) -> None:
+        """Subscribe / unsubscribe on YouTube Music (the show in / out of the library)."""
+        self._call("Subscribing" if saved else "Unsubscribing", self._yt.rate_playlist, podcast_id(pid),
+                   "LIKE" if saved else "INDIFFERENT")
 
     # --- downloading -----------------------------------------------------------------
 

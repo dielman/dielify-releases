@@ -79,6 +79,9 @@ src/dielify/
   desktop_api.py  /api/desktop/*: PC-only settings, profiles, phone logins
                   (desktop key only; phones get 403)
   remote.py       /api/remote WebSocket: devices of one profile see + control each other
+  podcasts.py     podcast shows / episodes / subscriptions (YouTube Music; two-way sync, kids local-only);
+                  episodes download into <store>/Podcasts/<show>/ (Library.scan skips it); never music
+  podcast_api.py  /api/podcasts: search, your shows, show page, follow, episode download + stream
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
                   finder ahead of PyInstaller's), Deno first on PATH; 2 failed starts -> previous set
@@ -928,6 +931,15 @@ src/dielify/
 - **Published v1.0.0** (30 Nov; Josh: "Publish + move main"; 280 tests, release checks clean; tag on 8a97b9f): the
   README for people who use Dielify, docs/RELEASE-NOTES-1.0.md. `main` on GitHub fast-forwarded to 1.0.0 (it was at
   0.6.0). Still not done: a first install on a fresh PC (Windows Sandbox). Podcasts (1.1) next.
+
+- **Podcasts step 1 (Josh, 30 Nov; built, not released, 285 tests):** yt_adapter search_podcasts / podcast / my_podcasts
+  / set_podcast_saved (rate_playlist LIKE/INDIFFERENT = follow on YouTube Music), podcast_id ("MPSP"/"VL" stripped),
+  duration_words ("25 min"). Tables podcast_shows / podcast_subs / podcast_episodes. Downloads go through the queue
+  (request_type "episode" -> podcasts.download_episode, tags album=show, genre Podcast); /api/yt/stream never queues
+  a music download for a known episode. PC: Podcasts in the side bar (search, Your shows, show page with Follow,
+  play / keep on the PC); episodes play as kind "episode" (not reported as plays). Checked live (signed out): search
+  + show + 20 episodes; follow on YouTube Music NOT yet tried with Josh's account. Next: step 2 (resume position,
+  speed, skip buttons). One flaky PC test seen once in 3 full runs (not identified).
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

@@ -64,6 +64,7 @@ def skipped(profile: str) -> set[str]:
 
 
 SYNC = "playlist sync"
+EPISODE = "episode"  # a podcast episode (podcasts.py)
 
 
 class DownloadQueue:
@@ -502,6 +503,12 @@ class DownloadQueue:
         try:
             s = settings_mod.load()
             lib = library_for(profile, s)
+            if job["request_type"] == EPISODE:  # a podcast episode: Podcasts/<show>/, not a song
+                from . import podcasts
+                podcasts.download_episode(adapter, job["video_id"], profile, self._progress_hook(job_id))
+                self._set(job_id, status="done", progress=1.0, error=None)
+                log.info("Done episode %s", job["video_id"])
+                return
             res = download_track(adapter, job["video_id"], s, profile, self._progress_hook(job_id),
                                  overwrite=job["request_type"] == UPGRADE)
             if res.track_id is not None:  # an upgrade: the song's own row, nobody's library changes

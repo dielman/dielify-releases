@@ -69,6 +69,40 @@ CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
 CREATE INDEX IF NOT EXISTS tracks_video ON tracks(profile, video_id);
 
 -- Download queue (downloads.py): one row per track.
+-- Podcasts (1.1, podcasts.py): shows and episodes (YouTube Music for now), who follows which show, and where a
+-- downloaded episode is (relpath inside the store's folder, under Podcasts/).
+CREATE TABLE IF NOT EXISTS podcast_shows (
+    id          TEXT PRIMARY KEY,     -- YouTube Music podcast id (PL...)
+    title       TEXT NOT NULL,
+    author      TEXT,
+    description TEXT,
+    thumbnail   TEXT,
+    source      TEXT NOT NULL DEFAULT 'yt',
+    feed_url    TEXT,
+    updated_at  REAL
+);
+CREATE TABLE IF NOT EXISTS podcast_subs (
+    profile       TEXT NOT NULL COLLATE NOCASE,
+    show_id       TEXT NOT NULL,
+    subscribed_at REAL NOT NULL,
+    PRIMARY KEY (profile, show_id)
+);
+CREATE TABLE IF NOT EXISTS podcast_episodes (
+    id            TEXT PRIMARY KEY,   -- the episode's video id
+    show_id       TEXT NOT NULL,
+    title         TEXT NOT NULL,
+    description   TEXT,
+    published     TEXT,
+    duration_s    INTEGER,
+    thumbnail     TEXT,
+    store         TEXT,
+    relpath       TEXT,
+    size          INTEGER,
+    downloaded_at REAL,
+    seen_at       REAL
+);
+CREATE INDEX IF NOT EXISTS podcast_episodes_show ON podcast_episodes(show_id, seen_at);
+
 -- Songs a person cancelled: playlist sync doesn't queue them again (Josh, 29 Nov: cancelling the
 -- 766 songs sync had queued was pointless, sync put them back 20 minutes later). Asking for the song
 -- again (download / play) takes it off this list.
@@ -593,8 +627,11 @@ class Library:
         for path in self.root.rglob("*"):
             if path.suffix.lower() not in AUDIO_EXTS or not path.is_file():
                 continue
-            if any(part.startswith(".dielify-dl-") for part in path.relative_to(self.root).parts):
+            parts = path.relative_to(self.root).parts
+            if any(part.startswith(".dielify-dl-") for part in parts):
                 continue  # download still in progress
+            if parts and parts[0] == "Podcasts":
+                continue  # podcast episodes (podcasts.py) are not songs
             yield path
 
     # A scan that would remove this many songs (and this share of them) removes none unless asked:

@@ -42,6 +42,7 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     from .desktop_api import router as desktop_router
     from .pair_api import router as pair_router
     from .playlist_api import router as playlist_router
+    from .podcast_api import router as podcast_router
     from .remote import router as remote_router
     from .discovery import Discovery
     from .kids import Checker
@@ -121,6 +122,7 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     app.include_router(subsonic_router)
     app.include_router(custom_router)
     app.include_router(playlist_router)
+    app.include_router(podcast_router)
     app.include_router(remote_router)
     app.include_router(desktop_router)
     app.include_router(pair_router)

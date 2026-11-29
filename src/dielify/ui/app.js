@@ -83,6 +83,7 @@ const ICONS = {
   remove: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
   repeat: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z",
   repeatOne: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z",
+  podcasts: "M14 12c0 .74-.4 1.38-1 1.72V22h-2v-8.28c-.6-.35-1-.98-1-1.72 0-1.1.9-2 2-2s2 .9 2 2zm-2-6c-3.31 0-6 2.69-6 6 0 1.74.75 3.31 1.94 4.4l1.42-1.42C8.53 14.25 8 13.19 8 12c0-2.21 1.79-4 4-4s4 1.79 4 4c0 1.19-.53 2.25-1.36 2.98l1.42 1.42C17.25 15.31 18 13.74 18 12c0-3.31-2.69-6-6-6zm0-4C6.48 2 2 6.48 2 12c0 2.85 1.2 5.41 3.11 7.24l1.42-1.42C4.98 16.36 4 14.29 4 12c0-4.41 3.59-8 8-8s8 3.59 8 8c0 2.29-.98 4.36-2.53 5.82l1.42 1.42C20.8 17.41 22 14.85 22 12c0-5.52-4.48-10-10-10z",
   shuffle: "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z",
   devices: "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
   sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
@@ -224,16 +225,82 @@ function go(v, ...args) {
   view = v;
   backStack.length = 0;  // a new section: nothing to go back to
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-  $("search-input").placeholder = v === "discover" ? "Search YouTube Music" : "Search your library";
-  ({ library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices })[v](...args);
+  $("search-input").placeholder = v === "discover" ? "Search YouTube Music" : v === "podcasts" ? "Search podcasts" : "Search your library";
+  ({ podcasts: viewPodcasts, library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices })[v](...args);
 }
 $("search").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("search-input").value.trim();
   if (!q) return;
   if (view === "discover") viewYtSearch(q);
+  else if (view === "podcasts") viewPodcasts(q);
   else viewLibrarySearch(q);
 });
+
+// --- podcasts (1.1, Josh 30 Nov): YouTube Music shows; episodes kept apart from music ------------------------
+const showCard = (sh) => h("div", { class: "card", onclick: () => viewShow(sh.id) },
+  art(sh.thumbnail, "🎙"), h("div", { class: "t" }, sh.title),
+  h("div", { class: "s" }, sh.author || "", sh.downloaded ? ` · ${sh.downloaded} on the PC` : ""));
+async function viewPodcasts(q = null) {
+  enter(q ? `podcasts:${q}` : "podcasts", q ? `“${q}”` : "Podcasts", () => viewPodcasts(q), !!q);
+  show(skeleton());
+  try {
+    const box = h("input", { type: "search", placeholder: "Search for a podcast", value: q || "", class: "pod-search" });
+    const find = h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); if (box.value.trim()) viewPodcasts(box.value.trim()); } },
+      box, h("button", { class: "primary" }, "Search"));
+    if (q) {
+      const { shows } = await api(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
+      return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts: “${q}”`), find,
+        shows.length ? h("div", { class: "grid" }, shows.map(showCard)) : h("p", { class: "muted" }, "No podcasts found."));
+    }
+    const { shows } = await api("/api/podcasts");
+    show(h("h1", {}, "Podcasts"), find,
+      h("h2", {}, "Your shows"),
+      shows.length ? h("div", { class: "grid" }, shows.map(showCard))
+        : h("p", { class: "muted" }, "Shows you follow on YouTube Music show here. Search for one above and press Follow."));
+  } catch (e) { failed(e); }
+}
+// Episode lengths in words ("25 min", "1 hr 5 min").
+const minutesLong = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
+// An episode as something the player can play (it never counts in music stats or history).
+const episodeTrack = (e, sh) => ({ id: null, video_id: e.id, title: e.title, artist: sh.title, album: sh.author || "",
+  stream_url: e.stream_url, cover_url: null, thumb: e.thumbnail || sh.thumbnail, kind: "episode", duration_s: e.duration_s });
+async function viewShow(id) {
+  enter(`show:${id}`, "Podcast", () => viewShow(id), true);
+  show(skeleton("list"));
+  try {
+    const { show: sh, episodes } = await api(`/api/podcasts/${encodeURIComponent(id)}`);
+    const follow = h("button", { class: sh.subscribed ? "" : "primary", onclick: async (ev) => {
+      ev.target.disabled = true;
+      try {
+        await api(`/api/podcasts/${encodeURIComponent(id)}/subscription`, { method: "PUT", body: { subscribed: !sh.subscribed } });
+        toast(sh.subscribed ? "Not following any more" : "Following (also on YouTube Music)");
+        viewShow(id);
+      } catch (e) { toast(e.message, 6000); ev.target.disabled = false; }
+    } }, sh.subscribed ? "Following" : "Follow");
+    const rows = episodes.map((e) => h("div", { class: "episode" },
+      ib("play", "Play", () => playList([episodeTrack(e, sh)], 0)),
+      h("div", { class: "ep-body" },
+        h("div", { class: "ep-title" }, e.title),
+        h("div", { class: "muted small" }, [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
+        e.description ? h("div", { class: "muted small ep-desc" }, e.description.slice(0, 240)) : null),
+      e.downloaded ? h("span", { class: "ok small", title: "On the PC" }, "✓ On the PC")
+        : ib("download", "Keep on the PC", async (ev) => {
+          try {
+            await api(`/api/podcasts/episodes/${e.id}/download`, { method: "POST", body: { show_id: sh.id } });
+            toast("Downloading the episode… (see Downloads)"); pollDownloads();
+          } catch (err) { toast(err.message, 6000); }
+        })));
+    show(backButton("Podcasts", () => viewPodcasts()),
+      h("div", { class: "hero" }, art(sh.thumbnail, "🎙", "art"),
+        h("div", {},
+          h("div", { class: "muted small" }, "PODCAST"), h("h1", {}, sh.title),
+          h("div", { class: "muted" }, sh.author || "", ` · ${episodes.length} episodes`),
+          h("div", { class: "row" }, follow))),
+      sh.description ? h("p", { class: "muted pod-about" }, sh.description) : null,
+      h("div", { class: "episodes" }, rows));
+  } catch (e) { failed(e); }
+}
 
 // --- library -----------------------------------------------------------------------------
 function welcome() {
@@ -1842,6 +1909,7 @@ let heard = 0, lastTick = null, startedAt = null;
 function reportPlay() {
   const t = player.current;
   if (!t || startedAt === null || heard < 1) return;
+  if (t.kind === "episode") return;  // podcasts aren't music: no stats, history or recaps
   const play = { track_id: t.id || null, video_id: t.video_id || null, title: t.title,
     artist: t.artist || null, album: t.album || null, duration_s: Math.round(audio.duration) || null,
     played_s: Math.round(heard), started_at: startedAt,

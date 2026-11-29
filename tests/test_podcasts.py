@@ -1,0 +1,109 @@
+"""Podcasts step 1 (1.1, Josh 30 Nov 2026): YouTube Music shows and episodes on the PC, kept apart from music."""
+
+import time
+
+from dielify import custom_api, podcasts
+from dielify.library import connect, library_for
+from dielify.yt_adapter import YTItem, duration_words, podcast_id
+from test_api import FakeDownloader, FakeYT, login, make_client, setup  # noqa: F401
+from test_kids_accounts import add_kid, josh_is_the_pc_profile  # noqa: F401
+
+SHOW = {"id": "PLshow1", "title": "Talk Talk", "author": "Two People", "description": "A chat.", "thumbnail": None,
+        "saved": False, "episodes": [
+            {"video_id": "ep000000002", "title": "Episode 2", "description": "New", "duration_s": 1500, "date": "Nov 28, 2026",
+             "thumbnail": None},
+            {"video_id": "ep000000001", "title": "Episode 1", "description": "Old", "duration_s": 1320, "date": None,
+             "thumbnail": None}]}
+
+
+class PodYT(FakeYT):
+    saved: dict = {}  # show id -> subscribed on "YouTube Music"
+    calls: list = []
+
+    def search_podcasts(self, q, limit=20):
+        return [YTItem("podcast", "PLshow1", "Talk Talk", subtitle="Comedy")]
+
+    def podcast(self, pid, limit=100):
+        return {**SHOW, "saved": PodYT.saved.get(pid, False)}
+
+    def my_podcasts(self):
+        return [YTItem("podcast", k, "Talk Talk" if k == "PLshow1" else k, subtitle="Two People")
+                for k, v in PodYT.saved.items() if v]
+
+    def set_podcast_saved(self, pid, saved):
+        PodYT.calls.append((pid, saved))
+        PodYT.saved[pid] = saved
+
+
+def client(monkeypatch, fake=None):
+    PodYT.saved, PodYT.calls = {}, []
+    monkeypatch.setattr(custom_api, "YTMusicAdapter", PodYT)
+    custom_api.youtube.reset()
+    return make_client(fake)
+
+
+def test_helpers():
+    assert podcast_id("MPSPPLabc") == "PLabc" and podcast_id("VLPLx") == "PLx"
+    assert duration_words("1 hr 5 min") == 3900 and duration_words("22 min") == 1320 and duration_words("1:02:03") == 3723
+    assert duration_words("live") is None
+
+
+def test_search_show_and_follow_both_ways(monkeypatch):
+    with client(monkeypatch) as c:
+        h = login(c)
+        assert [s["title"] for s in c.get("/api/podcasts/search?q=talk", headers=h).json()["shows"]] == ["Talk Talk"]
+        page = c.get("/api/podcasts/PLshow1", headers=h).json()
+        assert [e["id"] for e in page["episodes"]] == ["ep000000002", "ep000000001"]  # newest first
+        assert page["show"]["subscribed"] is False and page["episodes"][0]["duration_s"] == 1500
+        r = c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
+        assert r.json()["subscribed"] and PodYT.calls == [("PLshow1", True)]  # on YouTube Music too
+        assert [s["id"] for s in c.get("/api/podcasts", headers=h).json()["shows"]] == ["PLshow1"]
+        # unfollowed on YouTube Music: the next sync takes it away here too
+        PodYT.saved["PLshow1"] = False
+        podcasts.sync("josh", custom_api.youtube.call, force=True)
+        assert c.get("/api/podcasts", headers=h).json()["shows"] == []
+        # followed on YouTube Music: it shows up here
+        PodYT.saved["PLother"] = True
+        podcasts.sync("josh", custom_api.youtube.call, force=True)
+        assert [s["id"] for s in c.get("/api/podcasts", headers=h).json()["shows"]] == ["PLother"]
+
+
+def test_a_kids_follows_stay_in_dielify(monkeypatch):
+    with client(monkeypatch) as c:
+        kid = add_kid(c)
+        c.get("/api/podcasts/PLshow1", headers=kid)
+        assert c.put("/api/podcasts/PLshow1/subscription", headers=kid, json={"subscribed": True}).status_code == 200
+        assert PodYT.calls == []  # never on the parent's YouTube Music
+        assert [s["id"] for s in c.get("/api/podcasts", headers=kid).json()["shows"]] == ["PLshow1"]
+
+
+def test_episodes_download_apart_from_music_and_play_from_the_pc(monkeypatch):
+    with client(monkeypatch, FakeDownloader()) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)
+        r = c.post("/api/podcasts/episodes/ep000000002/download", headers=h, json={"show_id": "PLshow1"})
+        assert r.status_code == 202
+        for _ in range(100):
+            if podcasts.file_of("ep000000002", "josh"):
+                break
+            time.sleep(0.05)
+        path = podcasts.file_of("ep000000002", "josh")
+        assert path and path.parent.name == "Talk Talk" and path.parent.parent.name == "Podcasts"
+        page = c.get("/api/podcasts/PLshow1", headers=h).json()
+        assert [e["downloaded"] for e in page["episodes"]] == [True, False]
+        assert c.post("/api/podcasts/episodes/ep000000002/download", headers=h, json={"show_id": "PLshow1"}).json()["already"]
+        # never a song: not in the library, and a rescan leaves it out
+        lib = library_for("josh")
+        assert not lib.track_by_video("ep000000002")
+        lib.scan()
+        with connect() as conn:
+            assert conn.execute("SELECT COUNT(*) FROM tracks WHERE relpath LIKE 'Podcasts/%'").fetchone()[0] == 0
+        r = c.get("/api/podcasts/episodes/ep000000002/stream", headers=h)
+        assert r.status_code == 200 and r.content == path.read_bytes()
+
+
+def test_playing_an_episode_through_the_song_route_doesnt_file_it_as_music(monkeypatch):
+    with client(monkeypatch) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)
+        assert podcasts.is_episode("ep000000001") and not podcasts.is_episode("s1")

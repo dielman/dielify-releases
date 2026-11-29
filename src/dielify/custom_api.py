@@ -542,8 +542,10 @@ def yt_stream(video_id: str, request: Request, s: Session = Depends(media_sessio
         if reason:
             raise HTTPException(status.HTTP_403_FORBIDDEN, f"Not available in your account ({reason})")
     range_header = request.headers.get("range")
-    if not range_header or range_header.startswith("bytes=0-"):
-        # first request for this song: keep it (download next in line)
+    from . import podcasts
+    if (not range_header or range_header.startswith("bytes=0-")) and not podcasts.is_episode(video_id):
+        # first request for this song: keep it (download next in line). Never a podcast episode: those
+        # aren't songs (another device may play one through here)
         _queue(request).enqueue(s.user.profile, [YTItem("song", video_id, info.title,
                                                         [info.artist] if info.artist else [], info.album)],
                                 "song", info.title, s.user.name, next_up=True)

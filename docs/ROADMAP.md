@@ -389,7 +389,7 @@ episodes (get_podcast), one episode (get_episode), your subscribed shows (get_li
 yt-dlp downloads their audio like songs (checked live: Conan O'Brien Needs A Friend, 20 episodes).
 
 Planned, in steps (each one usable on its own):
-1. **Shows and episodes on the PC**: search podcasts, show pages, subscribe, your shows synced with YouTube Music,
+1. (**built 30 Nov, not released**) **Shows and episodes on the PC**: search podcasts, show pages, subscribe, your shows synced with YouTube Music,
    play an episode at once (streamed through the PC), download episodes. Episodes kept apart from music:
    <music folder>/<person>/Podcasts/<show>/ ; never in music stats, mixes, recaps, Liked songs or discovery.
 2. **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
