@@ -132,7 +132,7 @@ src/dielify/
 | 6 | Android app | Find, request and listen on the road | **Done** 2026-11-08 — closed by Josh before the car test ("assume it works"); Android Auto untested |
 | 7 | Polish (scope set by Josh 8 Nov) | Backups to E:, signed phone release with in-app updates, download-next, playlists, music-video fix | **Done** 2026-11-08 — 0.6.0 published; phone self-update to be confirmed with the first Phase 8 release (Josh) |
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
-| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.11 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening | In progress: 0.9.14 published 21 Nov; next 1.0.0 |
+| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.11 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening | In progress: 0.9.15 published 29 Nov; next 1.0.0 |
 
 ## Current status
 
@@ -824,6 +824,7 @@ src/dielify/
   play). Remote: actions shuffle {on} / repeat {mode}, states carry shuffle + repeat; the bar shows and changes the
   active device's modes; phone reports + obeys them, RemoteDevicePlayer exposes them (phone Now playing / Android Auto
   buttons change the PC's). Checked: PC in the browser, phone emulator both ways. 248 tests.
+- **Published v0.9.15** (29 Nov; Josh: "Publish"; 248 tests; not yet tried by Josh): shuffle + repeat in the PC player bar (above).
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
