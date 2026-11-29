@@ -140,7 +140,7 @@ src/dielify/
 | 7 | Polish (scope set by Josh 8 Nov) | Backups to E:, signed phone release with in-app updates, download-next, playlists, music-video fix | **Done** 2026-11-08 — 0.6.0 published; phone self-update to be confirmed with the first Phase 8 release (Josh) |
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
 | 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.19 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening, parity | **Done** 2026-11-30: **1.0.0 published** |
-| 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | Next |
+| 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | In progress: step 1 published as 1.0.1 |
 
 ## Current status
 
@@ -940,6 +940,9 @@ src/dielify/
   play / keep on the PC); episodes play as kind "episode" (not reported as plays). Checked live (signed out): search
   + show + 20 episodes; follow on YouTube Music NOT yet tried with Josh's account. Next: step 2 (resume position,
   speed, skip buttons). One flaky PC test seen once in 3 full runs (not identified).
+
+- **Published v1.0.1** (30 Nov; Josh: "Publish"; 285 tests; release checks clean; not yet tried by Josh): podcasts step 1
+  (above). Not yet tried with Josh's account: following a show (writes to his YouTube Music library).
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
