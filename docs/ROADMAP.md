@@ -375,9 +375,41 @@ I need you to rebuild dielify."
   make and change smart playlists, parents allow kids' downloads. TV: go to album / artist. Car: thumbs.
 - Everyone: a Liked songs playlist of their thumbs-up songs. Details: docs/PARITY-1.0.md.
 
+## 1.0.0 (prepared 29 Nov, not published yet)
+
+Version 1.0.0 (phone version code 10000, after 0.9.19's 919), a README for people who use Dielify (the build guide
+moved to docs/DEVELOPING.md), release notes in docs/RELEASE-NOTES-1.0.md. Still open: a first install on a PC that
+never had Dielify (Windows Sandbox), and moving `main` up to the 1.0 code (it is still at 0.6.0).
+
+## 1.1: Podcasts (Josh, 29 Nov) - draft, decisions open
+
+Found 29 Nov: ytmusicapi (1.12.3) already reads YouTube Music podcasts: search shows and episodes, a show with its
+episodes (get_podcast), one episode (get_episode), your subscribed shows (get_library_podcasts), Episodes for later
+(get_saved_episodes) and new episodes from your shows (get_episodes_playlist "RDPN"). Episodes are videos, so
+yt-dlp downloads their audio like songs (checked live: Conan O'Brien Needs A Friend, 20 episodes).
+
+Planned, in steps (each one usable on its own):
+1. **Shows and episodes on the PC**: search podcasts, show pages, subscribe, your shows synced with YouTube Music,
+   play an episode at once (streamed through the PC), download episodes. Episodes kept apart from music:
+   <music folder>/<person>/Podcasts/<show>/ ; never in music stats, mixes, recaps, Liked songs or discovery.
+2. **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
+   new marks, speed (0.75x-2x), skip 15 s back / 30 s forward, sleep timer "end of episode", Up next mixes
+   episodes and songs.
+3. **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
+   played ones are cleaned up (decision), a "New episodes" shelf and a notification.
+4. **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
+   the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).
+5. **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
+6. **Podcasts that aren't on YouTube Music** (decision): add a show by its RSS link; episodes are the show's own
+   audio files.
+
+Decisions for Josh: where podcasts come from (YouTube Music only, or RSS links too); how many new episodes download
+by themselves and when played ones are removed; kids and podcasts; whether subscriptions sync both ways with
+YouTube Music (like playlists); release in steps (1.0.x feature drops) or all at once as 1.1.0.
+
 ## Not on the road to 1.0
 
-Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,
+Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,
 audiobooks, a second PC / second household.
 
 ## Still to decide
