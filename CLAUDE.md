@@ -1009,6 +1009,10 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-11-30 (Josh): **1.1 = podcasts** (docs/ROADMAP.md): YouTube Music + RSS links; newest 3 episodes per show
+  download by themselves, played ones removed after 7 days; kids: same rules as music; released step by step
+  (1.0.1, 1.0.2, ...), 1.1.0 when complete. 1.0.0 prepared (not published): version, README, release notes.
+
 - 2026-11-29 (Josh): **Dielify updates its YouTube parts itself** (yt-dlp, its solver, ytmusicapi, Deno) from
   PyPI with a self-test, plus a Maintenance tab in PC Settings ("Yt-dlp updating shouldn't mean I need you to
   rebuild dielify"). Accepted risk noted in docs/SECURITY-REVIEW-0.9.11.md.

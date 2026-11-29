@@ -381,7 +381,7 @@ Version 1.0.0 (phone version code 10000, after 0.9.19's 919), a README for peopl
 moved to docs/DEVELOPING.md), release notes in docs/RELEASE-NOTES-1.0.md. Still open: a first install on a PC that
 never had Dielify (Windows Sandbox), and moving `main` up to the 1.0 code (it is still at 0.6.0).
 
-## 1.1: Podcasts (Josh, 29 Nov) - draft, decisions open
+## 1.1: Podcasts (Josh, 29 Nov; decided 30 Nov)
 
 Found 29 Nov: ytmusicapi (1.12.3) already reads YouTube Music podcasts: search shows and episodes, a show with its
 episodes (get_podcast), one episode (get_episode), your subscribed shows (get_library_podcasts), Episodes for later
@@ -403,9 +403,12 @@ Planned, in steps (each one usable on its own):
 6. **Podcasts that aren't on YouTube Music** (decision): add a show by its RSS link; episodes are the show's own
    audio files.
 
-Decisions for Josh: where podcasts come from (YouTube Music only, or RSS links too); how many new episodes download
-by themselves and when played ones are removed; kids and podcasts; whether subscriptions sync both ways with
-YouTube Music (like playlists); release in steps (1.0.x feature drops) or all at once as 1.1.0.
+Josh's decisions (30 Nov):
+- **Source**: YouTube Music **and** RSS links (step 6 is in).
+- **New episodes**: the newest **3 per show** download by themselves; played ones are removed after **7 days**.
+- **Kids**: **the same rules as music** (they can find and play podcasts; explicit and word filters apply).
+- **Releases**: **step by step** (1.0.1, 1.0.2, ... as each step is ready), 1.1.0 when complete.
+- Not asked, assumed like playlists: subscriptions sync both ways with YouTube Music (change if Josh says).
 
 ## Not on the road to 1.0
 
