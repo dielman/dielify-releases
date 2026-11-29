@@ -221,6 +221,7 @@ main > button:first-child + :not(.hero) { margin-top: 52px; }
 .pod-about { max-width: 820px; white-space: pre-line; max-height: 7.5em; overflow: hidden; }
 .episodes { margin-top: 12px; }
 .episode { display: flex; align-items: flex-start; gap: 12px; padding: 12px 4px; border-top: 1px solid var(--line); }
+.episode .ep-art { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex: none; }
 .episode .ep-body { flex: 1; min-width: 0; }
 .episode .ep-title { font-weight: 600; margin-bottom: 2px; }
 .episode.played .ep-title { color: var(--muted); }

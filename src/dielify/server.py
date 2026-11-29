@@ -73,6 +73,9 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     # songs below Premium quality get a full-quality copy while the account is Premium (upgrades.py)
     from .upgrades import Worker as Upgrader
     upgrader = Upgrader(queue)
+    # podcasts: new episodes of followed shows download by themselves (podcasts.py, step 3)
+    from .podcasts import Worker as PodcastWorker
+    podcast_worker = PodcastWorker(youtube.background, queue)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -94,9 +97,11 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         details_worker.start()
         tv_updater.start()
         upgrader.start()
+        podcast_worker.start()
         # outside discovery (radio charts, ListenBrainz) is off: Josh didn't want single-song
         # shelves on Discover (8 Nov). The code and /api/discover/outside stay for now.
         yield
+        podcast_worker.stop()
         upgrader.stop()
         tv_updater.stop()
         artwork_worker.stop()
@@ -113,6 +118,7 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     app = FastAPI(title="Dielify", version=__version__, lifespan=lifespan,
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.state.queue = queue
+    app.state.podcasts = podcast_worker
     app.state.playlists = playlists
     app.state.mixes = mix_maker
     app.state.leveller = leveller

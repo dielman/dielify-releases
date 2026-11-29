@@ -23,6 +23,12 @@ log = logging.getLogger(__name__)
 
 FOLDER = "Podcasts"          # inside each store's folder; Library.scan skips it
 SYNC_EVERY_S = 15 * 60
+KEEP_NEWEST = 3              # step 3 (Josh 30 Nov): each followed show's newest 3 episodes download by themselves
+REMOVE_PLAYED_AFTER_S = 7 * 86400   # ... and played ones are removed 7 days later
+NEW_FOR_S = 14 * 86400       # "New episodes": unplayed episodes of your shows first seen in the last 14 days
+CHECK_EVERY_S = 3 * 3600
+FIRST_CHECK_S = 10 * 60
+AUTO = "new episodes"        # requested_by of the downloads this does
 
 
 # --- shows and episodes ---------------------------------------------------------------------------
@@ -31,6 +37,7 @@ def remember_show(show: dict) -> None:
     """Keep a show and its episodes (from YouTube Music) so they can be listed and downloaded later."""
     now = time.time()
     with connect() as conn:
+        first_time = conn.execute("SELECT 1 FROM podcast_shows WHERE id = ?", (show["id"],)).fetchone() is None
         conn.execute("INSERT INTO podcast_shows (id, title, author, description, thumbnail, source, updated_at) "
                      "VALUES (?,?,?,?,?,'yt',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
                      "author=excluded.author, description=excluded.description, thumbnail=excluded.thumbnail, "
@@ -43,7 +50,9 @@ def remember_show(show: dict) -> None:
                          "title=excluded.title, description=excluded.description, duration_s=excluded.duration_s, "
                          "thumbnail=excluded.thumbnail, published=COALESCE(excluded.published, published)",
                          (e["video_id"], show["id"], e.get("title") or "", e.get("description"), e.get("date"),
-                          e.get("duration_s"), e.get("thumbnail"), now - n))  # newest first: newest seen last
+                          e.get("duration_s"), e.get("thumbnail"),
+                          # newest first: newest seen last; a new show's older episodes aren't "new" (0)
+                          0.0 if first_time and n >= KEEP_NEWEST else now - n))
 
 
 def show_row(show_id: str) -> dict | None:
@@ -174,8 +183,9 @@ def sync(profile: str, call, force: bool = False) -> bool:
         if item.id not in have:
             remember_show({"id": item.id, "title": item.title, "author": item.subtitle, "thumbnail": item.thumbnail})
             _set_local(profile, item.id, True)
-    for sid in have - yt_ids:  # unsubscribed on YouTube Music (YouTube Music shows are the only kind so far)
-        row = show_row(sid)
+    recent = {r["id"] for r in subscribed(profile) if time.time() - (r["subscribed_at"] or 0) < 3600}
+    for sid in have - yt_ids - recent:  # unsubscribed on YouTube Music (a show followed in the last hour stays:
+        row = show_row(sid)             # YouTube Music can take a moment to list it)
         if row and row["source"] == "yt":
             _set_local(profile, sid, False)
     set_pref(profile, "podcasts_synced", time.time())
@@ -233,3 +243,154 @@ def _tag(path: Path, e: dict) -> None:
 
 def store_of(profile: str) -> str:
     return signin_of(profile)
+
+
+# --- new episodes by themselves (step 3) ----------------------------------------------------------------
+
+def new_episodes(profile: str, limit: int = 50) -> list[dict]:
+    """Unplayed, unstarted episodes of the shows this person follows, first seen in the last NEW_FOR_S (newest first)."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT e.*, s.title AS show_title, s.author AS show_author, s.thumbnail AS show_thumbnail "
+            "FROM podcast_episodes e JOIN podcast_subs sub ON sub.show_id = e.show_id AND sub.profile = ? COLLATE NOCASE "
+            "JOIN podcast_shows s ON s.id = e.show_id "
+            "LEFT JOIN podcast_progress p ON p.episode_id = e.id AND p.profile = ? COLLATE NOCASE "
+            "WHERE e.seen_at > ? AND COALESCE(p.played, 0) = 0 AND COALESCE(p.position_s, 0) < 5 "
+            "ORDER BY e.seen_at DESC LIMIT ?", (profile, profile, time.time() - NEW_FOR_S, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def followers() -> dict[str, list[str]]:
+    """show id -> the people who follow it."""
+    with connect() as conn:
+        rows = conn.execute("SELECT show_id, profile FROM podcast_subs").fetchall()
+    out: dict[str, list[str]] = {}
+    for r in rows:
+        out.setdefault(r["show_id"], []).append(r["profile"])
+    return out
+
+
+def fetch_new(profile: str, call, queue) -> int:
+    """Look at each show this person follows; queue its newest KEEP_NEWEST episodes that aren't on the PC,
+    waiting, played or cancelled before. Returns how many were queued."""
+    from .downloads import EPISODE, skipped
+    from .yt_adapter import YTItem
+    store = store_of(profile)
+    no = skipped(profile)
+    queued = 0
+    for sub in subscribed(profile):
+        if sub.get("source") != "yt":
+            continue
+        try:
+            show = call(profile, "podcast", sub["id"], 20)
+        except Exception as e:  # noqa: BLE001 - this show later
+            log.info("Podcasts: couldn't look at %s: %s", sub["id"], e)
+            continue
+        remember_show(show)
+        newest = [e["video_id"] for e in show["episodes"][:KEEP_NEWEST]]
+        have = downloaded(newest, store)
+        done = progress(profile, newest)
+        with connect() as conn:
+            waiting = {r[0] for r in conn.execute(
+                f"SELECT video_id FROM downloads WHERE profile = ? AND video_id IN ({','.join('?' * len(newest))}) "
+                "AND status IN ('approval', 'queued', 'downloading', 'processing', 'failed')", (profile, *newest))} \
+                if newest else set()
+        todo = [e for e in show["episodes"][:KEEP_NEWEST] if e["video_id"] not in have and e["video_id"] not in waiting
+                and e["video_id"] not in no and not (done.get(e["video_id"]) or {}).get("played")]
+        if todo:
+            queue.enqueue(profile, [YTItem("video", e["video_id"], e["title"], [show.get("author") or ""], show["title"])
+                                    for e in todo], EPISODE, show["title"], AUTO)
+            queued += len(todo)
+    return queued
+
+
+def remove_played(now: float | None = None) -> int:
+    """Delete downloaded episodes everyone following the show has played, the last of them over
+    REMOVE_PLAYED_AFTER_S ago (a show nobody follows: once anyone played it that long ago). The files only:
+    the episode stays listed and can be played or downloaded again."""
+    now = now or time.time()
+    who = followers()
+    removed = 0
+    with connect() as conn:
+        rows = conn.execute("SELECT id, show_id, store, relpath FROM podcast_episodes WHERE relpath IS NOT NULL").fetchall()
+        for r in rows:
+            people = [p for p in who.get(r["show_id"], []) if store_of(p).casefold() == (r["store"] or "").casefold()]
+            plays = conn.execute("SELECT profile, played, updated_at FROM podcast_progress WHERE episode_id = ?",
+                                 (r["id"],)).fetchall()
+            heard = {p["profile"].casefold(): p["updated_at"] for p in plays if p["played"]}
+            if people:
+                if not all(p.casefold() in heard for p in people):
+                    continue
+                last = max(heard[p.casefold()] for p in people)
+            elif heard:
+                last = max(heard.values())
+            else:
+                continue
+            if now - last < REMOVE_PLAYED_AFTER_S:
+                continue
+            try:
+                root = library_for(people[0] if people else next(iter(heard))).root
+            except Exception:  # noqa: BLE001
+                continue
+            path = root / r["relpath"]
+            try:
+                path.unlink(missing_ok=True)
+                if path.parent.exists() and not any(path.parent.iterdir()):
+                    path.parent.rmdir()
+            except OSError as e:
+                log.info("Podcasts: couldn't remove %s: %s", path, e)
+                continue
+            conn.execute("UPDATE podcast_episodes SET relpath = NULL, size = NULL, downloaded_at = NULL WHERE id = ?",
+                         (r["id"],))
+            removed += 1
+    if removed:
+        log.info("Podcasts: removed %d played episodes", removed)
+    return removed
+
+
+class Worker:
+    """Every CHECK_EVERY_S: new episodes of everyone's shows (at quiet moments: people's YouTube calls go first),
+    then the played clean-up."""
+
+    def __init__(self, call, queue):
+        self.call, self.queue = call, queue
+        self._stop = __import__("threading").Event()
+        self._kick = __import__("threading").Event()
+
+    def run_once(self) -> None:
+        from . import settings as settings_mod
+        from .library import people
+        if not settings_mod.load().offline:
+            for p in people():
+                if self._stop.is_set():
+                    return
+                try:
+                    sync(p["profile"], self.call)
+                except Exception as e:  # noqa: BLE001
+                    log.info("Podcasts: sync for %s: %s", p["profile"], e)
+                fetch_new(p["profile"], self.call, self.queue)
+        remove_played()
+
+    def _loop(self) -> None:
+        wait = FIRST_CHECK_S
+        while not self._stop.is_set():
+            self._kick.wait(wait)
+            self._kick.clear()
+            if self._stop.is_set():
+                return
+            try:
+                self.run_once()
+            except Exception:  # noqa: BLE001 - next time
+                log.exception("Podcasts: new episodes check failed")
+            wait = CHECK_EVERY_S
+
+    def kick(self) -> None:
+        self._kick.set()
+
+    def start(self) -> None:
+        import threading
+        threading.Thread(target=self._loop, name="dielify-podcasts", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._kick.set()

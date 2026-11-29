@@ -952,6 +952,16 @@ src/dielify/
   New / "N min left" bar / Played, Resume, play next / add to queue, mark played. Checked in the browser (an episode
   backed by a library song in the test copy). Phone / TV / car podcasts are step 4.
 
+- **Podcasts step 3 (Josh, 30 Nov; built, not released, 287 tests):** podcasts.Worker (youtube.background; 10 min after
+  start, then every 3 h; following a show kicks it): sync, then each followed show's newest 3 episodes (KEEP_NEWEST)
+  queue as downloads (requested_by "new episodes") unless on the PC, waiting / failed, cancelled (download_skips) or
+  played; remove_played deletes a file once everyone in that store who follows the show has played it, the last
+  over 7 days ago (unfollowed: anyone); the episode stays listed. "New" = unplayed, unstarted episodes of your shows
+  first seen in the last 14 days; a newly seen show's back catalogue gets seen_at 0. GET /api/podcasts/new. PC: New
+  episodes on the Podcasts page + a count badge on the side bar. Found + fixed: a sync right after following dropped
+  the show (YouTube Music hadn't listed it yet): follows from the last hour are kept. No separate notification (the
+  badge does that job).
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

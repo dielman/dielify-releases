@@ -395,7 +395,7 @@ Planned, in steps (each one usable on its own):
 2. (**built 30 Nov, not released**) **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
    new marks, speed (0.75x-2x), skip 15 s back / 30 s forward, sleep timer "end of episode", Up next mixes
    episodes and songs.
-3. **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
+3. (**built 30 Nov, not released**) **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
    played ones are cleaned up (decision), a "New episodes" shelf and a notification.
 4. **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
    the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).

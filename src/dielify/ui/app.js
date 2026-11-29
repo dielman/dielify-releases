@@ -255,13 +255,29 @@ async function viewPodcasts(q = null) {
       return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts: “${q}”`), find,
         shows.length ? h("div", { class: "grid" }, shows.map(showCard)) : h("p", { class: "muted" }, "No podcasts found."));
     }
-    const { shows } = await api("/api/podcasts");
+    const [{ shows }, fresh] = await Promise.all([api("/api/podcasts"), api("/api/podcasts/new").catch(() => ({ episodes: [] }))]);
+    podBadge(fresh.count || 0);
+    const newRows = fresh.episodes.slice(0, 12).map(({ episode: e, show: sh }) => h("div", { class: "episode" },
+      ib("play", "Play", () => playList([episodeTrack(e, sh)], 0)),
+      art(e.thumbnail || sh.thumbnail, "🎙", "ep-art"),
+      h("div", { class: "ep-body" },
+        h("div", { class: "ep-title" }, e.title),
+        h("div", { class: "muted small ep-meta" }, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); viewShow(sh.id); } }, sh.title),
+          [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · "))),
+      queueBtn(() => [episodeTrack(e, sh)]),
+      e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : h("span", { class: "muted small" }, "Downloading soon")));
     show(h("h1", {}, "Podcasts"), find,
+      fresh.episodes.length ? [h("h2", {}, "New episodes"), h("div", { class: "episodes" }, newRows)] : null,
       h("h2", {}, "Your shows"),
       shows.length ? h("div", { class: "grid" }, shows.map(showCard))
         : h("p", { class: "muted" }, "Shows you follow on YouTube Music show here. Search for one above and press Follow."));
   } catch (e) { failed(e); }
 }
+// The side bar's count of new episodes (yours, unplayed, last two weeks).
+function podBadge(n) { const b = $("pod-badge"); b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); }
+async function refreshPodBadge() { try { podBadge((await api("/api/podcasts/new")).count); } catch { /* fine */ } }
+setTimeout(refreshPodBadge, 3000);
+setInterval(refreshPodBadge, 5 * 60 * 1000);
 // Episode lengths in words ("25 min", "1 hr 5 min").
 const minutesLong = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
 // --- listening that suits podcasts (step 2): your place in every episode, speed, skip 15 / 30 -------------

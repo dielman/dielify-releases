@@ -4187,6 +4187,33 @@
         ]
       }
     },
+    "/api/podcasts/new": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "New Episodes",
+        "description": "Episodes of your shows you haven't started, from the last two weeks (newest first).",
+        "operationId": "new_episodes_api_podcasts_new_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewEpisodes"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/podcasts/search": {
       "get": {
         "tags": [
@@ -4290,7 +4317,7 @@
           "podcasts"
         ],
         "summary": "Set Subscription",
-        "description": "Follow or stop following a show (also on YouTube Music, except for kids accounts).",
+        "description": "Follow or stop following a show (also on YouTube Music, except for kids accounts). Following one gets its\nnewest episodes soon.",
         "operationId": "set_subscription_api_podcasts__show_id__subscription_put",
         "security": [
           {
@@ -8363,6 +8390,43 @@
           "device_name"
         ],
         "title": "NewDevice"
+      },
+      "NewEpisode": {
+        "properties": {
+          "episode": {
+            "$ref": "#/components/schemas/Episode"
+          },
+          "show": {
+            "$ref": "#/components/schemas/Show"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episode",
+          "show"
+        ],
+        "title": "NewEpisode"
+      },
+      "NewEpisodes": {
+        "properties": {
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/NewEpisode"
+            },
+            "type": "array",
+            "title": "Episodes"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episodes",
+          "count"
+        ],
+        "title": "NewEpisodes"
       },
       "NewPerson": {
         "properties": {

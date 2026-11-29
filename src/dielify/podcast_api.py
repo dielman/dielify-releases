@@ -83,6 +83,30 @@ def my_shows(s: Session = Depends(session)) -> ShowList:
                            for r in podcasts.subscribed(s.lib.profile)])
 
 
+class NewEpisode(BaseModel):
+    episode: Episode
+    show: Show
+
+
+class NewEpisodes(BaseModel):
+    episodes: list[NewEpisode]
+    count: int
+
+
+@router.get("/new", response_model=NewEpisodes)
+def new_episodes(s: Session = Depends(session)) -> NewEpisodes:
+    """Episodes of your shows you haven't started, from the last two weeks (newest first)."""
+    rows = podcasts.new_episodes(s.lib.profile)
+    have = podcasts.downloaded([r["id"] for r in rows], s.lib.store)
+    out = [NewEpisode(
+        episode=Episode(id=r["id"], show_id=r["show_id"], title=r["title"], description=r["description"],
+                        date=r["published"], duration_s=r["duration_s"], thumbnail=r["thumbnail"],
+                        downloaded=r["id"] in have, stream_url=_stream_url(r["id"])),
+        show=Show(id=r["show_id"], title=r["show_title"], author=r["show_author"], thumbnail=r["show_thumbnail"],
+                  subscribed=True)) for r in rows]
+    return NewEpisodes(episodes=out, count=len(out))
+
+
 @router.get("/search", response_model=ShowList)
 def search_shows(q: str = Query(min_length=1, max_length=200), s: Session = Depends(session)) -> ShowList:
     items = youtube.call(s.user.profile, "search_podcasts", q.strip(), 20)
@@ -110,11 +134,14 @@ def show_page(show_id: str, s: Session = Depends(session)) -> ShowPage:
 
 
 @router.put("/{show_id}/subscription", response_model=Show)
-def set_subscription(show_id: str, body: Subscription, s: Session = Depends(session)) -> Show:
-    """Follow or stop following a show (also on YouTube Music, except for kids accounts)."""
+def set_subscription(show_id: str, body: Subscription, request: Request, s: Session = Depends(session)) -> Show:
+    """Follow or stop following a show (also on YouTube Music, except for kids accounts). Following one gets its
+    newest episodes soon."""
     row = podcasts.show_row(show_id)
     show = dict(row) if row else youtube.call(s.user.profile, "podcast", show_id, 20)
     podcasts.subscribe(s.lib.profile, show, body.subscribed, youtube.call)
+    if body.subscribed and getattr(request.app.state, "podcasts", None) is not None:
+        request.app.state.podcasts.kick()
     return Show(id=show["id"], title=show["title"], author=show.get("author"), description=show.get("description"),
                 thumbnail=show.get("thumbnail"), subscribed=body.subscribed)
 

@@ -58,8 +58,13 @@ def test_search_show_and_follow_both_ways(monkeypatch):
         r = c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
         assert r.json()["subscribed"] and PodYT.calls == [("PLshow1", True)]  # on YouTube Music too
         assert [s["id"] for s in c.get("/api/podcasts", headers=h).json()["shows"]] == ["PLshow1"]
-        # unfollowed on YouTube Music: the next sync takes it away here too
+        # unfollowed on YouTube Music: the next sync takes it away here too (not within the first hour:
+        # YouTube Music can take a moment to list a show you just followed)
         PodYT.saved["PLshow1"] = False
+        podcasts.sync("josh", custom_api.youtube.call, force=True)
+        assert [s["id"] for s in c.get("/api/podcasts", headers=h).json()["shows"]] == ["PLshow1"]
+        with connect() as conn:
+            conn.execute("UPDATE podcast_subs SET subscribed_at = subscribed_at - 7200")
         podcasts.sync("josh", custom_api.youtube.call, force=True)
         assert c.get("/api/podcasts", headers=h).json()["shows"] == []
         # followed on YouTube Music: it shows up here
@@ -130,3 +135,41 @@ def test_your_place_in_every_episode_and_played_marks(monkeypatch):
         from test_kids_accounts import add_kid
         kid = add_kid(c)
         assert not c.get("/api/podcasts/PLshow1", headers=kid).json()["episodes"][1]["played"]
+
+
+BIG = {**SHOW, "episodes": [{"video_id": f"ep{n:09d}", "title": f"Episode {10 - n}", "description": "", "duration_s": 1800,
+                             "date": None, "thumbnail": None} for n in range(10)]}  # newest first
+
+
+def test_new_episodes_download_by_themselves_and_played_ones_go(monkeypatch, tmp_path):
+    class Many(PodYT):
+        def podcast(self, pid, limit=100):
+            return {**BIG, "saved": True}
+    PodYT.saved, PodYT.calls = {}, []
+    monkeypatch.setattr(custom_api, "YTMusicAdapter", Many)
+    custom_api.youtube.reset()
+    with make_client(FakeDownloader()) as c:
+        h = login(c)
+        c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
+        # only the newest 3 of a show you just followed count as new (not the 10-episode back catalogue)
+        fresh = c.get("/api/podcasts/new", headers=h).json()
+        assert [x["episode"]["id"] for x in fresh["episodes"]] == ["ep000000000", "ep000000001", "ep000000002"]
+        # you've already heard one of them
+        c.put("/api/podcasts/episodes/ep000000001/progress", headers=h, json={"position_s": 0, "played": True})
+        queue = c.app.state.queue
+        assert podcasts.fetch_new("josh", custom_api.youtube.call, queue) == 2
+        assert podcasts.fetch_new("josh", custom_api.youtube.call, queue) == 0  # already waiting
+        for _ in range(200):
+            if podcasts.file_of("ep000000000", "josh") and podcasts.file_of("ep000000002", "josh"):
+                break
+            time.sleep(0.05)
+        path = podcasts.file_of("ep000000000", "josh")
+        assert path and not podcasts.file_of("ep000000001", "josh")
+        # played a week ago by everyone who follows it: the file goes, the episode stays listed
+        c.put("/api/podcasts/episodes/ep000000000/progress", headers=h, json={"position_s": 0, "played": True})
+        assert podcasts.remove_played() == 0  # played just now: kept a week
+        assert podcasts.remove_played(now=time.time() + 8 * 86400) == 1
+        assert not path.exists() and not podcasts.file_of("ep000000000", "josh")
+        assert any(e["id"] == "ep000000000" for e in c.get("/api/podcasts/PLshow1", headers=h).json()["episodes"])
+        # a played episode isn't downloaded again
+        assert podcasts.fetch_new("josh", custom_api.youtube.call, queue) == 0
