@@ -84,6 +84,8 @@ const ICONS = {
   repeat: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z",
   repeatOne: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z",
   podcasts: "M14 12c0 .74-.4 1.38-1 1.72V22h-2v-8.28c-.6-.35-1-.98-1-1.72 0-1.1.9-2 2-2s2 .9 2 2zm-2-6c-3.31 0-6 2.69-6 6 0 1.74.75 3.31 1.94 4.4l1.42-1.42C8.53 14.25 8 13.19 8 12c0-2.21 1.79-4 4-4s4 1.79 4 4c0 1.19-.53 2.25-1.36 2.98l1.42 1.42C17.25 15.31 18 13.74 18 12c0-3.31-2.69-6-6-6zm0-4C6.48 2 2 6.48 2 12c0 2.85 1.2 5.41 3.11 7.24l1.42-1.42C4.98 16.36 4 14.29 4 12c0-4.41 3.59-8 8-8s8 3.59 8 8c0 2.29-.98 4.36-2.53 5.82l1.42 1.42C20.8 17.41 22 14.85 22 12c0-5.52-4.48-10-10-10z",
+  replay: "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
+  forward: "M12 5V1l5 5-5 5V7c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6h2c0 4.42-3.58 8-8 8s-8-3.58-8-8 3.58-8 8-8z",
   shuffle: "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z",
   devices: "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
   sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
@@ -262,9 +264,44 @@ async function viewPodcasts(q = null) {
 }
 // Episode lengths in words ("25 min", "1 hr 5 min").
 const minutesLong = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
+// --- listening that suits podcasts (step 2): your place in every episode, speed, skip 15 / 30 -------------
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+function podSpeed() {
+  try { const v = Number(localStorage.getItem("podSpeed")); return SPEEDS.includes(v) ? v : 1; } catch { return 1; }
+}
+const isEpisode = () => !elsewhere() && player.current && player.current.kind === "episode";
+// Every 10 s while it plays, and when it pauses / changes / ends: the same place on every device.
+function saveEpisode(force, ended = false) {
+  const t = player.current;
+  if (!t || t.kind !== "episode" || elsewhere() || !audio.duration) return;
+  const now = Date.now();
+  if (!force && now - (saveEpisode.last || 0) < 10000) return;
+  saveEpisode.last = now;
+  const pos = ended ? audio.duration : audio.currentTime;
+  t.position_s = pos;
+  api(`/api/podcasts/episodes/${t.video_id}/progress`, { method: "PUT",
+    body: { position_s: Math.round(pos), duration_s: Math.round(audio.duration), ...(ended ? { played: true } : {}) } }).catch(() => {});
+}
+function paintEpisodeControls() {
+  const ep = isEpisode();
+  ["btn-back15", "btn-fwd30", "btn-speed"].forEach((id) => { $(id).hidden = !ep; });
+  if (ep) $("btn-speed").textContent = `${podSpeed()}×`;
+}
+$("btn-back15").replaceChildren(icon("replay"), h("span", { class: "skip-n" }, "15"));
+$("btn-fwd30").replaceChildren(icon("forward"), h("span", { class: "skip-n" }, "30"));
+$("btn-back15").addEventListener("click", () => seekTo(positionNow() - 15));
+$("btn-fwd30").addEventListener("click", () => seekTo(positionNow() + 30));
+$("btn-speed").addEventListener("click", () => {
+  const next = SPEEDS[(SPEEDS.indexOf(podSpeed()) + 1) % SPEEDS.length];
+  try { localStorage.setItem("podSpeed", String(next)); } catch { /* fine */ }
+  if (isEpisode()) audio.playbackRate = next;
+  paintEpisodeControls();
+  toast(`Podcast speed: ${next}×`);
+});
 // An episode as something the player can play (it never counts in music stats or history).
 const episodeTrack = (e, sh) => ({ id: null, video_id: e.id, title: e.title, artist: sh.title, album: sh.author || "",
-  stream_url: e.stream_url, cover_url: null, thumb: e.thumbnail || sh.thumbnail, kind: "episode", duration_s: e.duration_s });
+  stream_url: e.stream_url, cover_url: null, thumb: e.thumbnail || sh.thumbnail, kind: "episode", duration_s: e.duration_s,
+  position_s: e.played ? 0 : e.position_s || 0, show_id: sh.id });
 async function viewShow(id) {
   enter(`show:${id}`, "Podcast", () => viewShow(id), true);
   show(skeleton("list"));
@@ -278,12 +315,28 @@ async function viewShow(id) {
         viewShow(id);
       } catch (e) { toast(e.message, 6000); ev.target.disabled = false; }
     } }, sh.subscribed ? "Following" : "Follow");
-    const rows = episodes.map((e) => h("div", { class: "episode" },
-      ib("play", "Play", () => playList([episodeTrack(e, sh)], 0)),
+    const mark = async (e, played) => {
+      try {
+        await api(`/api/podcasts/episodes/${e.id}/progress`, { method: "PUT", body: { position_s: 0, played } });
+        toast(played ? "Marked as played" : "Marked as not played"); viewShow(id);
+      } catch (err) { toast(err.message, 6000); }
+    };
+    const where = (e) => {
+      if (e.played) return h("span", { class: "ep-played" }, "✓ Played");
+      if (e.position_s > 5 && e.duration_s) {
+        return h("span", { class: "ep-left" }, h("span", { class: "ep-bar" }, h("span", { style: `width:${Math.min(100, Math.round(100 * e.position_s / e.duration_s))}%` })),
+          `${minutesLong(Math.max(60, e.duration_s - e.position_s))} left`);
+      }
+      return h("span", { class: "ep-new" }, "New");
+    };
+    const rows = episodes.map((e) => h("div", { class: `episode${e.played ? " played" : ""}` },
+      ib("play", e.position_s > 5 && !e.played ? "Resume" : "Play", () => playList([episodeTrack(e, sh)], 0)),
       h("div", { class: "ep-body" },
         h("div", { class: "ep-title" }, e.title),
-        h("div", { class: "muted small" }, [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
+        h("div", { class: "muted small ep-meta" }, where(e), [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
         e.description ? h("div", { class: "muted small ep-desc" }, e.description.slice(0, 240)) : null),
+      queueBtn(() => [episodeTrack(e, sh)]),
+      ib("check", e.played ? "Mark as not played" : "Mark as played", () => mark(e, !e.played)),
       e.downloaded ? h("span", { class: "ok small", title: "On the PC" }, "✓ On the PC")
         : ib("download", "Keep on the PC", async (ev) => {
           try {
@@ -1994,6 +2047,7 @@ function playAt(i) {
   }
   if (i < 0 || i >= player.list.length) return;
   reportPlay();
+  saveEpisode(true);  // leaving an episode: keep the place
   const t = player.list[i];
   player.index = i; player.current = t; player.counted = false;
   heard = 0; lastTick = null; startedAt = Date.now() / 1000;
@@ -2008,6 +2062,13 @@ function playAt(i) {
   }
   delete audio.dataset.key;
   applyVolume();
+  if (t.kind === "episode") {  // where you stopped last time (on any device), at your podcast speed
+    const at = t.position_s || 0;
+    audio.addEventListener("loadedmetadata", () => {
+      if (at > 5 && (!audio.duration || at < audio.duration - 10)) audio.currentTime = at;
+      audio.playbackRate = podSpeed();
+    }, { once: true });
+  } else audio.playbackRate = 1;
   // AbortError = another song was started before this one began (e.g. a double click, or
   // Next pressed quickly): the newer one plays, so it's not an error worth showing.
   audio.play().catch((e) => { if (e.name !== "AbortError") toast(e.name === "NotSupportedError" ? "Can't play this song: the PC couldn't send it. Try again in a moment." : `Can't play this song: ${e.message}`); });
@@ -2112,6 +2173,7 @@ function paintBar() {
     systemMedia(s && { title: s.title, artist: s.artist, album: s.album,
       cover: s.track_id ? `/api/library/tracks/${s.track_id}/cover` : null, thumb: s.track_id ? null : s.thumbnail },
       !!st.playing, nowPos(st) / 1000, (st.duration_ms || 0) / 1000);
+    paintEpisodeControls();
     return;
   }
   const t = player.current;
@@ -2123,6 +2185,7 @@ function paintBar() {
   paintThumbs(); paintModes(); renderUpnext();
   systemMedia(t && { title: t.title, artist: t.artist, album: t.album, cover: t.cover_url, thumb: t.thumb },
     !!t && !audio.paused, audio.currentTime, audio.duration || 0);
+  paintEpisodeControls();
   saveSession();
 }
 
@@ -2203,6 +2266,7 @@ function restoreSession() {
 }
 window.addEventListener("beforeunload", () => saveSession(true));
 onAudio("pause", () => saveSession(true));
+onAudio("pause", () => saveEpisode(true));  // podcasts: keep your place when you pause
 setInterval(() => { if (elsewhere()) paintBar(); }, 500);
 setTimeout(() => { if (!elsewhere()) restoreSession(); }, 800);
 
@@ -2240,6 +2304,7 @@ onAudio("play", () => { if (eq.ctx && eq.ctx.state === "suspended") eq.ctx.resum
 onAudio("pause", () => { if (!elsewhere()) paintBar(); });
 onAudio("ended", () => {
   reportPlay();
+  saveEpisode(true, true);
   if (sleepAtSongEnd()) return;
   if (player.repeat === "one" && player.current) {
     player.counted = false; heard = 0; lastTick = null; startedAt = Date.now() / 1000;
@@ -2250,6 +2315,7 @@ onAudio("ended", () => {
   playAt(nextPlayable(player.index));
 });
 onAudio("timeupdate", () => {
+  saveEpisode(false);
   preloadNext();
   const now = audio.currentTime;
   if (lastTick !== null && !audio.paused && now > lastTick && now - lastTick < 2) heard += now - lastTick;
@@ -2283,8 +2349,8 @@ document.addEventListener("keydown", (e) => {
   if (e.code === "Space" && !ctrl) return act(() => $("btn-play").click());
   if (ctrl && k === "ArrowRight") return act(() => $("btn-next").click());
   if (ctrl && k === "ArrowLeft") return act(() => $("btn-prev").click());
-  if (e.shiftKey && k === "ArrowRight") return act(() => seekTo(positionNow() + 10));
-  if (e.shiftKey && k === "ArrowLeft") return act(() => seekTo(positionNow() - 10));
+  if (e.shiftKey && k === "ArrowRight") return act(() => seekTo(positionNow() + (isEpisode() ? 30 : 10)));
+  if (e.shiftKey && k === "ArrowLeft") return act(() => seekTo(positionNow() - (isEpisode() ? 15 : 10)));
   if (ctrl && (k === "ArrowUp" || k === "ArrowDown")) return act(() => {
     const v = $("volume");
     v.value = Math.max(0, Math.min(100, Number(v.value) + (k === "ArrowUp" ? 5 : -5)));
@@ -2903,7 +2969,7 @@ function setSleep(minutes) {
   if (minutes === "song") {
     if (!nowKey()) return toast("Nothing playing");
     sleep.songEnd = true; sleep.songKey = nowKey();
-    toast("Sleep timer: stops at the end of this song");
+    toast(`Sleep timer: stops at the end of this ${isEpisode() ? "episode" : "song"}`);
   } else if (minutes) {
     sleep.at = Date.now() + minutes * 60000;
     toast(`Sleep timer: pauses in ${minutes} minutes`);
@@ -2926,7 +2992,7 @@ $("btn-sleep").addEventListener("click", (e) => {
   const on = sleep.at || sleep.songEnd;
   const m = h("div", { class: "menu", style: `right:${Math.max(8, innerWidth - r.right)}px;bottom:${innerHeight - r.top + 6}px` },
     h("div", { class: "muted small", style: "padding:6px 10px" }, on ? btn.title : "Sleep timer"),
-    opt("15 minutes", 15), opt("30 minutes", 30), opt("45 minutes", 45), opt("1 hour", 60), opt("End of this song", "song"),
+    opt("15 minutes", 15), opt("30 minutes", 30), opt("45 minutes", 45), opt("1 hour", 60), opt(isEpisode() ? "End of this episode" : "End of this song", "song"),
     on ? opt("Turn off", 0) : null);
   document.body.append(m);
   menuOpen = m;

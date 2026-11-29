@@ -107,3 +107,26 @@ def test_playing_an_episode_through_the_song_route_doesnt_file_it_as_music(monke
         h = login(c)
         c.get("/api/podcasts/PLshow1", headers=h)
         assert podcasts.is_episode("ep000000001") and not podcasts.is_episode("s1")
+
+
+def test_your_place_in_every_episode_and_played_marks(monkeypatch):
+    with client(monkeypatch) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)
+        r = c.put("/api/podcasts/episodes/ep000000002/progress", headers=h, json={"position_s": 600, "duration_s": 1500})
+        assert r.json() == {"position_s": 600, "duration_s": 1500, "played": False}
+        eps = {e["id"]: e for e in c.get("/api/podcasts/PLshow1", headers=h).json()["episodes"]}
+        assert eps["ep000000002"]["position_s"] == 600 and not eps["ep000000002"]["played"]
+        assert eps["ep000000001"]["position_s"] == 0  # not started
+        # near the end counts as heard; the next play starts from the beginning
+        r = c.put("/api/podcasts/episodes/ep000000002/progress", headers=h, json={"position_s": 1480, "duration_s": 1500})
+        assert r.json()["played"] and r.json()["position_s"] == 0
+        # by hand: not played again, then played
+        assert not c.put("/api/podcasts/episodes/ep000000002/progress", headers=h,
+                         json={"position_s": 0, "played": False}).json()["played"]
+        assert c.put("/api/podcasts/episodes/ep000000001/progress", headers=h,
+                     json={"position_s": 0, "played": True}).json()["played"]
+        # it's per person
+        from test_kids_accounts import add_kid
+        kid = add_kid(c)
+        assert not c.get("/api/podcasts/PLshow1", headers=kid).json()["episodes"][1]["played"]

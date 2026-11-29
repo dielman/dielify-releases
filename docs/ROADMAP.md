@@ -392,7 +392,7 @@ Planned, in steps (each one usable on its own):
 1. (**published as 1.0.1, 30 Nov**) **Shows and episodes on the PC**: search podcasts, show pages, subscribe, your shows synced with YouTube Music,
    play an episode at once (streamed through the PC), download episodes. Episodes kept apart from music:
    <music folder>/<person>/Podcasts/<show>/ ; never in music stats, mixes, recaps, Liked songs or discovery.
-2. **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
+2. (**built 30 Nov, not released**) **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
    new marks, speed (0.75x-2x), skip 15 s back / 30 s forward, sleep timer "end of episode", Up next mixes
    episodes and songs.
 3. **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old

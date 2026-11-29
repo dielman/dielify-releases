@@ -944,6 +944,14 @@ src/dielify/
 - **Published v1.0.1** (30 Nov; Josh: "Publish"; 285 tests; release checks clean; not yet tried by Josh): podcasts step 1
   (above). Not yet tried with Josh's account: following a show (writes to his YouTube Music library).
 
+- **Podcasts step 2 (Josh, 30 Nov; built, not released, 286 tests):** table podcast_progress (per person: position_s,
+  duration_s, played); PUT /api/podcasts/episodes/{id}/progress (near the end = played, position back to 0; played by
+  hand); show page episodes carry position_s / played. PC: episodes resume where you stopped (any device), the place
+  is saved every 10 s, on pause / change / end (end = played); speed 0.75-2x (localStorage podSpeed, episodes only);
+  skip back 15 / forward 30 buttons + Shift+arrows 15/30 for episodes; sleep timer "End of this episode"; show page:
+  New / "N min left" bar / Played, Resume, play next / add to queue, mark played. Checked in the browser (an episode
+  backed by a library song in the test copy). Phone / TV / car podcasts are step 4.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

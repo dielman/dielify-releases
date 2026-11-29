@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "paths": {
     "/api/auth/login": {
@@ -4342,6 +4342,64 @@
         }
       }
     },
+    "/api/podcasts/episodes/{episode_id}/progress": {
+      "put": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Set Progress",
+        "description": "Where you are in an episode (players send it every few seconds and when they pause), or mark it played /\nnot played. The same place on every device.",
+        "operationId": "set_progress_api_podcasts_episodes__episode_id__progress_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Progress"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/podcasts/episodes/{episode_id}/download": {
       "post": {
         "tags": [
@@ -7359,6 +7417,18 @@
           "stream_url": {
             "type": "string",
             "title": "Stream Url"
+          },
+          "position_s": {
+            "type": "number",
+            "title": "Position S",
+            "description": "Where you stopped (0: from the start)",
+            "default": 0
+          },
+          "played": {
+            "type": "boolean",
+            "title": "Played",
+            "description": "Heard to the end, or marked played",
+            "default": false
           }
         },
         "type": "object",
@@ -9285,6 +9355,74 @@
           "tracks"
         ],
         "title": "ProfileInfo"
+      },
+      "Progress": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "maximum": 100000.0,
+            "minimum": 0.0,
+            "title": "Position S",
+            "default": 0
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "played": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Played",
+            "description": "Mark played / not played by hand (otherwise worked out)"
+          }
+        },
+        "type": "object",
+        "title": "Progress"
+      },
+      "ProgressOut": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "title": "Position S"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "played": {
+            "type": "boolean",
+            "title": "Played"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_s",
+          "duration_s",
+          "played"
+        ],
+        "title": "ProgressOut"
       },
       "RadioIn": {
         "properties": {

@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS podcast_episodes (
     seen_at       REAL
 );
 CREATE INDEX IF NOT EXISTS podcast_episodes_show ON podcast_episodes(show_id, seen_at);
+-- where each person stopped in each episode, on any device (step 2), and whether they've heard it
+CREATE TABLE IF NOT EXISTS podcast_progress (
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    episode_id TEXT NOT NULL,
+    position_s REAL NOT NULL DEFAULT 0,
+    duration_s REAL,
+    played     INTEGER NOT NULL DEFAULT 0,
+    updated_at REAL NOT NULL,
+    PRIMARY KEY (profile, episode_id)
+);
 
 -- Songs a person cancelled: playlist sync doesn't queue them again (Josh, 29 Nov: cancelling the
 -- 766 songs sync had queued was pointless, sync put them back 20 minutes later). Asking for the song

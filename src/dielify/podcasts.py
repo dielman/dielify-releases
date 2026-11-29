@@ -84,6 +84,41 @@ def file_of(episode_id: str, profile: str) -> Path | None:
     return path if path.exists() else None
 
 
+# --- where you stopped (step 2) -----------------------------------------------------------------------
+
+PLAYED_LEFT_S = 30      # this close to the end counts as heard
+
+
+def save_progress(profile: str, episode_id: str, position_s: float, duration_s: float | None = None,
+                  played: bool | None = None) -> dict:
+    """Where this person is in an episode. Near the end = played (and the next play starts from the beginning);
+    played=True / False marks it by hand."""
+    position_s = max(0.0, float(position_s or 0))
+    if played is None:
+        played = bool(duration_s and duration_s > 60 and position_s >= duration_s - PLAYED_LEFT_S)
+    if played:
+        position_s = 0.0
+    with connect() as conn:
+        conn.execute("INSERT INTO podcast_progress (profile, episode_id, position_s, duration_s, played, updated_at) "
+                     "VALUES (?,?,?,?,?,?) ON CONFLICT(profile, episode_id) DO UPDATE SET position_s=excluded.position_s, "
+                     "duration_s=COALESCE(excluded.duration_s, duration_s), played=excluded.played, "
+                     "updated_at=excluded.updated_at",
+                     (profile, episode_id, position_s, duration_s, int(played), time.time()))
+    return progress(profile, [episode_id]).get(episode_id) or {}
+
+
+def progress(profile: str, episode_ids: list[str]) -> dict[str, dict]:
+    """episode id -> {position_s, duration_s, played} for this person."""
+    if not episode_ids:
+        return {}
+    with connect() as conn:
+        rows = conn.execute(f"SELECT episode_id, position_s, duration_s, played FROM podcast_progress WHERE "
+                            f"profile = ? COLLATE NOCASE AND episode_id IN ({','.join('?' * len(episode_ids))})",
+                            (profile, *episode_ids)).fetchall()
+    return {r["episode_id"]: {"position_s": r["position_s"], "duration_s": r["duration_s"], "played": bool(r["played"])}
+            for r in rows}
+
+
 # --- subscriptions --------------------------------------------------------------------------------
 
 def subscribed(profile: str) -> list[dict]:

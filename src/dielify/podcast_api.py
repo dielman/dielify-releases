@@ -38,6 +38,8 @@ class Episode(BaseModel):
     thumbnail: str | None = None
     downloaded: bool = False
     stream_url: str
+    position_s: float = Field(0, description="Where you stopped (0: from the start)")
+    played: bool = Field(False, description="Heard to the end, or marked played")
 
 
 class ShowPage(BaseModel):
@@ -51,6 +53,18 @@ class Subscription(BaseModel):
 
 class EpisodeDownload(BaseModel):
     show_id: str
+
+
+class Progress(BaseModel):
+    position_s: float = Field(0, ge=0, le=100_000)
+    duration_s: float | None = Field(None, ge=0, le=100_000)
+    played: bool | None = Field(None, description="Mark played / not played by hand (otherwise worked out)")
+
+
+class ProgressOut(BaseModel):
+    position_s: float
+    duration_s: float | None
+    played: bool
 
 
 def _stream_url(episode_id: str) -> str:
@@ -82,13 +96,16 @@ def show_page(show_id: str, s: Session = Depends(session)) -> ShowPage:
     show = youtube.call(s.user.profile, "podcast", show_id, 100)
     podcasts.remember_show(show)
     have = podcasts.downloaded([e["video_id"] for e in show["episodes"]], s.lib.store)
+    where = podcasts.progress(s.lib.profile, [e["video_id"] for e in show["episodes"]])
     return ShowPage(
         show=Show(id=show["id"], title=show["title"], author=show["author"], description=show["description"],
                   thumbnail=show["thumbnail"], subscribed=podcasts.is_subscribed(s.lib.profile, show["id"]),
                   downloaded=len(have)),
         episodes=[Episode(id=e["video_id"], show_id=show["id"], title=e["title"], description=e["description"],
                           date=e["date"], duration_s=e["duration_s"], thumbnail=e["thumbnail"],
-                          downloaded=e["video_id"] in have, stream_url=_stream_url(e["video_id"]))
+                          downloaded=e["video_id"] in have, stream_url=_stream_url(e["video_id"]),
+                          position_s=(where.get(e["video_id"]) or {}).get("position_s") or 0,
+                          played=(where.get(e["video_id"]) or {}).get("played") or False)
                   for e in show["episodes"]])
 
 
@@ -100,6 +117,14 @@ def set_subscription(show_id: str, body: Subscription, s: Session = Depends(sess
     podcasts.subscribe(s.lib.profile, show, body.subscribed, youtube.call)
     return Show(id=show["id"], title=show["title"], author=show.get("author"), description=show.get("description"),
                 thumbnail=show.get("thumbnail"), subscribed=body.subscribed)
+
+
+@router.put("/episodes/{episode_id}/progress", response_model=ProgressOut)
+def set_progress(episode_id: str, body: Progress, s: Session = Depends(session)) -> ProgressOut:
+    """Where you are in an episode (players send it every few seconds and when they pause), or mark it played /
+    not played. The same place on every device."""
+    r = podcasts.save_progress(s.lib.profile, episode_id, body.position_s, body.duration_s, body.played)
+    return ProgressOut(**r)
 
 
 @router.post("/episodes/{episode_id}/download", status_code=202)
