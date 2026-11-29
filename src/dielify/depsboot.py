@@ -25,6 +25,47 @@ IMPORT_NAMES = {"yt-dlp": "yt_dlp", "yt-dlp-ejs": "yt_dlp_ejs", "ytmusicapi": "y
 BOOTS_BEFORE_ROLLBACK = 2
 
 
+def app_version() -> str:
+    from . import __version__
+    return __version__
+
+
+def _vt(v: str | None) -> tuple:
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", v or "")) or (0,)
+
+
+def builtin_version(name: str) -> str | None:
+    """The version built into this Dielify (its package metadata; the downloaded copies' folders
+    aren't on sys.path, so this never sees them)."""
+    try:
+        from importlib.metadata import version
+        return version(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def drop_outdated(state: dict) -> bool:
+    """After Dielify itself was updated: downloaded copies no newer than the built-in ones go (a new
+    build can bring a newer yt-dlp than the one downloaded before). The solver goes with yt-dlp."""
+    active = dict(state.get("active") or {})
+    changed = False
+    for name in ("yt-dlp", "ytmusicapi", "yt-dlp-ejs"):
+        e = active.get(name)
+        if not e:
+            continue
+        built = builtin_version(name)
+        outdated = built is not None and _vt(built) >= _vt(e.get("version"))
+        if name == "yt-dlp-ejs":  # only together with yt-dlp, or when it's the same version
+            outdated = "yt-dlp" not in active or (built is not None and _vt(built) == _vt(e.get("version")))
+        if outdated:
+            active.pop(name)
+            changed = True
+    if changed:
+        state["active"] = active
+    return changed
+
+
 def deps_dir() -> Path:
     home = os.environ.get("DIELIFY_HOME")
     if home:
@@ -126,6 +167,13 @@ def activate() -> None:
                          "so it went back to the versions it used before.")
         state["active"], state["previous"] = state.get("previous") or {}, state.get("active")
         state["boots"] = 0
+        try:
+            write_state(state)
+        except OSError:
+            pass
+    if state.get("built_with") != app_version():  # Dielify was updated since: keep only newer copies
+        drop_outdated(state)
+        state["built_with"] = app_version()
         try:
             write_state(state)
         except OSError:

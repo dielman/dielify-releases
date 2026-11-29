@@ -81,6 +81,7 @@ class Release:
     size: int
     uploaded: float  # unix time
     requires: list[str]
+    requires_python: str | None = None
 
 
 def version_tuple(v: str | None) -> tuple:
@@ -151,7 +152,23 @@ def fetch_release(http, name: str, version: str | None = None) -> Release:
         raise DepsError(f"{name}: unexpected download address")
     uploaded = datetime.fromisoformat(f["upload_time_iso_8601"].replace("Z", "+00:00")).timestamp()
     return Release(name, info["version"], f["url"], f["digests"]["sha256"].lower(), int(f["size"]), uploaded,
-                   list(info.get("requires_dist") or []))
+                   list(info.get("requires_dist") or []), info.get("requires_python"))
+
+
+def _python_ok(spec: str | None) -> bool:
+    """Does this Python meet a package's requires_python (">=3.10", ">=3.9,<4")?"""
+    here = sys.version_info[:3]
+    for part in (spec or "").split(","):
+        m = re.match(r"\s*(>=|<=|==|!=|>|<|~=)\s*([\d.]+)", part)
+        if not m:
+            continue
+        op, v = m.groups()
+        want = tuple(int(x) for x in v.split("."))
+        have = here[:len(want)]
+        if not {">=": have >= want, "<=": have <= want, ">": have > want, "<": have < want,
+                "==": have == want, "!=": have != want, "~=": have >= want}[op]:
+            return False
+    return True
 
 
 def _pin(requires: list[str], name: str, op: str) -> str | None:
@@ -265,8 +282,11 @@ def selftest(entries: dict[str, dict] | None) -> dict:
 
 
 def selftest_here() -> dict:
-    """The test itself (dielify-cli selftest): a search and an audio lookup on the PC's sign-in.
-    Prints no addresses or cookies."""
+    """The test itself (dielify-cli selftest), on the PC's own sign-in. Reads only (nothing is
+    added to YouTube or the library) and prints no addresses or cookies. Every part of YouTube that
+    Dielify uses gets one call: search, home, charts, radio, an album, an artist page, song details,
+    your playlists, an audio lookup and a real download (yt-dlp + FFmpeg, then read back)."""
+    import tempfile
     from . import credstore
     from . import settings as settings_mod
     from .yt_adapter import YouTubeChanged, YTMusicAdapter, _short_error
@@ -288,34 +308,65 @@ def selftest_here() -> dict:
     res["signed_in"] = auth is not None
     try:
         a = YTMusicAdapter(auth=auth, request_delay_s=0.3)
-        found = a.search(TEST_SEARCH, limit=3)
-        checks.append({"name": "Search", "ok": bool(found), "detail": f"{len(found)} results"})
     except Exception as e:  # noqa: BLE001
-        checks.append({"name": "Search", "ok": False, "detail": _short_error(e)})
-        res["detail"] = "Search failed"
+        checks.append({"name": "Sign-in", "ok": False, "detail": _short_error(e)})
+        res["detail"] = "ytmusicapi couldn't start"
         return res
-    for vid in TEST_VIDEOS:
+
+    def check(name: str, fn, describe=lambda r: f"{len(r)} items") -> object:
         try:
-            info = a.stream_info(vid, s.quality, s.preferred_format)
-            kbps = f", {round(info.kbps)} kbps" if info.kbps else ""
-            if info.degraded:  # some audio, but yt-dlp couldn't read YouTube's player
-                res["youtube_changed"] = True
-                checks.append({"name": "Audio", "ok": False,
-                               "detail": f"yt-dlp can't read YouTube's player (only format {info.format_id}{kbps})"})
-                res["detail"] = "yt-dlp can't read YouTube's player"
-                return res
-            checks.append({"name": "Audio", "ok": True, "detail": f"format {info.format_id}{kbps}"})
+            r = fn()
+            ok = bool(r)
+            checks.append({"name": name, "ok": ok, "detail": describe(r) if ok else "nothing came back"})
+            return r
+        except YouTubeChanged:
+            raise
+        except Exception as e:  # noqa: BLE001
+            checks.append({"name": name, "ok": False, "detail": _short_error(e)})
+            return None
+
+    try:
+        check("Search", lambda: a.search(TEST_SEARCH, limit=3), lambda r: f"{len(r)} results")
+        albums = check("Search albums", lambda: a.search_items(TEST_SEARCH, kind="album", limit=3))
+        artists = check("Search artists", lambda: a.search_items("Queen", kind="artist", limit=3))
+        check("Home feed", lambda: [x for sh in a.home(3) for x in sh.items], lambda r: f"{len(r)} items")
+        check("Charts", lambda: a.charts().get("playlists") or a.charts().get("artists"))
+        check("Radio", lambda: a.similar(TEST_VIDEOS[0], limit=5))
+        if albums:
+            check("Album", lambda: a.album(albums[0].id)[1], lambda r: f"{len(r)} songs")
+        if artists:
+            check("Artist page", lambda: a.artist_page(artists[0].id), lambda r: r.get("name") or "ok")
+        check("Song details", lambda: a.get_track(TEST_VIDEOS[0]), lambda r: f"{r.title} - {r.artist}")
+        if auth is not None:
+            check("Your playlists", lambda: a.my_playlists() or [True], lambda r: "read")
+        info = None
+        for vid in TEST_VIDEOS:
+            info = check("Audio lookup", lambda: a.stream_info(vid, s.quality, s.preferred_format),
+                         lambda r: f"format {r.format_id}" + (f", {round(r.kbps)} kbps" if r.kbps else ""))
+            if info:
+                break
+        if info is not None and info.degraded:  # some audio, but yt-dlp couldn't read YouTube's player
+            raise YouTubeChanged("yt-dlp can't read YouTube's player (only fallback audio)")
+        if info is not None:
             res.update(format=info.format_id, kbps=info.kbps)
-            break
-        except YouTubeChanged as e:
-            res["youtube_changed"] = True
-            checks.append({"name": "Audio", "ok": False, "detail": "yt-dlp can't read YouTube's player"})
-            res["detail"] = str(e)
-            return res
-        except Exception as e:  # noqa: BLE001 - the next test song
-            checks.append({"name": "Audio", "ok": False, "detail": _short_error(e)})
-    res["ok"] = all(c["ok"] for c in checks[:1]) and any(c["name"] == "Audio" and c["ok"] for c in checks)
-    res["detail"] = "YouTube works" if res["ok"] else "No audio came back"
+            with tempfile.TemporaryDirectory(prefix="dielify-selftest-") as tmp:
+                def download():
+                    import mutagen
+                    path = a.fetch_audio(TEST_VIDEOS[0], Path(tmp), s.quality, s.preferred_format)
+                    f = mutagen.File(path)
+                    return f"{path.suffix}, {round(f.info.length)} s" if f is not None and f.info.length > 30 else None
+                check("Download", download, lambda r: r)
+    except YouTubeChanged as e:
+        res["youtube_changed"] = True
+        checks.append({"name": "Audio lookup", "ok": False, "detail": "yt-dlp can't read YouTube's player"})
+        res["detail"] = str(e)
+        return res
+    must = {"Search", "Audio lookup", "Download"}
+    res["ok"] = must <= {c["name"] for c in checks if c["ok"]}
+    failed = [c["name"] for c in checks if not c["ok"]]
+    res["detail"] = ("YouTube works" + (f" (not working: {', '.join(failed)})" if failed else "")) if res["ok"] \
+        else f"Not working: {', '.join(failed) or 'audio'}"
+    res["passed"] = sorted({c["name"] for c in checks if c["ok"]})
     return res
 
 
@@ -338,6 +389,26 @@ def reload_modules() -> None:
         manager.queue.reset_adapters()
 
 
+SWAP_WAIT_S = 600  # a song download takes a minute or two
+
+
+def _youtube():
+    try:
+        from .custom_api import youtube
+        return youtube
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _wait_until(idle, limit_s: float) -> bool:
+    end = time.monotonic() + limit_s
+    while time.monotonic() < end:
+        if idle():
+            return True
+        time.sleep(1)
+    return False
+
+
 def _relative(entries: dict[str, dict]) -> dict[str, dict]:
     base = depsboot.deps_dir()
     out = {}
@@ -351,12 +422,12 @@ def _relative(entries: dict[str, dict]) -> dict[str, dict]:
     return out
 
 
-def _prune(keep: dict[str, dict]) -> None:
+def _prune(*keep: dict[str, dict]) -> None:
     """Delete copies that are neither in use nor the set before (and leftovers)."""
     folder = pkgs_dir()
     if not folder.is_dir():
         return
-    wanted = {Path(e["dir"]).name for e in keep.values()}
+    wanted = {Path(e["dir"]).name for k in keep for e in k.values()}
     for d in folder.iterdir():
         if d.is_dir() and d.name not in wanted:
             shutil.rmtree(d, ignore_errors=True)
@@ -373,6 +444,7 @@ class Manager:
         self._thread: threading.Thread | None = None
         self.started = False
         self.queue = None  # the download queue (server.py), for its watchdog and to resume it
+        self.restart_needed = False  # new versions saved but not switched to (YouTube stayed busy)
         self.status: dict = {"checking": False, "working": None, "checked_at": None, "latest": {},
                              "error": None, "last_update": None, "last_test": None,
                              "broken_since": None, "broken_detail": None, "fixed_at": None}
@@ -413,16 +485,29 @@ class Manager:
         finally:
             self.status["checking"] = False
 
-    def plan(self, found: dict[str, Release], names: list[str] | None, min_age_s: float) -> list[Release]:
+    def plan(self, found: dict[str, Release], names: list[str] | None, min_age_s: float,
+             auto: bool = False) -> list[Release]:
         running = running_versions()
+        skip = depsboot.read_state().get("skip") or {}
         now = time.time()
         todo: list[Release] = []
         for name in ("yt-dlp", "ytmusicapi", "deno"):
             r = found.get(name)
             if not r or (names and name not in names):
                 continue
-            if version_tuple(r.version) > version_tuple(running.get(name)) and now - r.uploaded >= min_age_s:
-                todo.append(r)
+            if not (version_tuple(r.version) > version_tuple(running.get(name)) and now - r.uploaded >= min_age_s):
+                continue
+            if not _python_ok(r.requires_python):
+                continue
+            if auto and skip.get(name) == r.version:  # gone back from it before
+                continue
+            # By itself only within the same series: ytmusicapi 1.12.x (a 1.13 may change what it
+            # returns), Deno 2.x. yt-dlp's numbers are dates: always. "Update now" takes any.
+            if auto and name != "yt-dlp" and running.get(name):
+                keep = 2 if name == "ytmusicapi" else 1
+                if version_tuple(r.version)[:keep] != version_tuple(running[name])[:keep]:
+                    continue
+            todo.append(r)
         ytdlp = next((r for r in todo if r.name == "yt-dlp"), None)
         if ytdlp:  # the solver version and the Deno it needs go with yt-dlp
             ejs = found.get("yt-dlp-ejs")
@@ -442,7 +527,7 @@ class Manager:
         try:
             found = self.check()
             min_age = 0 if not auto else (BROKEN_MIN_AGE_S if self.status["broken_since"] else AUTO_MIN_AGE_S)
-            todo = self.plan(found, names, min_age)
+            todo = self.plan(found, names, min_age, auto=auto)
             if not todo:
                 return "Everything is up to date" if not auto else "Nothing new to install"
             label = ", ".join(f"{r.name} {r.version}" for r in todo)
@@ -452,22 +537,30 @@ class Manager:
                 folder = _unpack(_download(self.http, r), r)
                 fresh[r.name] = {"version": r.version, "dir": str(folder)}
             candidate = {**depsboot.active, **fresh}
+            self.status["working"] = "Testing YouTube with the versions in use"
+            base = selftest(dict(depsboot.active))
             self.status["working"] = f"Testing {label} with YouTube"
             test = selftest(candidate)
             self.status["last_test"] = {**test, "at": time.time(), "of": label}
-            if not test.get("ok"):
+            # the new set must work AND do everything the set in use does (no part of Dielify gets worse)
+            lost = sorted(set(base.get("passed") or []) - set(test.get("passed") or []))
+            if not test.get("ok") or lost:
                 for e in fresh.values():
                     shutil.rmtree(e["dir"], ignore_errors=True)
-                msg = f"{label} didn't pass the YouTube test, so Dielify kept what it had: {test.get('detail')}"
-                base = selftest(dict(depsboot.active))  # the new versions' fault, or something else?
-                if not base.get("ok") and not base.get("youtube_changed"):
+                if not test.get("ok") and not base.get("ok") and not base.get("youtube_changed"):
                     msg = (f"Couldn't test {label}: YouTube doesn't work with the versions in use either "
                            f"({base.get('detail')}). Check the YouTube sign-in, then try again.")
+                elif lost:
+                    msg = f"{label} broke part of Dielify ({', '.join(lost)}), so Dielify kept what it had"
+                else:
+                    msg = f"{label} didn't pass the YouTube test, so Dielify kept what it had: {test.get('detail')}"
                 self.status["last_update"] = {"at": time.time(), "ok": False, "text": msg}
                 log.warning("Dependencies: %s", msg)
                 return msg
+            self.status["working"] = f"Switching to {label} (waiting for downloads and YouTube lookups to finish)"
             self._use(candidate, previous=dict(depsboot.active))
-            msg = f"Now using {label}"
+            msg = (f"{label} passed the test; Dielify uses it from its next start" if self.restart_needed
+                   else f"Now using {label}")
             self.status["last_update"] = {"at": time.time(), "ok": True, "text": msg}
             log.warning("Dependencies: %s (self-test: %s)", msg, test.get("detail"))
             self.youtube_ok(fixed_by=label)
@@ -484,14 +577,42 @@ class Manager:
             self.status["working"] = None
             self._busy.release()
 
-    def _use(self, entries: dict[str, dict], previous: dict[str, dict]) -> None:
+    def _use(self, entries: dict[str, dict], previous: dict[str, dict], skip: dict[str, str] | None = None) -> None:
+        """Switch at a quiet moment: a download or lookup half-way through on the old copies could
+        load part of the new ones mid-call. New downloads wait meanwhile (at most SWAP_WAIT_S)."""
         state = depsboot.read_state()
-        state.update(active=_relative(entries), previous=_relative(previous), boots=0)
+        state.update(active=_relative(entries), previous=_relative(previous), boots=0,
+                     built_with=depsboot.app_version())
+        if skip:  # versions gone back from: automatic updates don't take them again
+            state["skip"] = {**(state.get("skip") or {}), **skip}
         state.pop("note", None)
-        depsboot.write_state(state)
-        depsboot.apply(entries)
-        reload_modules()
-        _prune({**entries, **previous})
+        # Nothing may be half-way through on the old copies (checked live 29 Nov: a download running
+        # during a switch fails, yt-dlp loads parts of itself as it goes). First the running download
+        # finishes (no new one starts), then YouTube lookups pause for the few seconds of the switch.
+        q, yt = self.queue, _youtube()
+        switched = False
+        if q is not None:
+            q.hold_for_swap(True)
+        try:
+            depsboot.write_state(state)  # the next start uses them in any case
+            if _wait_until(lambda: q is None or not q.working, SWAP_WAIT_S):
+                if yt is not None:
+                    yt.paused = True
+                try:
+                    if _wait_until(lambda: yt is None or yt.active == 0, 60):
+                        depsboot.apply(entries)
+                        reload_modules()
+                        switched = True
+                finally:
+                    if yt is not None:
+                        yt.paused = False
+        finally:
+            if q is not None:
+                q.hold_for_swap(False)
+        self.restart_needed = not switched
+        if not switched:
+            log.warning("Dependencies: YouTube stayed busy; the new versions are used from the next start")
+        _prune(entries, previous, dict(depsboot.active))
 
     def go_back(self, builtin: bool = False) -> str:
         """Use the set from before (or the built-in copies), if it passes the test."""
@@ -505,7 +626,9 @@ class Manager:
             self.status["last_test"] = {**test, "at": time.time(), "of": "built-in" if builtin else "previous"}
             if not test.get("ok") and not test.get("youtube_changed"):
                 return f"Those versions didn't pass the YouTube test either: {test.get('detail')}"
-            self._use(target, previous=dict(depsboot.active))
+            gone = {n: e["version"] for n, e in depsboot.active.items()
+                    if (target.get(n) or {}).get("version") != e["version"]}
+            self._use(target, previous=dict(depsboot.active), skip=gone)
             return "Now using the built-in versions" if builtin else "Back to the versions used before"
         finally:
             self.status["working"] = None
@@ -553,18 +676,21 @@ class Manager:
 
     # boot protection (desktop app) -----------------------------------------------------------
     @staticmethod
+    def boot_ok() -> None:
+        """Dielify got going (or quit cleanly): the downloaded copies are fine to start with."""
+        s = depsboot.read_state()
+        if s.get("boots"):
+            s["boots"] = 0
+            depsboot.write_state(s)
+
+    @staticmethod
     def boot_begin() -> None:
         state = depsboot.read_state()
         if state.get("active"):
             state["boots"] = int(state.get("boots", 0)) + 1
             depsboot.write_state(state)
 
-            def confirm():
-                s = depsboot.read_state()
-                if s.get("boots"):
-                    s["boots"] = 0
-                    depsboot.write_state(s)
-            t = threading.Timer(BOOT_OK_AFTER_S, confirm)
+            t = threading.Timer(BOOT_OK_AFTER_S, Manager.boot_ok)
             t.daemon = True
             t.start()
 
@@ -573,6 +699,10 @@ class Manager:
         if self._thread is not None and self._thread.is_alive():
             return
         self.started = True
+        try:
+            _drop_outdated_deno()
+        except Exception:  # noqa: BLE001
+            log.exception("Dependencies: couldn't compare Deno versions")
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="dielify-deps", daemon=True)
         self._thread.start()
@@ -629,7 +759,28 @@ class Manager:
             })
         return {**{k: v for k, v in self.status.items() if k != "latest"}, "auto": self.auto(), "items": items,
                 "has_previous": bool(state.get("previous")), "using_downloaded": bool(depsboot.active),
+                "restart_needed": self.restart_needed,
                 "note": state.get("note")}
+
+
+def _drop_outdated_deno() -> None:
+    """A downloaded Deno no newer than the one in the app's bin folder (after a Dielify update) goes."""
+    e = depsboot.active.get("deno")
+    built = Path(sys.executable).parent / "bin" / "deno.exe"
+    if not e or not getattr(sys, "frozen", False) or not built.exists():
+        return
+    out = subprocess.run([str(built), "--version"], capture_output=True, text=True, timeout=15,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    m = re.search(r"deno (\d+\.\d+\.\d+)", out)
+    if m and version_tuple(m.group(1)) >= version_tuple(e["version"]):
+        state = depsboot.read_state()
+        (state.get("active") or {}).pop("deno", None)
+        depsboot.write_state(state)
+        entries = dict(depsboot.active)
+        entries.pop("deno")
+        depsboot.apply(entries)
+        os.environ["PATH"] = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if p != e["dir"])
+        log.info("Dependencies: the built-in Deno %s is newer than the downloaded %s", m.group(1), e["version"])
 
 
 def _stores() -> list[str]:

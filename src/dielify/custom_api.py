@@ -245,6 +245,8 @@ class _YouTube:
         # of a call, so background lookups slipped in between a Discover page's calls.)
         self._people = 0
         self._quiet_since = 0.0
+        self.active = 0  # YouTube calls running right now (people's and background)
+        self.paused = False  # True while deps.py switches copies
         self._count = threading.Lock()
 
     QUIET_S = 3.0
@@ -286,6 +288,12 @@ class _YouTube:
                 adapter.account = profile  # instant play reports Premium formats too (premium.py)
                 self._adapters[profile] = (adapter, threading.Lock())
             adapter, lock = self._adapters[profile]
+        waited = 0.0
+        while self.paused and waited < 900:  # deps.py is switching yt-dlp / ytmusicapi: a moment
+            time.sleep(0.2)
+            waited += 0.2
+        with self._count:
+            self.active += 1  # deps.py switches yt-dlp / ytmusicapi only when none are running
         try:
             with lock:
                 return getattr(adapter, fn_name)(*args, **kwargs)
@@ -300,6 +308,9 @@ class _YouTube:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
         except ValueError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+        finally:
+            with self._count:
+                self.active -= 1
 
     def reset(self) -> None:
         with self._lock:

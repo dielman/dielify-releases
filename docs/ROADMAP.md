@@ -349,6 +349,10 @@ I need you to rebuild dielify."
 - The download queue can't stop any more (an error with one song stopped it for a week); a watchdog starts it
   again if it ever does; thread crashes are logged; logs keep about two weeks (was 4 days).
 - Phone: when the PC can't send a song, the phone plays the next one instead of looking for the PC again.
+- Safe switching (double-checked 29 Nov): a new version must pass every check the current one passes (search,
+  home, charts, radio, album, artist, your playlists, audio, a real download); the switch waits until nothing is
+  downloading; versions gone back from aren't taken again; a newer Dielify's built-in versions beat older
+  downloads; by itself only within ytmusicapi 1.12.x and Deno 2.x.
 
 ## Not on the road to 1.0
 

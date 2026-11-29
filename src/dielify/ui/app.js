@@ -1357,6 +1357,8 @@ function maintenancePanels(setting) {
       d.broken_since ? h("p", { class: "warn" }, `YouTube changed something on ${when(d.broken_since)}: songs that aren't `
         + "downloaded can't play and downloads are on hold. Dielify is looking for a fix by itself.") : null,
       d.note ? h("p", { class: "warn" }, d.note) : null,
+      d.restart_needed ? h("p", { class: "warn" }, "New versions passed the test and are used from Dielify's next start "
+        + "(something was still downloading). Restart Dielify below to use them now.") : null,
       busy ? h("p", { class: "ok" }, `${d.working || "Checking for new versions"}…`) : null,
       ...d.items.map((i) => setting(i.label,
         h("span", {}, i.running || "not found", h("span", { class: "muted small" }, i.source === "downloaded" ? " (updated by Dielify)" : " (built in)"),

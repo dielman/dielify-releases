@@ -63,6 +63,8 @@ class DownloadQueue:
         self._served: dict[str, float] = {}  # profile -> when its last download started (turns)
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self.working = False        # a download is running (deps.py switches yt-dlp only when not)
+        self._swap_hold = False     # deps.py is switching yt-dlp: start no new download meanwhile
 
     # --- lifecycle -----------------------------------------------------------------
 
@@ -328,11 +330,12 @@ class DownloadQueue:
             except Exception:
                 log.exception("Download queue: database error")
                 job, wait = None, 10.0
-            if job is None:
-                self._wake.wait(wait)
+            if job is None or self._swap_hold:
+                self._wake.wait(wait if job is None else 1.0)
                 self._wake.clear()
                 continue
             try:
+                self.working = True
                 self._process(job)
             except Exception:  # never let one song stop the queue (it stopped for a week in Nov 2026)
                 log.exception("Download queue: unexpected error with %s; trying it again later", job["video_id"])
@@ -344,8 +347,15 @@ class DownloadQueue:
                 except Exception:  # noqa: BLE001
                     log.exception("Download queue: database error")
                 self._stop.wait(5)
+            finally:
+                self.working = False
 
     # --- safety nets (deps.py's watchdog calls these) ------------------------------------
+
+    def hold_for_swap(self, on: bool) -> None:
+        self._swap_hold = on
+        if not on:
+            self._wake.set()
 
     def wake(self) -> None:
         self._wake.set()

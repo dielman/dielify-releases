@@ -349,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
 
     webview.start(tray.run_detached, private_mode=False, storage_path=str(app_data_dir() / "webview"))
 
+    deps_manager.boot_ok()  # quit cleanly: not a failed start
     _app_server.watcher.stop()
     _app_server.should_exit = True
     time.sleep(0.5)

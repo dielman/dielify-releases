@@ -855,6 +855,21 @@ src/dielify/
   (build/dev_deps.py), frozen dielify-cli.exe loads downloaded copies (a deliberately broken yt-dlp copy is
   caught), Maintenance tab in the browser on the test copy. Phone: an HTTP error from the PC skips to the next
   song (max 3 in a row) instead of forgetAddress. Not yet: on Josh's PC.
+- **Double check of dependency updates (Josh, 29 Nov; 267 tests):** found + fixed: (1) switching copies while a
+  download runs breaks that download (checked live, build/dev_hotswap.py: yt-dlp imports parts of itself mid-
+  download) -> _use holds the queue, waits for the running download (SWAP_WAIT_S 600), then pauses YouTube
+  lookups (_YouTube.paused/active) for the switch; still busy = no switch, used from the next start
+  (restart_needed, shown in Maintenance). (2) Self-test covered search + audio only -> now every part Dielify
+  uses, read-only: search (songs/albums/artists), home, charts, radio, album, artist page, song details, your
+  playlists, audio lookup, a real download read back with mutagen (~30 s); and the new set must pass every check
+  the set in use passes ("broke part of Dielify (Album)"). (3) _prune lost the previous copy of the same package
+  (Go back silently fell to built-in). (4) After going back, automatic updates would take the same version again
+  -> state.skip. (5) A Dielify update with a newer built-in yt-dlp would keep using an older download ->
+  depsboot.drop_outdated when built_with changes (metadata via copy_metadata; ejs goes with yt-dlp; Deno compared
+  with {app}/bin at manager start). (6) Automatic updates of ytmusicapi only within 1.12.x, Deno within 2.x
+  (yt-dlp always); requires_python checked. (7) A clean quit counts as a good start. Frozen start-up checks
+  (build/frozen_checks.sh): older leftover dropped, newer kept, 2 failed starts -> previous, DIELIFY_NO_DEPS,
+  damaged state, missing folder: all OK.
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

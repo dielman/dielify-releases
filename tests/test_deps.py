@@ -39,17 +39,18 @@ def test_overlay_loads_a_package_and_its_submodules_from_its_folder(tmp_path):
 
 
 def test_two_failed_starts_go_back_to_the_previous_set(monkeypatch, isolated_home):
-    for name in ("yt-dlp-2", "yt-dlp-1"):
+    for name in ("yt-dlp-9999.2", "yt-dlp-9999.1"):
         (isolated_home / "deps" / "pkgs" / name / "yt_dlp").mkdir(parents=True)
-    depsboot.write_state({"active": {"yt-dlp": {"version": "2", "dir": "pkgs/yt-dlp-2"}},
-                          "previous": {"yt-dlp": {"version": "1", "dir": "pkgs/yt-dlp-1"}}, "boots": 2})
+    depsboot.write_state({"active": {"yt-dlp": {"version": "9999.2", "dir": "pkgs/yt-dlp-9999.2"}},
+                          "previous": {"yt-dlp": {"version": "9999.1", "dir": "pkgs/yt-dlp-9999.1"}}, "boots": 2,
+                          "built_with": depsboot.app_version()})
     monkeypatch.setenv("DIELIFY_DEPS_OVERLAY", "1")
     monkeypatch.setattr(depsboot, "apply", lambda entries: applied.append(entries))
     applied = []
     depsboot.activate()
-    assert applied[0]["yt-dlp"]["version"] == "1"
+    assert applied[0]["yt-dlp"]["version"] == "9999.1"
     st = depsboot.read_state()
-    assert st["active"]["yt-dlp"]["version"] == "1" and st["boots"] == 0 and "went back" in st["note"]
+    assert st["active"]["yt-dlp"]["version"] == "9999.1" and st["boots"] == 0 and "went back" in st["note"]
 
 
 # --- what to update ----------------------------------------------------------------------------
@@ -138,7 +139,7 @@ def test_unpack_refuses_files_outside_its_folder_and_keeps_only_deno_exe(isolate
 def test_a_set_that_fails_the_youtube_test_is_not_used(monkeypatch, isolated_home):
     m = deps.Manager()
     monkeypatch.setattr(m, "check", lambda: {"yt-dlp": rel("yt-dlp", "9")})
-    monkeypatch.setattr(m, "plan", lambda found, names, age: [found["yt-dlp"]])
+    monkeypatch.setattr(m, "plan", lambda found, names, age, auto=False: [found["yt-dlp"]])
     folder = isolated_home / "deps" / "pkgs" / "yt-dlp-9"
 
     def fake_download(http, r):
@@ -153,12 +154,13 @@ def test_a_set_that_fails_the_youtube_test_is_not_used(monkeypatch, isolated_hom
 
     used = []
     monkeypatch.setattr(deps, "_download", fake_download)
-    monkeypatch.setattr(deps, "selftest", lambda entries: used.append(entries) or {"ok": True, "detail": "YouTube works"})
+    monkeypatch.setattr(deps, "selftest", lambda entries: used.append(entries) or {"ok": True, "detail": "YouTube works",
+                                                                                    "passed": ["Search"]})
     monkeypatch.setattr(deps, "reload_modules", lambda: None)
     monkeypatch.setattr(depsboot, "apply", lambda entries: None)
     assert m.update() == "Now using yt-dlp 9"
     assert depsboot.read_state()["active"]["yt-dlp"] == {"version": "9", "dir": str(folder.relative_to(isolated_home / "deps"))}
-    assert used[0]["yt-dlp"]["dir"] == str(folder)
+    assert used[1]["yt-dlp"]["dir"] == str(folder) and "yt-dlp" not in used[0]  # in use first, then the new
 
 
 # --- spotting YouTube's change -----------------------------------------------------------------
@@ -268,3 +270,88 @@ def test_youtube_breaking_tells_the_household_and_fixing_it_resumes_downloads(se
     assert n["title"] == "YouTube works again" and "2026.11.23" in n["body"] and resumed == [1]
     m.youtube_ok()  # nothing more happens
     assert resumed == [1]
+
+
+def test_a_new_set_that_breaks_any_part_dielify_uses_is_refused(monkeypatch, isolated_home):
+    m = deps.Manager()
+    monkeypatch.setattr(m, "check", lambda: {"ytmusicapi": rel("ytmusicapi", "9")})
+    monkeypatch.setattr(m, "plan", lambda found, names, age, auto=False: [found["ytmusicapi"]])
+    folder = isolated_home / "deps" / "pkgs" / "ytmusicapi-9"
+
+    def fake_download(http, r):
+        (folder / "ytmusicapi").mkdir(parents=True)
+        return folder
+    monkeypatch.setattr(deps, "_download", fake_download)
+    monkeypatch.setattr(deps, "_unpack", lambda w, r: w)
+    everything = ["Album", "Audio lookup", "Download", "Home feed", "Search"]
+    monkeypatch.setattr(deps, "selftest", lambda entries: {"ok": True, "detail": "YouTube works",
+                        "passed": everything if "ytmusicapi" not in entries else everything[1:]})
+    assert m.update() == "ytmusicapi 9 broke part of Dielify (Album), so Dielify kept what it had"
+    assert not folder.exists()
+
+
+def test_automatic_updates_stay_careful(monkeypatch):
+    monkeypatch.setattr(deps, "running_versions", lambda: {"yt-dlp": "2026.11.23", "yt-dlp-ejs": "0.8.0",
+                                                           "ytmusicapi": "1.12.3", "deno": "2.9.8"})
+    found = {"yt-dlp": rel("yt-dlp", "2026.12.1"), "yt-dlp-ejs": rel("yt-dlp-ejs", "0.8.0"),
+             "ytmusicapi": rel("ytmusicapi", "1.13.0"), "deno": rel("deno", "3.0.0")}
+    m = deps.Manager()
+    # by itself: yt-dlp (date numbers), not ytmusicapi 1.13 or Deno 3 (may change how they work)
+    assert [r.name for r in m.plan(found, None, 0, auto=True)] == ["yt-dlp"]
+    assert sorted(r.name for r in m.plan(found, None, 0)) == ["deno", "yt-dlp", "ytmusicapi"]  # Update now
+    depsboot.write_state({"skip": {"yt-dlp": "2026.12.1"}})  # gone back from it before
+    assert m.plan(found, None, 0, auto=True) == []
+    found["yt-dlp"].requires_python = ">=3.99"  # needs a newer Python than Dielify has
+    assert "yt-dlp" not in [r.name for r in m.plan(found, None, 0)]
+
+
+def test_a_dielify_update_with_newer_built_in_copies_drops_older_downloads(monkeypatch):
+    builtin = {"yt-dlp": "2026.12.20", "yt-dlp-ejs": "0.9.0", "ytmusicapi": "1.12.3"}
+    monkeypatch.setattr(depsboot, "builtin_version", lambda n: builtin.get(n))
+    state = {"active": {"yt-dlp": {"version": "2026.11.23"}, "yt-dlp-ejs": {"version": "0.8.0"},
+                        "ytmusicapi": {"version": "1.12.4"}, "deno": {"version": "2.9.9"}}}
+    assert depsboot.drop_outdated(state)
+    assert sorted(state["active"]) == ["deno", "ytmusicapi"]  # newer ytmusicapi stays; Deno is checked later
+
+
+def test_previous_copy_of_the_same_package_is_kept_for_going_back(isolated_home):
+    pk = isolated_home / "deps" / "pkgs"
+    for n in ("yt-dlp-1", "yt-dlp-2", "yt-dlp-0"):
+        (pk / n).mkdir(parents=True)
+    deps._prune({"yt-dlp": {"dir": str(pk / "yt-dlp-2")}}, {"yt-dlp": {"dir": str(pk / "yt-dlp-1")}})
+    assert sorted(p.name for p in pk.iterdir()) == ["yt-dlp-1", "yt-dlp-2"]
+
+
+def test_switching_waits_for_a_running_download(monkeypatch, isolated_home):
+    events = []
+
+    class Q:
+        working = True
+
+        def hold_for_swap(self, on):
+            events.append(("hold", on))
+
+        def reset_adapters(self):
+            pass
+    q = Q()
+    m = deps.Manager()
+    m.queue = q
+    monkeypatch.setattr(deps.time, "sleep", lambda s: (events.append("waited"), setattr(q, "working", False)))
+    monkeypatch.setattr(depsboot, "apply", lambda e: events.append("switched"))
+    monkeypatch.setattr(deps, "reload_modules", lambda: None)
+    m._use({}, {})
+    assert events == [("hold", True), "waited", "switched", ("hold", False)]
+
+
+def test_nothing_is_switched_under_a_download_that_never_ends(monkeypatch, isolated_home):
+    class Q:
+        working = True
+
+        def hold_for_swap(self, on):
+            pass
+    m = deps.Manager()
+    m.queue = Q()
+    monkeypatch.setattr(deps, "SWAP_WAIT_S", 0)
+    monkeypatch.setattr(depsboot, "apply", lambda e: pytest.fail("switched under a running download"))
+    m._use({"yt-dlp": {"version": "9", "dir": str(isolated_home / "x")}}, {})
+    assert m.restart_needed and depsboot.read_state()["active"]["yt-dlp"]["version"] == "9"  # from the next start
