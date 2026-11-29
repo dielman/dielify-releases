@@ -82,4 +82,7 @@ dependencies {
     implementation(libs.work)
     implementation(libs.code.scanner)
     implementation(libs.zxing.core)  // the TV's sign-in QR code
+    implementation(libs.guava)  // newer than media3's (a security fix)
+    // tests on the PC (app/src/test): logic + the contract with the PC's API (docs/openapi.json)
+    testImplementation(libs.junit)
 }

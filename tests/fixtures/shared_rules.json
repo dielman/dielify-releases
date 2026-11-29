@@ -1,0 +1,53 @@
+{
+ "artist_key": {
+  "Queen": "queen",
+  "  Simon & Garfunkel ": "simon and garfunkel",
+  "AC/DC": "ac/dc",
+  "Beyoncé": "beyoncé",
+  "Beyoncé": "beyoncé",
+  "ＡＢＢＡ": "abba",
+  "Earth, Wind & Fire": "earth, wind and fire",
+  "Tyler,  The   Creator": "tyler, the creator",
+  "Ｓｉａ": "sia",
+  "Sigur Rós": "sigur rós",
+  "MØ": "mø",
+  "Ludacris & Shawty Lo": "ludacris and shawty lo",
+  "ÆSTHETIC": "æsthetic",
+  "ß Band": "ß band",
+  "İstanbul": "i̇stanbul"
+ },
+ "split_artists": {
+  "Drake feat. Rihanna": [
+   "Drake",
+   "Rihanna"
+  ],
+  "Calvin Harris, Dua Lipa": [
+   "Calvin Harris",
+   "Dua Lipa"
+  ],
+  "Major Lazer x DJ Snake": [
+   "Major Lazer",
+   "DJ Snake"
+  ],
+  "Ed Sheeran & Justin Bieber": [
+   "Ed Sheeran",
+   "Justin Bieber"
+  ],
+  "Kygo ft Whitney Houston": [
+   "Kygo",
+   "Whitney Houston"
+  ],
+  "Daft Punk featuring Pharrell Williams": [
+   "Daft Punk",
+   "Pharrell Williams"
+  ],
+  "Queen with David Bowie": [
+   "Queen",
+   "David Bowie"
+  ],
+  "Simon & Garfunkel": [
+   "Simon",
+   "Garfunkel"
+  ]
+ }
+}

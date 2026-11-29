@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "0.9.9"
+    "version": "0.9.17"
   },
   "paths": {
     "/api/auth/login": {
@@ -526,6 +526,53 @@
         }
       }
     },
+    "/api/yt/artist/{channel_id}": {
+      "get": {
+        "tags": [
+          "youtube"
+        ],
+        "summary": "Yt Artist",
+        "operationId": "yt_artist_api_yt_artist__channel_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "channel_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Channel Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YtArtist"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/yt/playlist/{playlist_id}": {
       "get": {
         "tags": [
@@ -840,6 +887,146 @@
             }
           }
         }
+      }
+    },
+    "/api/downloads/clear-failed": {
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Clear Failed Downloads",
+        "description": "Take failed downloads off the list (request the song again to retry it).",
+        "operationId": "clear_failed_downloads_api_downloads_clear_failed_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cleared"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "List Notifications",
+        "description": "Things the household should know (e.g. YouTube Music Premium lapsed). Kids see only\nnotices meant for everyone.",
+        "operationId": "list_notifications_api_notifications_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/read": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Read Notifications",
+        "operationId": "read_notifications_api_notifications_read_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/notifications/{key}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Dismiss Notification",
+        "operationId": "dismiss_notification_api_notifications__key__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/downloads/cancel-all": {
+      "post": {
+        "tags": [
+          "downloads"
+        ],
+        "summary": "Cancel All Downloads",
+        "description": "Cancel every download you have waiting (and the one running). Playlist sync won't queue those\nsongs again; downloading or playing one of them again still works.",
+        "operationId": "cancel_all_downloads_api_downloads_cancel_all_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cleared"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/downloads/clear-finished": {
@@ -2554,6 +2741,61 @@
         ]
       }
     },
+    "/api/app/android": {
+      "get": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Android App",
+        "description": "The phone / TV app this PC carries (it comes with the PC installer). Apps check here\nbefore GitHub.",
+        "operationId": "android_app_api_app_android_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AndroidApp"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "This PC has no phone app to hand out"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/app/android/apk": {
+      "get": {
+        "tags": [
+          "updates"
+        ],
+        "summary": "Android App File",
+        "operationId": "android_app_file_api_app_android_apk_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/vnd.android.package-archive": {}
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/me": {
       "get": {
         "tags": [
@@ -3104,6 +3346,100 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/playlists/from-link": {
+      "post": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Import From Link",
+        "description": "Make a Dielify playlist from a Spotify or YouTube playlist / album link. Returns at once;\npoll GET /playlists/from-link/{id} (the playlist fills while it works). Spotify: first 100 songs,\neach looked up on YouTube Music.",
+        "operationId": "import_from_link_api_playlists_from_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/playlists/from-link/{job_id}": {
+      "get": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Import Progress",
+        "operationId": "import_progress_api_playlists_from_link__job_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJob"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/playlists/smart": {
@@ -3752,6 +4088,106 @@
         }
       }
     },
+    "/api/desktop/setup/name": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Setup Name",
+        "description": "The wizard's \"What's your name?\": renames the empty first profile (\"default\").",
+        "operationId": "setup_name_api_desktop_setup_name_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/setup/done": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Setup Done",
+        "operationId": "setup_done_api_desktop_setup_done_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopStatus"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/setup/restored": {
+      "get": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Restored",
+        "description": "What came back from a backup (the wizard's last page after a restore).",
+        "operationId": "restored_api_desktop_setup_restored_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Restored"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/desktop/status": {
       "get": {
         "tags": [
@@ -4284,6 +4720,23 @@
         ],
         "summary": "Scan",
         "operationId": "scan_api_desktop_scan_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "remove_missing",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Remove Missing"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4294,13 +4747,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/desktop/phone-users": {
@@ -4553,6 +5011,357 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/desktop/maintenance": {
+      "get": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance",
+        "description": "Everything Settings > Maintenance shows: the YouTube parts and how the PC side is doing.",
+        "operationId": "maintenance_api_desktop_maintenance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Api Desktop Maintenance Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Settings",
+        "operationId": "maintenance_settings_api_desktop_maintenance_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepsSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Settings Api Desktop Maintenance Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/maintenance/check": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Check",
+        "operationId": "maintenance_check_api_desktop_maintenance_check_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Check Api Desktop Maintenance Check Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/maintenance/update": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Update",
+        "description": "Download, test and switch to newer versions (takes a minute or two: poll GET /maintenance).",
+        "operationId": "maintenance_update_api_desktop_maintenance_update_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepsChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Update Api Desktop Maintenance Update Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/maintenance/test": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Test",
+        "operationId": "maintenance_test_api_desktop_maintenance_test_post",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Test Api Desktop Maintenance Test Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/maintenance/back": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Back",
+        "operationId": "maintenance_back_api_desktop_maintenance_back_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepsBack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Back Api Desktop Maintenance Back Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/maintenance/retry-failed": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Maintenance Retry Failed",
+        "description": "Put failed downloads back in the queue (e.g. after YouTube was broken).",
+        "operationId": "maintenance_retry_failed_api_desktop_maintenance_retry_failed_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Maintenance Retry Failed Api Desktop Maintenance Retry Failed Post"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/tvs": {
+      "get": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Tvs",
+        "description": "The TVs this PC knows (every TV that connected), for Settings > People & phones.",
+        "operationId": "tvs_api_desktop_tvs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tvs"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/tvs/update": {
+      "post": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Tvs Update",
+        "description": "Install the TV app this PC carries on every TV that's older (not ones playing music).",
+        "operationId": "tvs_update_api_desktop_tvs_update_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tvs"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/desktop/tvs/{address}": {
+      "delete": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Tvs Forget",
+        "operationId": "tvs_forget_api_desktop_tvs__address__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Address"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/pair/start": {
@@ -4949,6 +5758,41 @@
           "albums"
         ],
         "title": "AlbumList"
+      },
+      "AndroidApp": {
+        "properties": {
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "version_code": {
+            "type": "integer",
+            "title": "Version Code",
+            "description": "Android's versionCode (0.9.10 -> 910)"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url",
+            "description": "Where to download it from this PC (needs your sign-in)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "version_code",
+          "sha256",
+          "size",
+          "url"
+        ],
+        "title": "AndroidApp"
       },
       "Approval": {
         "properties": {
@@ -5418,6 +6262,52 @@
         ],
         "title": "Decision"
       },
+      "DepsBack": {
+        "properties": {
+          "builtin": {
+            "type": "boolean",
+            "title": "Builtin",
+            "description": "True: the versions built into this Dielify",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DepsBack"
+      },
+      "DepsChoice": {
+        "properties": {
+          "names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Names",
+            "description": "only these (yt-dlp, ytmusicapi, deno); none = all"
+          }
+        },
+        "type": "object",
+        "title": "DepsChoice"
+      },
+      "DepsSettings": {
+        "properties": {
+          "auto": {
+            "type": "boolean",
+            "title": "Auto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "auto"
+        ],
+        "title": "DepsSettings"
+      },
       "DesktopChange": {
         "properties": {
           "library_root": {
@@ -5659,6 +6549,12 @@
               }
             ],
             "title": "Backup Error"
+          },
+          "setup_needed": {
+            "type": "boolean",
+            "title": "Setup Needed",
+            "description": "Show the first-start wizard",
+            "default": false
           }
         },
         "type": "object",
@@ -5922,16 +6818,19 @@
               "album",
               "playlist"
             ],
-            "title": "Type"
+            "title": "Type",
+            "default": "song"
           },
           "id": {
             "type": "string",
+            "maxLength": 200,
             "title": "Id"
           },
           "title": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 500
               },
               {
                 "type": "null"
@@ -5942,16 +6841,19 @@
           },
           "artists": {
             "items": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 300
             },
             "type": "array",
+            "maxItems": 30,
             "title": "Artists",
             "default": []
           },
           "album": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 500
               },
               {
                 "type": "null"
@@ -5968,7 +6870,6 @@
         },
         "type": "object",
         "required": [
-          "type",
           "id"
         ],
         "title": "DownloadRequest"
@@ -6152,6 +7053,105 @@
           "shelves"
         ],
         "title": "HomeFeed"
+      },
+      "ImportJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "spotify | youtube"
+          },
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "working | done | failed"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The new playlist's name (empty until the link has been read)"
+          },
+          "playlist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playlist Id",
+            "description": "The new playlist (set as soon as it exists; it fills while working)"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "Songs in the original"
+          },
+          "checked": {
+            "type": "integer",
+            "title": "Checked",
+            "description": "Songs looked at so far"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added",
+            "description": "Songs put in the new playlist"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "\"Artist – Title\" of songs YouTube Music doesn't have"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Something to tell the person, e.g. Spotify's 100-song limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "source",
+          "state",
+          "name",
+          "playlist_id",
+          "total",
+          "checked",
+          "added",
+          "missing"
+        ],
+        "title": "ImportJob"
       },
       "ImportPlaylist": {
         "properties": {
@@ -6629,6 +7629,22 @@
         ],
         "title": "Link"
       },
+      "LinkIn": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Url",
+            "description": "A Spotify or YouTube (Music) playlist or album link"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "LinkIn"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -6729,6 +7745,14 @@
             "type": "boolean",
             "title": "Discovery Play",
             "default": true
+          },
+          "addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Addresses",
+            "description": "This PC's addresses (ip:port), home network first, then Tailscale: phones add any they don't know yet"
           }
         },
         "type": "object",
@@ -6912,6 +7936,71 @@
           "auto_download"
         ],
         "title": "NewReleases"
+      },
+      "Notification": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "level": {
+            "type": "string",
+            "title": "Level",
+            "description": "warning (stays while it's true) | info (can be dismissed)"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "created_at": {
+            "type": "number",
+            "title": "Created At"
+          },
+          "read": {
+            "type": "boolean",
+            "title": "Read"
+          },
+          "can_dismiss": {
+            "type": "boolean",
+            "title": "Can Dismiss"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "level",
+          "title",
+          "body",
+          "created_at",
+          "read",
+          "can_dismiss"
+        ],
+        "title": "Notification"
+      },
+      "Notifications": {
+        "properties": {
+          "notifications": {
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            },
+            "type": "array",
+            "title": "Notifications"
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications",
+          "unread"
+        ],
+        "title": "Notifications"
       },
       "NowMixOut": {
         "properties": {
@@ -8222,6 +9311,93 @@
         ],
         "title": "RenamePlaylist"
       },
+      "Restored": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/RestoredPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "songs": {
+            "type": "integer",
+            "title": "Songs"
+          },
+          "files_found": {
+            "type": "integer",
+            "title": "Files Found"
+          },
+          "playlists": {
+            "type": "integer",
+            "title": "Playlists"
+          },
+          "plays": {
+            "type": "integer",
+            "title": "Plays"
+          },
+          "library_root": {
+            "type": "string",
+            "title": "Library Root"
+          },
+          "phone_logins": {
+            "type": "integer",
+            "title": "Phone Logins"
+          },
+          "phone_logins_readable": {
+            "type": "integer",
+            "title": "Phone Logins Readable",
+            "description": "How many still work here (DPAPI: same PC + Windows user)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "songs",
+          "files_found",
+          "playlists",
+          "plays",
+          "library_root",
+          "phone_logins",
+          "phone_logins_readable"
+        ],
+        "title": "Restored"
+      },
+      "RestoredPerson": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "songs": {
+            "type": "integer",
+            "title": "Songs"
+          },
+          "youtube": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Youtube",
+            "description": "Their YouTube sign-in works on this PC (parents only)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role",
+          "songs"
+        ],
+        "title": "RestoredPerson"
+      },
       "ScanResult": {
         "properties": {
           "added": {
@@ -8246,6 +9422,23 @@
             },
             "type": "array",
             "title": "Errors"
+          },
+          "kept_missing": {
+            "type": "integer",
+            "title": "Kept Missing",
+            "description": "Songs whose files weren't found but were kept (ask, then scan again with remove_missing=true)",
+            "default": 0
+          },
+          "missing_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Reason"
           }
         },
         "type": "object",
@@ -8340,6 +9533,21 @@
           "cache_limit_gb"
         ],
         "title": "SettingsView"
+      },
+      "SetupName": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SetupName"
       },
       "ShareIn": {
         "properties": {
@@ -9105,6 +10313,104 @@
         ],
         "title": "TrackList"
       },
+      "Tv": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "version_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Code",
+            "description": "Dielify's version on the TV when last checked"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result",
+            "description": "What happened last time the PC checked it"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "name"
+        ],
+        "title": "Tv"
+      },
+      "Tvs": {
+        "properties": {
+          "tvs": {
+            "items": {
+              "$ref": "#/components/schemas/Tv"
+            },
+            "type": "array",
+            "title": "Tvs"
+          },
+          "app_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Version",
+            "description": "The TV app this PC carries"
+          },
+          "adb": {
+            "type": "boolean",
+            "title": "Adb",
+            "description": "False: the Android tools (adb) aren't on this PC, so it can't update TVs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tvs",
+          "adb"
+        ],
+        "title": "Tvs"
+      },
       "UpdateInfo": {
         "properties": {
           "current": {
@@ -9232,6 +10538,124 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "YtArtist": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "YouTube Music channel id (use with POST /radio artist_id)"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "top_songs": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Top Songs",
+            "description": "Their top songs, as YouTube Music shows them (about 5)"
+          },
+          "all_songs_playlist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Songs Playlist",
+            "description": "All their songs: open with /yt/playlist/{id}"
+          },
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Albums"
+          },
+          "singles": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Singles"
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Related",
+            "description": "Fans also like (artists)"
+          },
+          "has_radio": {
+            "type": "boolean",
+            "title": "Has Radio",
+            "description": "YouTube Music has a radio for them"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating",
+            "description": "Your rating of the artist: 1 up, -1 down, -2 never play, 0 none"
+          },
+          "followed": {
+            "type": "boolean",
+            "title": "Followed",
+            "description": "You follow them (their new releases show in New for you)"
+          },
+          "library_artist_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Artist Id",
+            "description": "The same artist in your library, if there"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "top_songs",
+          "albums",
+          "singles",
+          "related",
+          "has_radio",
+          "rating",
+          "followed"
+        ],
+        "title": "YtArtist",
+        "description": "A YouTube Music artist's page (Josh, 21 Nov: tapping an artist only searched their name)."
       },
       "dielify__custom_api__AddSongs": {
         "properties": {
