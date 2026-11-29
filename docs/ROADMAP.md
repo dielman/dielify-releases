@@ -367,7 +367,7 @@ I need you to rebuild dielify."
 - Phone app: Guava security fix; automatic tests (contract with the PC, logic, emulator flows) and a library
   vulnerability check before every release.
 
-## Next release (not published yet): feature parity (Josh, 29 Nov)
+## 0.9.19: Feature parity (Josh, 29 Nov; published 29 Nov)
 
 - PC: media keys and Windows' media controls, tray controls, keyboard shortcuts, pick up where you left off,
   go to album / artist from what's playing.
