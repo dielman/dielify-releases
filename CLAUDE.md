@@ -745,8 +745,7 @@ src/dielify/
 - **Published v0.9.11** 1.0 hardening (10 Nov; 214 tests; installer 95 MB with FFmpeg essentials, APK 8.7 MB; not yet
   confirmed by Josh on devices). Contents: everything listed above since 0.9.10 (PC installs TV updates, TV fixes, kids
   tabs + device control + Subsonic quiet hours, Android Auto rebuild, security fixes, backups on by default, first-start
-  wizard + restore, Help pages, phones learn PC addresses, log fixes + details.py repair). The v0.9.11 tag on GitHub
-  points at main's commit (gh created it there); moving it to 2101f20 needs a force-push that auto mode blocked.
+  wizard + restore, Help pages, phones learn PC addresses, log fixes + details.py repair). Its tag was moved to 2101f20 on 29 Nov (below).
 
 - **After 0.9.11 (11 Nov, not released):** Garage TV (EKO, on Ethernet) showed "Can't reach the TV" in Settings > TVs
   while playing music: adb is refused on Ethernet (Android allows network debugging on Wi-Fi only). Fixed: TVs send
@@ -905,6 +904,10 @@ src/dielify/
 
 - **Published v0.9.18** (29 Nov; Josh: "Publish"; 277 tests; release checks ran: phone tests + 224 libraries clean;
   not yet tried by Josh): YouTube playlist Play button, phone lockout fix, Guava, phone tests (all above).
+
+- **Release tags (Josh, 29 Nov):** gh release create without --target put v0.9.11-v0.9.18 on main's 8 Nov tip, so
+  GitHub's Releases page (sorted by tag commit date) listed them below 0.9.5. Moved each tag to its "Version 0.9.x"
+  commit (GitHub API, Josh's OK); release.py now passes --target <HEAD> and pushes HEAD first if needed.
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
