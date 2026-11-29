@@ -201,3 +201,39 @@ def test_subsonic_apps_list_shows_and_play_downloaded_episodes(monkeypatch):
         assert not podcasts.file_of("ep000000002", "josh")
         c.get("/rest/deletePodcastChannel", params={**sub, "id": "pc-PLshow1"})
         assert c.get("/rest/getPodcasts", params=sub).json()["subsonic-response"]["podcasts"]["channel"] == []
+
+
+def test_kids_get_the_same_rules_as_music(monkeypatch):
+    from test_kids_accounts import controls
+    with client(monkeypatch, FakeDownloader()) as c:
+        kid = add_kid(c)
+        # search off = no podcast search
+        controls(c, youtube_search=False)
+        assert c.get("/api/podcasts/search?q=talk", headers=kid).json()["shows"] == []
+        controls(c, youtube_search=True)
+        assert c.get("/api/podcasts/search?q=talk", headers=kid).json()["shows"]
+        # podcasts have no explicit mark: they aren't hidden as "not checked yet" (explicit blocked by default)
+        page = c.get("/api/podcasts/PLshow1", headers=kid).json()
+        assert len(page["episodes"]) == 2
+        # the word check (when on) covers episode titles
+        controls(c, lyrics_check=True, extra_words=["new"])
+        SHOW["episodes"][0]["title"] = "Episode 2: something new"
+        try:
+            assert [e["id"] for e in c.get("/api/podcasts/PLshow1", headers=kid).json()["episodes"]] == ["ep000000001"]
+            assert c.get("/api/podcasts/episodes/ep000000002/stream", headers=kid).status_code == 403
+        finally:
+            SHOW["episodes"][0]["title"] = "Episode 2"
+        controls(c, lyrics_check=False, extra_words=[])
+        # a blocked artist = the shows by them
+        controls(c, blocked_artists=["Two People"])
+        assert c.get("/api/podcasts/PLshow1", headers=kid).status_code == 403
+        assert c.put("/api/podcasts/PLshow1/subscription", headers=kid, json={"subscribed": True}).status_code == 403
+        controls(c, blocked_artists=[])
+        # approvals: her episode download waits for a parent
+        controls(c, downloads="approve")
+        c.get("/api/podcasts/PLshow1", headers=kid)
+        c.post("/api/podcasts/episodes/ep000000001/download", headers=kid, json={"show_id": "PLshow1"})
+        assert [d["status"] for d in c.get("/api/downloads?active=true", headers=kid).json()["downloads"]] == ["approval"]
+        # quiet hours: no episodes either
+        controls(c, quiet_hours=True, quiet_from="00:00", quiet_to="23:59")
+        assert c.get("/api/podcasts/episodes/ep000000001/stream", headers=kid).status_code == 403

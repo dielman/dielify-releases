@@ -499,14 +499,22 @@ def get_podcasts(ctx: Ctx) -> dict:
     want = ctx.p.get("id")
     with_eps = (ctx.p.get("includeEpisodes") or "true").lower() != "false"
     channels = []
+    f = None
+    if ctx.lib.role == "child":
+        from . import kids
+        f = kids.KidFilter(ctx.lib.profile)
     for sh in podcasts.subscribed(ctx.lib.profile):
         if want and want != f"pc-{sh['id']}":
+            continue
+        author = [sh["author"]] if sh.get("author") else []
+        if f is not None and f.why_not(None, sh["title"], author) is not None:
             continue
         ch = _clean({"id": f"pc-{sh['id']}", "url": f"https://music.youtube.com/playlist?list={sh['id']}",
                      "title": sh["title"], "description": sh.get("description"), "originalImageUrl": sh.get("thumbnail"),
                      "status": "completed"})
         if with_eps:
-            ch["episode"] = [_episode(e, ctx.lib.store) for e in podcasts.episodes_of(sh["id"], 100)]
+            ch["episode"] = [_episode(e, ctx.lib.store) for e in podcasts.episodes_of(sh["id"], 100)
+                             if f is None or f.why_not(e["id"], e["title"], author, explicit=False) is None]
         channels.append(ch)
     return {"podcasts": {"channel": channels}}
 
@@ -536,7 +544,7 @@ def download_podcast_episode(ctx: Ctx) -> dict:
         raise ApiError(NOT_FOUND, "Episode not found")
     if podcasts.QUEUE is not None and not podcasts.file_of(vid, ctx.lib.profile):
         podcasts.QUEUE.enqueue(ctx.lib.profile, [YTItem("video", vid, e["title"], [e.get("show_author") or ""],
-                                                        e.get("show_title"))], EPISODE, e.get("show_title") or "Podcast",
+                                                        e.get("show_title"), explicit=False)], EPISODE, e.get("show_title") or "Podcast",
                                ctx.user.name)
     return {}
 

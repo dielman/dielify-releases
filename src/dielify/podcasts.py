@@ -299,9 +299,16 @@ def fetch_new(profile: str, call, queue) -> int:
                 if newest else set()
         todo = [e for e in show["episodes"][:KEEP_NEWEST] if e["video_id"] not in have and e["video_id"] not in waiting
                 and e["video_id"] not in no and not (done.get(e["video_id"]) or {}).get("played")]
+        if is_child(profile):  # a kids account: the parent's rules (podcasts have no explicit mark)
+            from . import kids
+            f = kids.KidFilter(profile)
+            author = [show.get("author")] if show.get("author") else []
+            if f.why_not(None, show["title"], author) is not None:
+                todo = []
+            todo = [e for e in todo if f.why_not(e["video_id"], e["title"], author, explicit=False) is None]
         if todo:
-            queue.enqueue(profile, [YTItem("video", e["video_id"], e["title"], [show.get("author") or ""], show["title"])
-                                    for e in todo], EPISODE, show["title"], AUTO)
+            queue.enqueue(profile, [YTItem("video", e["video_id"], e["title"], [show.get("author") or ""], show["title"],
+                                           explicit=False) for e in todo], EPISODE, show["title"], AUTO)
             queued += len(todo)
     return queued
 

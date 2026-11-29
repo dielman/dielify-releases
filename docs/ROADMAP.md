@@ -399,7 +399,7 @@ Planned, in steps (each one usable on its own):
    played ones are cleaned up (decision), a "New episodes" shelf and a notification.
 4. (**built 30 Nov, not released**) **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
    the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).
-5. **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
+5. (**built 30 Nov, not released**) **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
 6. **Podcasts that aren't on YouTube Music** (decision): add a show by its RSS link; episodes are the show's own
    audio files.
 

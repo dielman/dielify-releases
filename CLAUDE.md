@@ -976,6 +976,13 @@ src/dielify/
   was declared, crashing a fresh signed-out start when the first request failed at once (latent since 0.9.8): moved
   up. Not seen yet: the TV and car screens (compile only).
 
+- **Podcasts step 5 (Josh, 30 Nov: kids = same rules as music; built, not released, 289 tests):** podcast_api
+  _filter/_show_ok/_episode_ok (kids.KidFilter): search off -> no podcast search; blocked artists = shows by that
+  author (403 on the page / follow); word check (when on) on show + episode titles; approvals + daily limits via the
+  download queue; quiet hours -> episode stream 403. Same in the new-episodes job and Subsonic getPodcasts. YouTube
+  Music has NO explicit mark for podcasts: episodes count as not explicit (explicit=False), else the music rule
+  "not checked yet = hidden" would hide every podcast. Tell Josh.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
