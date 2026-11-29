@@ -197,7 +197,10 @@ class ReleaseWatcher:
     def _loop(self) -> None:
         self._stop.wait(5 * 60)
         while not self._stop.is_set():
-            self.run_once()
+            try:
+                self.run_once()
+            except Exception:  # noqa: BLE001 - try again next time; never stop for good
+                log.exception("releases: background run failed")
             self._stop.wait(3 * 3600)
 
     def start(self) -> None:

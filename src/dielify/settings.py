@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import logging
 import os
+import shutil
 import tempfile
+import threading
 import time
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
 from .paths import app_data_dir, default_library_root
@@ -91,38 +94,89 @@ def settings_path() -> Path:
     return app_data_dir() / "settings.json"
 
 
-def load() -> Settings:
-    path = settings_path()
-    if not path.exists():
-        return Settings()
-    raw = json.loads(path.read_text(encoding="utf-8"))
+log = logging.getLogger(__name__)
+_lock = threading.RLock()     # one change at a time (two at once used to lose one)
+_cache: dict = {}             # settings file path -> (mtime_ns, size, Settings)
+
+
+def _read(path: Path) -> Settings:
+    # Windows briefly refuses to open a file that's being replaced (saves happen from many threads)
+    for attempt in range(40):
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            break
+        except PermissionError:
+            if attempt == 39:
+                raise
+            time.sleep(0.05)
     known = {f.name for f in fields(Settings)}
-    s = Settings(**{k: v for k, v in raw.items() if k in known})
-    s.validate()
-    return s
+    out = Settings(**{k: v for k, v in raw.items() if k in known})
+    out.validate()
+    return out
+
+
+def load() -> Settings:
+    """The settings (a copy: change it and save()). Read again only when the file changed. A
+    damaged file falls back to the copy kept by the last good save (review, 29 Nov 2026: a broken
+    settings.json used to stop Dielify from starting)."""
+    path = settings_path()
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return Settings()
+    hit = _cache.get(str(path))
+    if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
+        return replace(hit[2])
+    try:
+        out = _read(path)
+    except (ValueError, TypeError) as e:  # bad JSON, a wrong value: the last good copy
+        good = path.with_name(path.name + ".bak")
+        if not good.exists():
+            raise
+        log.error("settings.json is damaged (%s); using the copy from the last good save", e)
+        out = _read(good)
+        with _lock:
+            shutil.copyfile(path, path.with_name(f"settings.damaged-{int(time.time())}.json"))
+            shutil.copyfile(good, path)
+        st = path.stat()
+    _cache[str(path)] = (st.st_mtime_ns, st.st_size, out)
+    return replace(out)
 
 
 def save(s: Settings) -> None:
     s.validate()
     path = settings_path()
-    # write-then-rename so a crash never leaves a half-written settings file
-    fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(asdict(s), f, indent=2)
-    # Windows refuses to replace a file another thread has open for reading at that
-    # instant (background parts of Dielify read settings often): retry briefly.
-    for attempt in range(40):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == 39:
-                os.unlink(tmp)
-                raise
-            time.sleep(0.05)
+    with _lock:
+        # write-then-rename so a crash never leaves a half-written settings file
+        fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(asdict(s), f, indent=2)
+        if path.exists():  # the copy load() falls back to (only a file that reads fine)
+            try:
+                _read(path)
+                shutil.copyfile(path, path.with_name(path.name + ".bak"))
+            except (OSError, ValueError, TypeError):
+                pass
+        # Windows refuses to replace a file another thread has open for reading at that
+        # instant (background parts of Dielify read settings often): retry briefly.
+        for attempt in range(40):
+            try:
+                os.replace(tmp, path)
+                _cache.pop(str(path), None)
+                return
+            except PermissionError:
+                if attempt == 39:
+                    os.unlink(tmp)
+                    raise
+                time.sleep(0.05)
 
 
 def set_value(key: str, value: str) -> Settings:
+    with _lock:
+        return _set_value(key, value)
+
+
+def _set_value(key: str, value: str) -> Settings:
     s = load()
     types = {f.name: f.type for f in fields(Settings)}
     if key not in types:

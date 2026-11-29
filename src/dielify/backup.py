@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+import re
 import sqlite3
 import tempfile
 import threading
@@ -154,7 +155,8 @@ def restore(zip_path: Path) -> Path:
                 shutil.copyfileobj(src, dst)
         for n in names:
             store, _, fname = n.partition("/")
-            if store in STORES and fname.endswith(".dpapi") and "/" not in fname and ".." not in fname:
+            # a plain file name only (a crafted backup could otherwise name C:\\... or ..\\..)
+            if store in STORES and re.fullmatch(r"[A-Za-z0-9 _.-]{1,80}\.dpapi", fname) and ".." not in fname:
                 (data / store).mkdir(parents=True, exist_ok=True)
                 with z.open(n) as src, open(data / store / fname, "wb") as dst:
                     shutil.copyfileobj(src, dst)
@@ -207,7 +209,10 @@ class BackupScheduler:
     def _loop(self) -> None:
         self._stop.wait(60)  # let startup finish first
         while not self._stop.is_set():
-            self.run_once()
+            try:
+                self.run_once()
+            except Exception:  # noqa: BLE001 - try again next time; never stop for good
+                log.exception("backup: background run failed")
             self._stop.wait(3600)
 
     def start(self) -> None:

@@ -9,6 +9,7 @@ play counts and stars.
 from __future__ import annotations
 
 import logging
+import os
 import random
 import sqlite3
 import threading
@@ -68,6 +69,15 @@ CREATE INDEX IF NOT EXISTS tracks_album ON tracks(album_id);
 CREATE INDEX IF NOT EXISTS tracks_video ON tracks(profile, video_id);
 
 -- Download queue (downloads.py): one row per track.
+-- Songs a person cancelled: playlist sync doesn't queue them again (Josh, 29 Nov: cancelling the
+-- 766 songs sync had queued was pointless, sync put them back 20 minutes later). Asking for the song
+-- again (download / play) takes it off this list.
+CREATE TABLE IF NOT EXISTS download_skips (
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    video_id   TEXT NOT NULL,
+    skipped_at REAL NOT NULL,
+    PRIMARY KEY (profile, video_id)
+);
 CREATE TABLE IF NOT EXISTS downloads (
     id            INTEGER PRIMARY KEY,
     profile       TEXT NOT NULL,
@@ -430,6 +440,15 @@ def _to_households(conn: sqlite3.Connection) -> None:
 
 
 _ready_lock = threading.Lock()
+_ready: dict = {}  # databases already set up in this process: _file_key -> user_version
+
+
+def _file_key(path) -> tuple:
+    try:
+        st = os.stat(path)
+        return (str(path), st.st_ino, st.st_dev, st.st_ctime_ns)
+    except OSError:
+        return (str(path), None)
 
 
 @contextmanager
@@ -443,11 +462,19 @@ def connect():
     # column to a new database at once failed with "duplicate column name", and switching a new
     # database to WAL from many threads at once failed with "database is locked". (Run on every
     # connection, so a database restored from a backup is brought up to date too.)
-    with _ready_lock:
-        conn.execute("PRAGMA journal_mode = WAL")
-        conn.executescript(SCHEMA)
-        _migrate(conn)
-        conn.commit()
+    # Once per database file per process (it cost ~3.5 ms and a global lock on every one of the
+    # thousands of connections a day; review 29 Nov). A restored backup is a new file: set up again.
+    # (The database's user_version is part of the check: cheap, and it changes if someone puts an
+    # older database in place while Dielify runs.)
+    key = _file_key(path)
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if _ready.get(key) != version:
+        with _ready_lock:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.executescript(SCHEMA)
+            _migrate(conn)
+            conn.commit()
+            _ready[_file_key(path)] = conn.execute("PRAGMA user_version").fetchone()[0]
     try:
         yield conn
         conn.commit()
@@ -462,6 +489,8 @@ class ScanResult:
     removed: int = 0
     unchanged: int = 0
     errors: list[str] = field(default_factory=list)
+    kept_missing: int = 0           # files not found but NOT removed (see Library.scan)
+    missing_reason: str | None = None
 
 
 def _year(text) -> int | None:
@@ -568,9 +597,18 @@ class Library:
                 continue  # download still in progress
             yield path
 
-    def scan(self) -> ScanResult:
+    # A scan that would remove this many songs (and this share of them) removes none unless asked:
+    # the drive is more likely asleep / unplugged / a wrong folder than the music really gone.
+    MISSING_MIN, MISSING_SHARE = 20, 0.25
+
+    def scan(self, remove_missing: bool = False) -> ScanResult:
         """Bring the index in line with the store's folder. New files found this way join
-        the store owner's library (whoever copied them in there)."""
+        the store owner's library (whoever copied them in there).
+
+        Removing a song's row also removes everyone's play counts and stars for it, so missing
+        files are only removed when the folder is there and only a few are missing, or when
+        `remove_missing` (the PC asked the person first). Review, 29 Nov 2026: a scan with drive E:
+        not ready (or a mistyped music folder) used to wipe the whole library."""
         res = ScanResult()
         with connect() as conn:
             known = {r["relpath"]: r for r in conn.execute(
@@ -605,6 +643,18 @@ class Library:
                     res.updated += 1
                 else:
                     res.added += 1
+            if gone and not remove_missing:
+                reason = None
+                if not self.root.is_dir():
+                    reason = f"The music folder isn't there ({self.root}): is the drive connected?"
+                elif not seen:
+                    reason = f"No music was found in {self.root}: is the drive ready?"
+                elif len(gone) >= self.MISSING_MIN and len(gone) > self.MISSING_SHARE * len(known):
+                    reason = f"{len(gone)} songs' files weren't found in {self.root}"
+                if reason:
+                    res.kept_missing, res.missing_reason = len(gone), reason
+                    log.warning("Scan of %s: %s; kept them (nothing removed)", self.store, reason)
+                    gone = {}
             for row in gone.values():  # the file is gone, so it's gone from every library
                 conn.execute("DELETE FROM tracks WHERE id = ?", (row["id"],))
                 res.removed += 1

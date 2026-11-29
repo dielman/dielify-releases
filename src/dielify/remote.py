@@ -347,17 +347,16 @@ def _authenticate(ws: WebSocket) -> tuple[str, bool] | None:
     set headers on WebSockets) or the Authorization header."""
     client = ws.client.host if ws.client else "?"
     lockout = custom_api.lockout  # (looked up each time: tests replace it)
-    if lockout.is_locked(client):
-        return None
     header = ws.headers.get("authorization", "")
     token = header[7:] if header.lower().startswith("bearer ") else ws.query_params.get("token")
     if not token:
         return None
     if auth.is_desktop_token(token, client):
         return settings_mod.load().active_profile, True
-    found = auth.check_token(token)
+    found = auth.check_token(token)  # a valid key always works (see custom_api.session)
     if found is None:
-        lockout.failed(client)
+        if not lockout.is_locked(client):
+            lockout.failed(client)
         return None
     return found[0].profile, False
 

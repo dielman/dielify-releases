@@ -149,9 +149,11 @@ class Playlists:
             return
         from . import settings as settings_mod
         have = library_for(profile).video_ids()
+        from .downloads import skipped
+        no = skipped(profile)  # songs the person cancelled
         missing, seen = [], set()
         for it in items:
-            if it.id not in have and it.id not in seen:
+            if it.id not in have and it.id not in seen and it.id not in no:
                 seen.add(it.id)
                 missing.append(it)
         if missing:
@@ -363,8 +365,11 @@ class Playlists:
         self._stop.wait(90)  # let startup (and the first downloads) settle
         while not self._stop.is_set():
             from . import settings as settings_mod
-            if not settings_mod.load().offline:
-                self.sync_all()
+            try:
+                if not settings_mod.load().offline:
+                    self.sync_all()
+            except Exception:  # noqa: BLE001 - try again next time; never stop for good
+                log.exception("Playlist sync failed")
             self._stop.wait(SYNC_EVERY_S)
 
     def start(self) -> None:

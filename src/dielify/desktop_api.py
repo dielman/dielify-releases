@@ -114,6 +114,9 @@ class ScanResult(BaseModel):
     removed: int
     unchanged: int
     errors: list[str]
+    kept_missing: int = Field(0, description="Songs whose files weren't found but were kept (ask, then "
+                                             "scan again with remove_missing=true)")
+    missing_reason: str | None = None
 
 
 def _profiles(s: settings_mod.Settings) -> list[str]:
@@ -482,10 +485,11 @@ def youtube_sign_out(profile: str, s: Session = Depends(desktop_session)) -> Des
 
 
 @router.post("/scan", response_model=ScanResult)
-def scan(s: Session = Depends(desktop_session)) -> ScanResult:
-    res = s.lib.scan()
+def scan(remove_missing: bool = False, s: Session = Depends(desktop_session)) -> ScanResult:
+    res = s.lib.scan(remove_missing=remove_missing)
     return ScanResult(added=res.added, updated=res.updated, removed=res.removed,
-                      unchanged=res.unchanged, errors=res.errors)
+                      unchanged=res.unchanged, errors=res.errors, kept_missing=res.kept_missing,
+                      missing_reason=res.missing_reason)
 
 
 @router.post("/phone-users", response_model=PhoneLogin)
@@ -643,9 +647,7 @@ def maintenance_back(body: DepsBack, s: Session = Depends(desktop_session)) -> d
 
 @router.put("/maintenance")
 def maintenance_settings(body: DepsSettings, request: Request, s: Session = Depends(desktop_session)) -> dict:
-    cfg = settings_mod.load()
-    cfg.deps_auto = body.auto
-    settings_mod.save(cfg)
+    settings_mod.set_value("deps_auto", str(body.auto))
     return maintenance(request, s)
 
 

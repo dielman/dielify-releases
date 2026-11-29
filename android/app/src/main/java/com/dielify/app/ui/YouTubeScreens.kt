@@ -486,11 +486,30 @@ fun SimilarScreen(vm: AppViewModel, page: Screen.SimilarPage) {
 
 @Composable
 fun DownloadsScreen(vm: AppViewModel) {
+    var askCancelAll by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf<DownloadList?>(null) }
     var finished by remember { mutableStateOf<List<Download>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    if (askCancelAll) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { askCancelAll = false },
+        title = { Text("Cancel all downloads?") },
+        text = { Text("Everything waiting is cancelled. Playlist sync won't add these songs again; you can still download any of them yourself.") },
+        confirmButton = {
+            TextButton(onClick = {
+                askCancelAll = false
+                scope.launch {
+                    try {
+                        val n = vm.server.cancelAllDownloads()
+                        vm.messages.tryEmit("Cancelled $n downloads")
+                    } catch (e: ApiError) { vm.messages.tryEmit(e.message ?: "Couldn't cancel") }
+                    tick++
+                }
+            }) { Text("Cancel all") }
+        },
+        dismissButton = { TextButton(onClick = { askCancelAll = false }) { Text("Keep them") } },
+    )
     LaunchedEffect(tick) {
         while (true) {
             try {
@@ -555,7 +574,13 @@ fun DownloadsScreen(vm: AppViewModel) {
                 }
             }
             if (waiting.isNotEmpty()) {
-                item { Section("Waiting in line") }
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Section("Waiting in line")
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { askCancelAll = true }, modifier = Modifier.padding(end = 8.dp)) { Text("Cancel all") }
+                    }
+                }
                 items(waiting, key = { "w${it.id}" }) { d ->
                     val pos = waiting.indexOf(d) + 1
                     DownloadRow(

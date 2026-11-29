@@ -255,7 +255,10 @@ class MixMaker:
     def _loop(self) -> None:
         self._stop.wait(120)
         while not self._stop.is_set():
-            self.run_once()
+            try:
+                self.run_once()
+            except Exception:  # noqa: BLE001 - try again next time; never stop for good
+                log.exception("mixes: background run failed")
             self._stop.wait(30 * 60)
 
     def start(self) -> None:

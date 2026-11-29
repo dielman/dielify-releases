@@ -876,6 +876,16 @@ src/dielify/
   songs the PC can't send (all described above). Josh's PC still runs 0.9.15 with the queue stopped since 22 Nov:
   the update (or any restart) starts it again, now on the fixed yt-dlp.
 
+- **Code review + hardening (Josh, 29 Nov; built, not released, 275 tests):** docs/CODE-REVIEW-0.9.17.md. 0.9.16 on
+  Josh's PC confirmed healthy (queue running since 15:02, Premium, no errors since restart). Fixed: library scan
+  never removes missing songs when the folder is missing / empty / 20+ and >25% gone (Library.scan(remove_missing),
+  PC Rescan asks); "Cancel all" downloads (Josh: no way to clear 700+; POST /api/downloads/cancel-all, PC + phone)
+  + table download_skips so playlist sync doesn't re-queue cancelled songs (asking again clears it); Pillow 13
+  (40 CVEs); valid keys bypass the lockout (custom_api.session, remote._authenticate); backup/discovery/mixes/
+  playlist sync/releases loops survive errors; settings: .bak fallback for a damaged file, cached + retried reads,
+  RLock for changes; DB setup once per file + user_version (library._ready); backup restore plain .dpapi names;
+  DownloadRequest length limits. Review tools in build/tools (ruff, bandit, pip-audit; PYTHONPATH=build/tools).
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

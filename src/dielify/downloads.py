@@ -51,6 +51,21 @@ def _default_adapter(profile: str) -> YTMusicAdapter:
     return adapter
 
 
+def _skip(profile: str, video_ids: list[str]) -> None:
+    with connect() as conn:
+        conn.executemany("INSERT OR REPLACE INTO download_skips (profile, video_id, skipped_at) VALUES (?,?,?)",
+                         [(profile, v, time.time()) for v in video_ids])
+
+
+def skipped(profile: str) -> set[str]:
+    """Songs this person cancelled: playlist sync leaves them alone."""
+    with connect() as conn:
+        return {r[0] for r in conn.execute("SELECT video_id FROM download_skips WHERE profile = ?", (profile,))}
+
+
+SYNC = "playlist sync"
+
+
 class DownloadQueue:
     def __init__(self, adapter_factory: Callable[[str], object] = _default_adapter):
         self._adapter_factory = adapter_factory
@@ -113,6 +128,10 @@ class DownloadQueue:
         # priority = when it was marked "next" (ms); 0 = normal. "Next" ones go first, in
         # the order they were marked.
         priority = int(time.time() * 1000) if next_up else 0
+        if requested_by != SYNC and items:  # asked for again: no longer skipped
+            with connect() as conn:
+                conn.executemany("DELETE FROM download_skips WHERE profile = ? AND video_id = ?",
+                                 [(profile, i.id) for i in items])
         lib = library_for(profile)
         in_library = lib.video_ids()
         in_store = lib.store_video_ids()  # already on the PC for someone else: no download
@@ -272,7 +291,22 @@ class DownloadQueue:
         with self._lock:
             self._cancel.add(job_id)  # stops it if the worker is on it right now
         self._set(job_id, status="cancelled", error=None)
+        _skip(profile, [job["video_id"]])
         return self.get(profile, job_id)
+
+    def cancel_all(self, profile: str) -> int:
+        """Cancel everything this person has waiting (and the one downloading now). Playlist sync
+        won't queue these songs again; asking for one of them again still works."""
+        with connect() as conn:
+            rows = conn.execute("SELECT id, video_id FROM downloads WHERE profile = ? AND status IN "
+                                "('approval', 'queued', 'downloading', 'processing')", (profile,)).fetchall()
+            with self._lock:
+                self._cancel.update(r["id"] for r in rows)
+            conn.execute("UPDATE downloads SET status = 'cancelled', error = NULL, updated_at = ? WHERE profile = ? "
+                         "AND status IN ('approval', 'queued', 'downloading', 'processing')", (time.time(), profile))
+        _skip(profile, [r["video_id"] for r in rows])
+        log.info("Cancelled all %d waiting downloads of %s", len(rows), profile)
+        return len(rows)
 
     # --- worker --------------------------------------------------------------------
 

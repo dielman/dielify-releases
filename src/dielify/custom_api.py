@@ -13,7 +13,7 @@ import re
 import logging
 import threading
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -83,10 +83,10 @@ class DownloadRequest(BaseModel):
     # Default "song": the phone app (0.9.8-0.9.9) left "type" out of Jam songs, so every
     # phone Jam start / add was refused (found 10 Nov 2026, testing the TV).
     type: Literal["song", "video", "album", "playlist"] = "song"
-    id: str
-    title: str | None = Field(None, description="Shown in the queue until the download starts")
-    artists: list[str] = []
-    album: str | None = None
+    id: str = Field(max_length=200)
+    title: str | None = Field(None, max_length=500, description="Shown in the queue until the download starts")
+    artists: list[Annotated[str, Field(max_length=300)]] = Field([], max_length=30)
+    album: str | None = Field(None, max_length=500)
     next: bool = Field(False, description="Download before everything else that's waiting")
 
 
@@ -203,19 +203,22 @@ def _client(request: Request) -> str:
 def session(request: Request,
             creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Session:
     client = _client(request)
-    if lockout.is_locked(client):
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed logins. Try again later.")
     if creds and auth.is_desktop_token(creds.credentials, client):
         # the desktop window on this PC: acts for the active profile
         profile = settings_mod.load().active_profile
         return Session(auth.ServerUser("desktop", profile, ""), 0, desktop=True)
+    # A valid key always works: keys are 256-bit random, so the lockout (for guessing passwords)
+    # adds nothing for them, and it used to let one device with an old key lock out every other
+    # device at the same address, the PC app included (review 29 Nov 2026).
     found = auth.check_token(creds.credentials) if creds else None
-    if found is None:
-        if creds:
-            lockout.failed(client)
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first",
-                            headers={"WWW-Authenticate": "Bearer"})
-    return Session(*found)
+    if found is not None:
+        return Session(*found)
+    if lockout.is_locked(client):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed logins. Try again later.")
+    if creds:
+        lockout.failed(client)
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in first",
+                        headers={"WWW-Authenticate": "Bearer"})
 
 
 def media_session(request: Request,
@@ -734,6 +737,13 @@ def dismiss_notification(key: str, s: Session = Depends(session)) -> Response:
     if not notices.dismiss(s.user.profile, key):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nothing to dismiss")
     return Response(status_code=204)
+
+
+@router.post("/downloads/cancel-all", response_model=Cleared, tags=["downloads"])
+def cancel_all_downloads(request: Request, s: Session = Depends(session)) -> Cleared:
+    """Cancel every download you have waiting (and the one running). Playlist sync won't queue those
+    songs again; downloading or playing one of them again still works."""
+    return Cleared(removed=_queue(request).cancel_all(s.user.profile))
 
 
 @router.post("/downloads/clear-finished", response_model=Cleared, tags=["downloads"])

@@ -354,6 +354,12 @@ I need you to rebuild dielify."
   downloading; versions gone back from aren't taken again; a newer Dielify's built-in versions beat older
   downloads; by itself only within ytmusicapi 1.12.x and Deno 2.x.
 
+## Next release (not published yet): Code review + hardening (Josh, 29 Nov)
+
+- Full review, docs/CODE-REVIEW-0.9.17.md. A scan never wipes the library when the music drive isn't ready;
+  "Cancel all" downloads on PC and phone (cancelled songs aren't re-queued by playlist sync); Pillow 13 security
+  fixes; valid keys never locked out; background jobs and settings survive errors; faster database access.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,

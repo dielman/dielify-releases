@@ -154,6 +154,9 @@ data class Download(
 }
 
 @Serializable
+data class Cleared(val removed: Int = 0)
+
+@Serializable
 data class DownloadList(
     val downloads: List<Download>,
     @SerialName("active_total") val activeTotal: Int? = null,

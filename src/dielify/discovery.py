@@ -282,7 +282,10 @@ class Discovery:
     def _loop(self) -> None:
         self._stop.wait(180)  # after startup, the mixes' genre lookups go first
         while not self._stop.is_set():
-            self.run_once()
+            try:
+                self.run_once()
+            except Exception:  # noqa: BLE001 - try again next time; never stop for good
+                log.exception("discovery: background run failed")
             self._stop.wait(3600)
 
     def start(self) -> None:

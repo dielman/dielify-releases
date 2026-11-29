@@ -709,7 +709,14 @@ async function renderDownloads(active) {
     : h("p", { class: "muted" }, "Nothing waiting.");
   const now = running ? [h("h2", {}, "Now"), h("div", { class: "job" }, who(running),
     h("div", { class: "bar" }, h("div", { style: `width:${Math.round(running.progress * 100)}%` })), cancel(running))] : null;
-  const line = waiting.length ? [h("h2", {}, `Waiting in line (${waitingTotal})`), waiting.map((d, i) => h("div", { class: "job" },
+  const cancelAll = h("button", { style: "margin-left:12px; font-size:13px", onclick: async () => {
+    if (!confirm(`Cancel all ${active.active_total} downloads? Playlist sync won't add these songs again; `
+      + "you can still download any of them yourself.")) return;
+    const r = await api("/api/downloads/cancel-all", { method: "POST" });
+    toast(`Cancelled ${r.removed} download${r.removed === 1 ? "" : "s"}`);
+    pollDownloads();
+  } }, "Cancel all");
+  const line = waiting.length ? [h("h2", {}, `Waiting in line (${waitingTotal})`, cancelAll), waiting.map((d, i) => h("div", { class: "job" },
     who(d), h("div", { class: "small muted" }, `#${i + 1} in line · ${minutes((i + 1 + (running ? 1 : 0)) * pace)}`),
     h("div", {}, d.next || i === 0 ? null : ib("up", "Download this next", async () => { await api(`/api/downloads/${d.id}/next`, { method: "POST" }); pollDownloads(); }), cancel(d)))),
     waitingTotal > waiting.length ? h("p", { class: "muted small" }, `…and ${waitingTotal - waiting.length} more`) : null] : null;
@@ -1237,8 +1244,14 @@ async function viewSettings() {
         } }, "Change…") : null,
         app ? h("button", { onclick: () => app.open_library() }, "Open") : null,
         h("button", { onclick: async () => {
-          const r = await api("/api/desktop/scan", { method: "POST" });
-          toast(`Scanned: ${r.added} added, ${r.removed} removed`); viewSettings();
+          let r = await api("/api/desktop/scan", { method: "POST" });
+          // missing files are only removed after asking (a drive that isn't ready looks the same)
+          if (r.kept_missing && confirm(`${r.missing_reason}.\n\nRemove these ${r.kept_missing} songs from Dielify? `
+              + "Their play counts and stars go too. If the drive just isn't connected, choose Cancel.")) {
+            r = await api("/api/desktop/scan?remove_missing=true", { method: "POST" });
+          }
+          toast(`Scanned: ${r.added} added, ${r.removed} removed${r.kept_missing ? `, ${r.kept_missing} missing kept` : ""}`);
+          viewSettings();
         } }, "Rescan")),
       setting("Quality", "", select("quality", { auto: "Best available (Premium: ~256 kbps)", high: "High", standard: "Standard (up to ~160 kbps)" }, s.quality)),
       setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
