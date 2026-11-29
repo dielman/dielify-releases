@@ -54,6 +54,7 @@ def _visible(profile: str) -> tuple[str, list]:
 
 def all_playlists(profile: str) -> list[dict]:
     from . import smart
+    smart.ensure_liked(profile)
     smart.refresh_stale(profile)  # smart playlists: songs worked out again when they're old
     where, args = _visible(profile)
     with connect() as conn:
@@ -61,7 +62,9 @@ def all_playlists(profile: str) -> list[dict]:
             "SELECT p.*, (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS count, "
             "(SELECT COUNT(*) FROM playlist_ops o WHERE o.playlist_id = p.id) AS pending, "
             "(SELECT i.video_id FROM playlist_items i WHERE i.playlist_id = p.id ORDER BY i.position LIMIT 1) "
-            f"AS first_video FROM playlists p WHERE {where} ORDER BY p.name COLLATE NOCASE", args).fetchall()
+            f"AS first_video FROM playlists p WHERE {where} "
+            # Liked songs first, then by name
+            "ORDER BY (p.kind = 'smart' AND p.name = 'Liked songs') DESC, p.name COLLATE NOCASE", args).fetchall()
     return [dict(r) for r in rows]
 
 

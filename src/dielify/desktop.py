@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import json
 import os
 import subprocess
 import sys
@@ -102,6 +103,17 @@ class Bridge:
         if self._quit:
             threading.Timer(0.5, self._quit).start()
         return {"ok": True}
+
+    def now_playing(self, title: str, playing: bool) -> None:
+        """The window says what's playing: the tray icon's tooltip and menu show it (Josh, 29 Nov: parity)."""
+        _now["title"], _now["playing"] = str(title or "")[:200], bool(playing)
+        tray = _now.get("tray")
+        if tray is not None:
+            tray.title = (f"{_now['title']} - Dielify" if _now["title"] else f"Dielify {__version__}")[:127]
+            try:
+                tray.update_menu()
+            except Exception:  # noqa: BLE001 - only the menu text
+                pass
 
     def restart_app(self) -> dict:
         """Settings > Maintenance: close and open Dielify again."""
@@ -230,7 +242,11 @@ def tray_image():
     return icon_image(64)
 
 
-def _make_tray(show, quit_app):
+# What's playing, for the tray (Bridge.now_playing). Not on the Bridge: pywebview walks its attributes.
+_now: dict = {"title": "", "playing": False, "tray": None}
+
+
+def _make_tray(show, quit_app, control=None):
     import pystray
 
     def offline_checked(item):
@@ -239,13 +255,23 @@ def _make_tray(show, quit_app):
     def toggle_offline(icon, item):
         settings_mod.set_value("offline", str(not settings_mod.load().offline))
 
+    def ctl(action):
+        return lambda icon, item: control(action) if control else None
+
     menu = pystray.Menu(
+        pystray.MenuItem(lambda item: _now["title"] or "Nothing playing", None, enabled=False),
+        pystray.MenuItem(lambda item: "Pause" if _now["playing"] else "Play", ctl("toggle")),
+        pystray.MenuItem("Next", ctl("next")),
+        pystray.MenuItem("Previous", ctl("previous")),
+        pystray.Menu.SEPARATOR,
         pystray.MenuItem("Open Dielify", lambda icon, item: show(), default=True),
         pystray.MenuItem("Offline mode", toggle_offline, checked=offline_checked),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Quit Dielify", lambda icon, item: quit_app()),
     )
-    return pystray.Icon("Dielify", tray_image(), f"Dielify {__version__}", menu)
+    icon = pystray.Icon("Dielify", tray_image(), f"Dielify {__version__}", menu)
+    _now["tray"] = icon
+    return icon
 
 
 # --- main -----------------------------------------------------------------------------------
@@ -333,7 +359,13 @@ def main(argv: list[str] | None = None) -> int:
     # Earlier versions signed in inside this window's cookie store; those Google
     # cookies kept rotating and spoiled the saved sign-in. This window needs none.
     window.events.loaded += lambda: window.clear_cookies()
-    tray = _make_tray(show, quit_app)
+    def control(action: str) -> None:  # the tray's play / next / previous, done by the window's player
+        try:
+            window.evaluate_js(f"window.dielifyControl && window.dielifyControl({json.dumps(action)})")
+        except Exception:  # noqa: BLE001 - window closing
+            pass
+
+    tray = _make_tray(show, quit_app, control)
     bridge._quit = quit_app
 
     from .updater import updater
@@ -347,6 +379,8 @@ def main(argv: list[str] | None = None) -> int:
     from .backup import scheduler as backups
     backups.start()
 
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                          "--disable-features=ElasticOverscroll --enable-features=HardwareMediaKeyHandling")
     webview.start(tray.run_detached, private_mode=False, storage_path=str(app_data_dir() / "webview"))
 
     deps_manager.boot_ok()  # quit cleanly: not a failed start

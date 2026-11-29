@@ -175,6 +175,20 @@ def _write(conn, playlist_id: int, songs: list[dict], now: float) -> None:
     conn.execute("UPDATE playlists SET synced_at = ? WHERE id = ?", (now, playlist_id))
 
 
+LIKED = {"match": "all", "rules": [{"field": "rating", "op": "is", "value": "up"}], "sort": "recently_added",
+         "limit": 1000}
+
+
+def ensure_liked(profile: str) -> None:
+    """Everyone's "Liked songs": their thumbs-up songs (Josh, 29 Nov: there was nowhere to play them).
+    Made once; if someone deletes it, it stays deleted."""
+    from .releases import pref, set_pref
+    if pref(profile, "liked_made"):
+        return
+    set_pref(profile, "liked_made", True)
+    create(profile, "Liked songs", LIKED)
+
+
 def create(profile: str, name: str, rules: dict) -> int:
     rules = validate(rules)
     now = time.time()

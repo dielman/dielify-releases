@@ -215,6 +215,9 @@ main > button:first-child + :not(.hero) { margin-top: 52px; }
 .setting .label { width: 200px; color: var(--muted); }
 .setting .value { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ok { color: var(--ok); }
+#np-title, #np-artist { cursor: pointer; }
+.np-go { margin-top: 14px; gap: 8px; }
+#np-title:hover, #np-artist:hover { text-decoration: underline; }
 .warn { color: var(--warn); }
 .notice { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px 16px; margin: 0 0 12px; max-width: 760px; }
 .notice.warning { border-left: 3px solid var(--warn); }

@@ -70,6 +70,7 @@ const ICONS = {
   link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
   tv: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
   radio: "M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z",
+  album: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z",
   person: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
   pause: "M6 19h4V5H6v14zm8-14v14h4V5h-4z",
   next: "M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z",
@@ -1949,6 +1950,64 @@ function playAt(i) {
 
 // --- the player bar: what's playing on the active device ---------------------------------------
 let seeking = false;
+// The playing song's album / artist (Josh, 29 Nov: parity). Library songs open their own pages; others are
+// looked up on YouTube Music.
+function playingSong() {
+  const d = elsewhere();
+  if (d) {
+    const st = d.state || {};
+    const s = st.queue && st.index >= 0 ? st.queue[st.index] : null;
+    return s && { id: s.track_id, video_id: s.video_id, title: s.title, artist: s.artist, album: s.album };
+  }
+  return player.current;
+}
+// Show the Library tab as the current one without drawing the Library list over the page we open.
+function inLibraryTab() {
+  view = "library";
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "library"));
+}
+async function libraryIds(song) {
+  if (song.album_id || !song.id) return song;
+  try { return { ...song, ...(await api(`/api/library/tracks/${song.id}`)) }; } catch { return song; }
+}
+async function goAlbum(song = playingSong()) {
+  if (!song) return;
+  closeNowPlaying();
+  const s = await libraryIds(song);
+  if (s.album_id) { inLibraryTab(); return viewAlbum(s.album_id); }
+  if (s.album) try {  // the album may be in the library already
+    const r = await api(`/api/library/search?q=${encodeURIComponent(s.album)}`);
+    const mine = (r.albums || []).find((a) => a.name.toLowerCase() === s.album.toLowerCase());
+    if (mine) { inLibraryTab(); return viewAlbum(mine.id); }
+  } catch { /* look on YouTube */ }
+  try {
+    const q = [s.album || s.title, (s.artist || "").split(",")[0]].filter(Boolean).join(" ");
+    const { items } = await api(`/api/yt/search?type=album&limit=5&q=${encodeURIComponent(q)}`);
+    if (items.length) return viewCollection("album", items[0].id);
+  } catch (e) { return toast(e.message, 6000); }
+  toast("Couldn't find its album");
+}
+async function goArtist(song = playingSong()) {
+  if (!song) return;
+  closeNowPlaying();
+  const s = await libraryIds(song);
+  if (s.artist_id) { inLibraryTab(); return viewArtist(s.artist_id); }
+  const name = (s.artist || "").split(",")[0].trim();
+  try {  // the artist may be in the library already (a YouTube song by an artist you have)
+    const r = await api(`/api/library/search?q=${encodeURIComponent(name)}`);
+    const mine = (r.artists || []).find((a) => a.name.toLowerCase() === name.toLowerCase());
+    if (mine) { inLibraryTab(); return viewArtist(mine.id); }
+  } catch { /* look on YouTube */ }
+  try {
+    const { items } = await api(`/api/yt/search?type=artist&limit=3&q=${encodeURIComponent(name)}`);
+    if (items.length) return viewYtArtist(items[0].id, items[0].title);
+  } catch (e) { return toast(e.message, 6000); }
+  toast("Couldn't find the artist");
+}
+$("np-title").addEventListener("click", () => goAlbum());
+$("np-artist").addEventListener("click", () => goArtist());
+$("np-title").title = "Go to the album"; $("np-artist").title = "Go to the artist";
+
 function showSong(song) {  // song: {title, artist, album, cover (our cover url), thumb (YouTube picture)}
   $("np-title").textContent = song ? song.title : "Nothing playing";
   $("np-artist").textContent = song ? [song.artist, song.album].filter(Boolean).join(" · ") : "";
@@ -1982,6 +2041,9 @@ function paintBar() {
     if (document.activeElement !== $("volume")) $("volume").value = Math.round((st.volume ?? 1) * 100);
     document.querySelectorAll("tr[data-track]").forEach((r) => r.classList.toggle("playing", !!s && Number(r.dataset.track) === s.track_id));
     paintThumbs(); paintModes(); renderUpnext();
+    systemMedia(s && { title: s.title, artist: s.artist, album: s.album,
+      cover: s.track_id ? `/api/library/tracks/${s.track_id}/cover` : null, thumb: s.track_id ? null : s.thumbnail },
+      !!st.playing, nowPos(st) / 1000, (st.duration_ms || 0) / 1000);
     return;
   }
   const t = player.current;
@@ -1991,8 +2053,90 @@ function paintBar() {
   paintNowPlaying();
   document.querySelectorAll("tr[data-track]").forEach((r) => r.classList.toggle("playing", !!t && Number(r.dataset.track) === t.id));
   paintThumbs(); paintModes(); renderUpnext();
+  systemMedia(t && { title: t.title, artist: t.artist, album: t.album, cover: t.cover_url, thumb: t.thumb },
+    !!t && !audio.paused, audio.currentTime, audio.duration || 0);
+  saveSession();
 }
+
+// --- Windows' media controls + the keyboard's media keys + headphone buttons (Josh, 29 Nov: parity) --------
+// WebView2 hands navigator.mediaSession to Windows: the volume overlay shows the song and its buttons, and the
+// play/pause/next/previous keys work even when Dielify isn't in front. It follows whichever device is playing.
+const sys = { key: null, playing: null, last: 0 };
+function systemMedia(song, playing, posS, durS) {
+  if (!("mediaSession" in navigator)) return;
+  const key = song ? `${song.title}|${song.artist}|${song.cover || song.thumb || ""}` : "";
+  if (key !== sys.key) {
+    sys.key = key;
+    navigator.mediaSession.metadata = song ? new MediaMetadata({
+      title: song.title || "", artist: song.artist || "", album: song.album || "",
+      artwork: song.cover ? [{ src: new URL(media(song.cover, 512), location.href).href, sizes: "512x512", type: "image/jpeg" }]
+        : song.thumb ? [{ src: song.thumb, sizes: "512x512" }] : [],
+    }) : null;
+    tray(song ? `${song.title}${song.artist ? " - " + song.artist : ""}` : "", playing);
+  }
+  if (playing !== sys.playing) { sys.playing = playing; tray(null, playing); }
+  navigator.mediaSession.playbackState = song ? (playing ? "playing" : "paused") : "none";
+  if (durS > 0 && Date.now() - sys.last > 1000) {
+    sys.last = Date.now();
+    try { navigator.mediaSession.setPositionState({ duration: durS, position: Math.min(posS, durS), playbackRate: 1 }); } catch { /* fine */ }
+  }
+}
+function seekTo(s) {
+  const d = elsewhere();
+  if (d) return control({ action: "seek", position_ms: Math.max(0, Math.round(s * 1000)) });
+  if (player.current && audio.duration) audio.currentTime = Math.max(0, Math.min(s, audio.duration - 0.5));
+}
+const positionNow = () => { const d = elsewhere(); return d ? nowPos(d.state || {}) / 1000 : audio.currentTime; };
+// What the tray menu, the keyboard and Windows' buttons ask for (desktop.py calls window.dielifyControl too).
+window.dielifyControl = (action) => {
+  const playing = elsewhere() ? !!(elsewhere().state || {}).playing : !!player.current && !audio.paused;
+  if (action === "toggle" || (action === "play" && !playing) || (action === "pause" && playing)) $("btn-play").click();
+  else if (action === "next") $("btn-next").click();
+  else if (action === "previous") $("btn-prev").click();
+};
+if ("mediaSession" in navigator) {
+  const on = (a, fn) => { try { navigator.mediaSession.setActionHandler(a, fn); } catch { /* not supported */ } };
+  on("play", () => window.dielifyControl("play"));
+  on("pause", () => window.dielifyControl("pause"));
+  on("stop", () => window.dielifyControl("pause"));
+  on("nexttrack", () => window.dielifyControl("next"));
+  on("previoustrack", () => window.dielifyControl("previous"));
+  on("seekto", (d) => seekTo(d.seekTime));
+  on("seekforward", (d) => seekTo(positionNow() + (d.seekOffset || 10)));
+  on("seekbackward", (d) => seekTo(positionNow() - (d.seekOffset || 10)));
+}
+// The tray icon shows the song and its menu has play/pause, next, previous (desktop.py Bridge.now_playing).
+function tray(title, playing) {
+  const app = desktopApp();
+  if (title !== null) tray.title = title;
+  if (app && app.now_playing) app.now_playing(tray.title || "", !!playing).catch(() => {});
+}
+
+// --- pick up where you left off: the list and the place in the song come back after a restart ----------
+// Nothing loads until Play: a YouTube song would otherwise start downloading by itself.
+function saveSession(force) {
+  if (!player.current || player.jamHost || player.endless) return;
+  const now = Date.now();
+  if (!force && now - (saveSession.last || 0) < 5000) return;
+  saveSession.last = now;
+  try {
+    localStorage.setItem("session", JSON.stringify({ list: player.list.slice(0, 1000), index: player.index,
+      position: audio.currentTime || player.resumeAt || 0, at: now }));
+  } catch { /* full or unavailable: fine */ }
+}
+function restoreSession() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem("session") || "null"); } catch { /* fine */ }
+  if (!s || !Array.isArray(s.list) || !s.list[s.index] || player.current) return;
+  player.list = s.list; player.index = s.index; player.current = s.list[s.index];
+  player.resumeAt = s.position || 0;
+  paintBar();
+  showTime(player.resumeAt, player.current.duration_s || 0, false);
+}
+window.addEventListener("beforeunload", () => saveSession(true));
+onAudio("pause", () => saveSession(true));
 setInterval(() => { if (elsewhere()) paintBar(); }, 500);
+setTimeout(() => { if (!elsewhere()) restoreSession(); }, 800);
 
 const control = (command) => {
   const d = elsewhere();
@@ -2003,6 +2147,13 @@ $("btn-play").addEventListener("click", () => {
   const d = elsewhere();
   if (d) return control({ action: d.state && d.state.playing ? "pause" : "play" });
   if (!player.current) return;
+  if (player.resumeAt !== undefined && !audio.getAttribute("src")) {  // restored after a restart: load it now
+    const at = player.resumeAt;
+    player.resumeAt = undefined;
+    playAt(player.index);
+    audio.addEventListener("loadedmetadata", () => { if (at > 1 && at < audio.duration - 2) audio.currentTime = at; }, { once: true });
+    return;
+  }
   audio.paused ? audio.play() : audio.pause();
 });
 $("btn-next").addEventListener("click", () => control({ action: "next" }) || playAt(nextPlayable(player.index)));
@@ -2051,10 +2202,31 @@ $("volume").addEventListener("input", (e) => {
   if (elsewhere()) { clearTimeout(remote.vol); remote.vol = setTimeout(() => control({ action: "volume", value: v }), 150); }
   else { player.vol = v; applyVolume(); }
 });
+// Keyboard shortcuts (Josh, 29 Nov: parity), the same as most music apps. Not while typing.
+const SHORTCUTS = [
+  ["Space", "Play / pause"], ["Ctrl + →  /  Ctrl + ←", "Next / previous song"], ["Shift + →  /  Shift + ←", "Forward / back 10 seconds"],
+  ["Ctrl + ↑  /  Ctrl + ↓", "Volume up / down"], ["Ctrl + S", "Shuffle on / off"], ["Ctrl + R", "Repeat: off, all, one"],
+  ["Ctrl + L  or  /", "Search"], ["Ctrl + Q", "Up next"], ["Ctrl + P", "Now playing"], ["Esc", "Close Now playing"],
+];
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
-    e.preventDefault(); $("btn-play").click();
-  }
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) return;
+  const k = e.key, ctrl = e.ctrlKey || e.metaKey;
+  const act = (fn) => { e.preventDefault(); fn(); };
+  if (e.code === "Space" && !ctrl) return act(() => $("btn-play").click());
+  if (ctrl && k === "ArrowRight") return act(() => $("btn-next").click());
+  if (ctrl && k === "ArrowLeft") return act(() => $("btn-prev").click());
+  if (e.shiftKey && k === "ArrowRight") return act(() => seekTo(positionNow() + 10));
+  if (e.shiftKey && k === "ArrowLeft") return act(() => seekTo(positionNow() - 10));
+  if (ctrl && (k === "ArrowUp" || k === "ArrowDown")) return act(() => {
+    const v = $("volume");
+    v.value = Math.max(0, Math.min(100, Number(v.value) + (k === "ArrowUp" ? 5 : -5)));
+    v.dispatchEvent(new Event("input"));
+  });
+  if (ctrl && k.toLowerCase() === "s") return act(() => $("btn-shuffle").click());
+  if (ctrl && k.toLowerCase() === "r") return act(() => $("btn-repeat").click());
+  if ((ctrl && k.toLowerCase() === "l") || (!ctrl && k === "/")) return act(() => $("search-input").focus());
+  if (ctrl && k.toLowerCase() === "q") return act(() => $("btn-queue").click());
+  if (ctrl && k.toLowerCase() === "p") return act(() => openNowPlaying());
 });
 
 // --- the connection to the other devices (dielify/remote.py) -----------------------------------
@@ -2596,7 +2768,9 @@ function paintNowPlaying() {
     h("div", { class: "np-left" },
       s ? h("img", { class: "np-art", alt: "", src: s.cover ? media(s.cover, 1000) : s.thumb || "" }) : h("div", { class: "np-art" }),
       h("div", { class: "np-name" }, s ? s.title : "Nothing playing"),
-      h("div", { class: "np-by" }, s ? [s.artist, s.album].filter(Boolean).join(" · ") : "")),
+      h("div", { class: "np-by" }, s ? [s.artist, s.album].filter(Boolean).join(" · ") : ""),
+      s ? h("div", { class: "row np-go" }, ibtn("album", "Go to album", { onclick: () => goAlbum() }),
+        ibtn("person", "Go to artist", { onclick: () => goArtist() })) : null),
     right);
   np.sig = "";
   paintNpNext();

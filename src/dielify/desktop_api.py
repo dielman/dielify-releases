@@ -433,17 +433,7 @@ def put_controls(name: str, body: KidControls, s: Session = Depends(desktop_sess
     return KidControls(**asdict(c))
 
 
-class Approval(BaseModel):
-    id: int
-    person: str
-    title: str
-    artist: str | None
-    video_id: str
-    requested_at: float
-
-
-class ApprovalList(BaseModel):
-    approvals: list[Approval]
+from .custom_api import Approval, ApprovalList  # noqa: E402 (shared with the phone's /api/approvals)
 
 
 class Decision(BaseModel):

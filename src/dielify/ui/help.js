@@ -7,6 +7,15 @@
 //   ["go", "label", "route"]  a button that opens that part of the app (openRoute / Settings tab)
 const HELP = [
   {
+    id: "keys", title: "Keyboard shortcuts", short: "Play, skip, seek, volume and more from the keyboard",
+    blocks: [
+      "These work anywhere in Dielify except while you're typing. The media keys on your keyboard and headphones work too, even when Dielify is in the background.",
+      ["steps", "Space: play / pause", "Ctrl + → or Ctrl + ←: next / previous song", "Shift + → or Shift + ←: forward / back 10 seconds",
+        "Ctrl + ↑ or Ctrl + ↓: volume up / down", "Ctrl + S: shuffle on / off", "Ctrl + R: repeat (off, the whole list, this song)",
+        "Ctrl + L or /: search", "Ctrl + Q: Up next", "Ctrl + P: Now playing", "Esc: close Now playing"],
+    ],
+  },
+  {
     id: "start", title: "First setup", short: "Sign in to YouTube Music, pick where music goes, get your first songs",
     blocks: [
       "Dielify downloads songs from YouTube Music to this PC, then plays them here, on phones and on TVs, even with no internet.",

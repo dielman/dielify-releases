@@ -183,6 +183,8 @@ class Track(BaseModel):
     gain_db: float | None = Field(None, description="Volume levelling: play this song this many dB "
                                                     "louder (negative = quieter). None: not measured yet")
     colors: ArtColors | None = Field(None, description="From its album's cover")
+    album_id: int | None = Field(None, description="Its album in the library (GET /library/albums/{id})")
+    artist_id: int | None = Field(None, description="Its artist in the library (GET /library/artists/{id})")
 
 
 # --- session + YouTube access -----------------------------------------------------
@@ -737,6 +739,50 @@ def dismiss_notification(key: str, s: Session = Depends(session)) -> Response:
     return Response(status_code=204)
 
 
+class Approval(BaseModel):
+    id: int
+    person: str
+    title: str
+    artist: str | None
+    video_id: str
+    requested_at: float
+
+
+class ApprovalList(BaseModel):
+    approvals: list[Approval]
+
+
+class ApprovalDecision(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    allow: bool
+
+
+def _my_kids(s: "Session") -> list[str]:
+    if s.lib.role == "child":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do this")
+    from . import library as library_mod
+    return [p["profile"] for p in library_mod.people() if p["role"] == "child" and p["store"] == s.lib.store]
+
+
+@router.get("/approvals", response_model=ApprovalList, tags=["downloads"])
+def kid_approvals(request: Request, s: Session = Depends(session)) -> ApprovalList:
+    """A parent's view of their kids' download requests waiting for an OK (the PC has this too)."""
+    return ApprovalList(approvals=[Approval(id=j["id"], person=j["profile"], title=j["title"], artist=j["artist"],
+                                            video_id=j["video_id"], requested_at=j["created_at"])
+                                   for j in _queue(request).approvals(_my_kids(s))])
+
+
+@router.post("/approvals", response_model=ApprovalList, tags=["downloads"])
+def kid_decide(body: ApprovalDecision, request: Request, s: Session = Depends(session)) -> ApprovalList:
+    """Allow (download) or refuse kids' requests. Only requests of this parent's own household's kids."""
+    q = _queue(request)
+    mine = {j["id"] for j in q.approvals(_my_kids(s))}
+    ids = [i for i in body.ids if i in mine]
+    if ids:
+        q.decide(ids, body.allow)
+    return kid_approvals(request, s)
+
+
 @router.post("/downloads/cancel-all", response_model=Cleared, tags=["downloads"])
 def cancel_all_downloads(request: Request, s: Session = Depends(session)) -> Cleared:
     """Cancel every download you have waiting (and the one running). Playlist sync won't queue those
@@ -882,7 +928,9 @@ def _track_out(t) -> Track:
                  stream_url=f"/api/library/tracks/{t['id']}/stream",
                  cover_url=f"/api/library/tracks/{t['id']}/cover",  # generated when the song has no art
                  gain_db=gain_db(t["loudness"]) if "loudness" in t.keys() else None,
-                 colors=_colours(f"al:{t['album_id']}") if "album_id" in t.keys() else None)
+                 colors=_colours(f"al:{t['album_id']}") if "album_id" in t.keys() else None,
+                 album_id=t["album_id"] if "album_id" in t.keys() else None,
+                 artist_id=t["artist_id"] if "artist_id" in t.keys() else None)
 
 
 def _album_out(a) -> Album:
