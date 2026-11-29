@@ -31,7 +31,8 @@ put songs on a kid's device that skip the kid's controls. A kid never sees or co
 Commands: {"action": "play"|"pause"|"next"|"previous"}, {"action": "seek", "position_ms"},
 {"action": "jump", "index", "position_ms"} (another song in the queue),
 {"action": "volume", "value": 0..1}, {"action": "load", "queue": [Song], "index",
-"position_ms", "playing"}.  A Song is {track_id?, video_id?, title, artist, album,
+"position_ms", "playing"}, {"action": "shuffle", "on": bool}, {"action": "repeat", "mode": "off"|"all"|"one"}.
+States also say shuffle (bool) and repeat (off|all|one), so every player bar shows the active device's.  A Song is {track_id?, video_id?, title, artist, album,
 duration_s?, thumbnail?}: library songs by track id, anything else by YouTube video id.
 """
 
@@ -55,7 +56,8 @@ router = APIRouter()
 
 # queue: new list around the song playing now (index = where that song is in it); the
 # song keeps playing, only what comes after/before changes ("Up next" edits).
-ACTIONS = {"play", "pause", "next", "previous", "seek", "volume", "load", "jump", "queue"}
+ACTIONS = {"play", "pause", "next", "previous", "seek", "volume", "load", "jump", "queue", "shuffle", "repeat"}
+REPEAT_MODES = ("off", "all", "one")
 MAX_QUEUE = 1000
 PAUSE_GRACE_S = 3.0
 MAX_MESSAGE = 512 * 1024
@@ -97,6 +99,8 @@ def clean_state(s) -> dict:
         "volume": min(1.0, max(0.0, float(s.get("volume") if s.get("volume") is not None else 1.0))),
         "index": index if 0 <= index < len(queue) else -1,
         "queue": queue,
+        "shuffle": bool(s.get("shuffle")),
+        "repeat": s.get("repeat") if s.get("repeat") in REPEAT_MODES else "off",
     }
 
 
@@ -114,6 +118,10 @@ def clean_command(c) -> dict | None:
         return {"action": a, "index": index, "position_ms": max(0, int(c.get("position_ms") or 0))}
     if a == "volume":
         return {"action": a, "value": min(1.0, max(0.0, float(c.get("value") or 0)))}
+    if a == "shuffle":
+        return {"action": a, "on": bool(c.get("on"))}
+    if a == "repeat":
+        return {"action": a, "mode": c.get("mode")} if c.get("mode") in REPEAT_MODES else None
     if a == "load":
         st = clean_state(c)
         if not st["queue"]:

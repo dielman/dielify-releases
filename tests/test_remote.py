@@ -278,3 +278,17 @@ def test_the_pc_can_ask_a_tv_to_update_itself():
             if msg["type"] == "update":
                 break
         tv.__exit__(None, None, None)
+
+
+def test_shuffle_and_repeat_travel_between_devices():
+    """Shuffle / repeat buttons work on whichever device is playing (Josh, 29 Nov)."""
+    from dielify.remote import clean_command, clean_state
+    assert clean_command({"action": "shuffle", "on": True}) == {"action": "shuffle", "on": True}
+    assert clean_command({"action": "shuffle"}) == {"action": "shuffle", "on": False}
+    assert clean_command({"action": "repeat", "mode": "one"}) == {"action": "repeat", "mode": "one"}
+    assert clean_command({"action": "repeat", "mode": "sometimes"}) is None
+    st = clean_state({"queue": [{"video_id": "a"}], "index": 0, "shuffle": True, "repeat": "all"})
+    assert st["shuffle"] is True and st["repeat"] == "all"
+    old = clean_state({"queue": [{"video_id": "a"}], "index": 0})  # apps from before 0.9.15
+    assert old["shuffle"] is False and old["repeat"] == "off"
+    assert clean_state({"repeat": "loud"})["repeat"] == "off"

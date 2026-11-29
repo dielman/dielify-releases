@@ -46,6 +46,8 @@ data class RemoteState(
     val volume: Float = 1f,
     val index: Int = -1,
     val queue: List<RemoteSong> = emptyList(),
+    val shuffle: Boolean = false,
+    val repeat: String = "off",   // off | all | one
 ) {
     val song: RemoteSong? get() = queue.getOrNull(index)
 }
@@ -69,6 +71,8 @@ data class RemoteCommand(
     val queue: List<RemoteSong>? = null,
     val index: Int? = null,
     val playing: Boolean? = null,
+    val on: Boolean? = null,      // shuffle
+    val mode: String? = null,     // repeat: off | all | one
 )
 
 @Serializable private data class DevicesMsg(val you: String, val active: String? = null, val devices: List<RemoteDevice>,

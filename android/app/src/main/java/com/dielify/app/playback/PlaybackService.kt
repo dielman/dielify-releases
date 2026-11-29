@@ -525,6 +525,12 @@ class PlaybackService : MediaLibraryService() {
                     volume = userVolume,
                     index = if (count > 0) at else -1,
                     queue = o.map { MediaItems.toSong(player.getMediaItemAt(it)) },
+                    shuffle = player.shuffleModeEnabled,
+                    repeat = when (player.repeatMode) {
+                        Player.REPEAT_MODE_ALL -> "all"
+                        Player.REPEAT_MODE_ONE -> "one"
+                        else -> "off"
+                    },
                 )
             }
 
@@ -536,6 +542,12 @@ class PlaybackService : MediaLibraryService() {
                     "previous" -> player.seekToPrevious()
                     "seek" -> command.positionMs?.let { player.seekTo(it) }
                     "volume" -> command.value?.let { userVolume = it.coerceIn(0f, 1f); applyVolume() }
+                    "shuffle" -> command.on?.let { player.shuffleModeEnabled = it }
+                    "repeat" -> player.repeatMode = when (command.mode) {
+                        "all" -> Player.REPEAT_MODE_ALL
+                        "one" -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
                     "jump" -> {
                         val i = command.index?.let { order.getOrNull(it) } ?: return
                         player.seekTo(i, command.positionMs ?: 0)

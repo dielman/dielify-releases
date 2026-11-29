@@ -327,6 +327,10 @@ Also owed from earlier releases: Josh hasn't yet confirmed on his devices most o
 - Downloads: Clear failed.
 - Artist pages for YouTube Music artists (phone, TV, PC): top songs, radio, never play, follow, albums, fans also like.
 
+## Next release (not published yet)
+
+- PC player bar: Shuffle and Repeat buttons (also control the phone / PC the music is playing on).
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal, podcasts,

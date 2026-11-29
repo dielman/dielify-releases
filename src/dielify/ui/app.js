@@ -80,6 +80,8 @@ const ICONS = {
   close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   up: "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
   remove: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+  repeat: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z",
+  repeatOne: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z",
   shuffle: "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z",
   devices: "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
   sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
@@ -1602,6 +1604,13 @@ document.querySelector(".np-text").addEventListener("click", () => openNowPlayin
 function fill(el) { el.style.setProperty("--fill", `${(el.value - el.min) / (el.max - el.min) * 100}%`); }
 ["seek", "volume"].forEach((id) => { $(id).addEventListener("input", () => fill($(id))); fill($(id)); });
 const player = { list: [], index: -1, current: null, counted: false, endless: false, fetching: false };
+// Shuffle and repeat (Josh, 29 Nov: they belong in the player bar). Remembered on this PC.
+// unshuffled = the list in its own order while shuffle is on, so turning it off goes back to it.
+player.shuffle = false; player.repeat = "off"; player.unshuffled = null;
+try {
+  player.shuffle = localStorage.getItem("shuffle") === "1";
+  player.repeat = ["all", "one"].includes(localStorage.getItem("repeat")) ? localStorage.getItem("repeat") : "off";
+} catch { /* fine: off */ }
 player.vol = 0.8;  // the volume slider; the element's volume also has levelling and fades in it
 
 const remote = { ws: null, you: null, active: null, devices: [], at: 0, retry: 1000, timer: null, picker: null };
@@ -1620,8 +1629,64 @@ function playList(list, index) {
     remoteSend({ type: "command", to: d.device, command: { action: "load", queue: list.map(songOut), index, position_ms: 0, playing: true } });
     return;
   }
-  player.list = list; player.endless = false; player.radio = null; playAt(index);
+  player.endless = false; player.radio = null;
+  if (player.shuffle && list.length > 1) {  // the song picked plays first, the rest in a random order
+    player.unshuffled = list;
+    list = [list[index], ...shuffle(list.filter((_, i) => i !== index))];
+    index = 0;
+  } else player.unshuffled = null;
+  player.list = list; playAt(index);
 }
+function setShuffle(on) {
+  player.shuffle = on;
+  try { localStorage.setItem("shuffle", on ? "1" : "0"); } catch { /* fine */ }
+  if (on && player.current && !player.jamHost) {  // what's still to come plays in a random order
+    player.unshuffled = player.list;
+    player.list = [...player.list.slice(0, player.index + 1), ...shuffle(player.list.slice(player.index + 1))];
+  } else if (!on && player.unshuffled && player.current) {  // back to the list's own order, from this song
+    const at = player.unshuffled.indexOf(player.current);
+    if (at >= 0) { player.list = player.unshuffled; player.index = at; }
+    player.unshuffled = null;
+  }
+  forgetPreload(); sendState(true); upnext.sig = ""; renderUpnext(); paintModes();
+}
+function setRepeat(mode) {
+  player.repeat = mode;
+  try { localStorage.setItem("repeat", mode); } catch { /* fine */ }
+  forgetPreload(); sendState(true); paintModes();
+}
+// The spare audio element may hold a song that's no longer next.
+function forgetPreload() {
+  const spare = audios.find((a) => a !== audio);
+  if (spare.dataset.key) { spare.removeAttribute("src"); spare.dataset.key = ""; spare.load(); }
+}
+// Shuffle / repeat buttons show this PC's modes, or the active device's while it plays elsewhere.
+function paintModes() {
+  const d = elsewhere();
+  const st = d ? (d.state || {}) : null;
+  const sh = st ? !!st.shuffle : player.shuffle;
+  const rp = st ? (st.repeat || "off") : player.repeat;
+  const b = $("btn-shuffle"), r = $("btn-repeat");
+  b.classList.toggle("on", sh); b.setAttribute("aria-pressed", String(sh));
+  b.title = sh ? "Shuffle: on" : "Shuffle: off";
+  r.classList.toggle("on", rp !== "off"); r.setAttribute("aria-pressed", String(rp !== "off"));
+  r.title = { off: "Repeat: off", all: "Repeat: the whole list", one: "Repeat: this song" }[rp];
+  r.replaceChildren(icon(rp === "one" ? "repeatOne" : "repeat"));
+}
+const NEXT_REPEAT = { off: "all", all: "one", one: "off" };
+$("btn-shuffle").replaceChildren(icon("shuffle"));
+$("btn-shuffle").addEventListener("click", () => {
+  const d = elsewhere();
+  if (d) return control({ action: "shuffle", on: !(d.state && d.state.shuffle) });
+  setShuffle(!player.shuffle);
+  toast(player.shuffle ? "Shuffle on" : "Shuffle off");
+});
+$("btn-repeat").addEventListener("click", () => {
+  const d = elsewhere();
+  if (d) return control({ action: "repeat", mode: NEXT_REPEAT[(d.state && d.state.repeat) || "off"] });
+  setRepeat(NEXT_REPEAT[player.repeat]);
+  toast({ off: "Repeat off", all: "Repeating the whole list", one: "Repeating this song" }[player.repeat]);
+});
 
 // --- never-ending discovery play (explore.py) ----------------------------------------------------
 async function endlessBatch(count) {
@@ -1735,6 +1800,7 @@ applyEq();
 // Near the end of a song: load the next one in the spare element.
 function preloadNext() {
   if (elsewhere() || !player.current || !audio.duration || audio.duration - audio.currentTime > 25) return;
+  if (player.repeat === "one") return;
   const n = nextPlayable(player.index);
   const t = player.list[n];
   const spare = audios.find((a) => a !== audio);
@@ -1807,7 +1873,7 @@ function paintBar() {
     showTime(nowPos(st) / 1000, (st.duration_ms || 0) / 1000, !!st.playing);
     if (document.activeElement !== $("volume")) $("volume").value = Math.round((st.volume ?? 1) * 100);
     document.querySelectorAll("tr[data-track]").forEach((r) => r.classList.toggle("playing", !!s && Number(r.dataset.track) === s.track_id));
-    paintThumbs(); renderUpnext();
+    paintThumbs(); paintModes(); renderUpnext();
     return;
   }
   const t = player.current;
@@ -1816,7 +1882,7 @@ function paintBar() {
   if (document.activeElement !== $("volume")) { $("volume").value = Math.round(player.vol * 100); fill($("volume")); }
   paintNowPlaying();
   document.querySelectorAll("tr[data-track]").forEach((r) => r.classList.toggle("playing", !!t && Number(r.dataset.track) === t.id));
-  paintThumbs(); renderUpnext();
+  paintThumbs(); paintModes(); renderUpnext();
 }
 setInterval(() => { if (elsewhere()) paintBar(); }, 500);
 
@@ -1833,7 +1899,8 @@ $("btn-play").addEventListener("click", () => {
 });
 $("btn-next").addEventListener("click", () => control({ action: "next" }) || playAt(nextPlayable(player.index)));
 $("btn-prev").addEventListener("click", () => control({ action: "previous" })
-  || (audio.currentTime > 3 ? (audio.currentTime = 0) : playAt(player.index - 1)));
+  || (audio.currentTime > 3 ? (audio.currentTime = 0)
+    : playAt(player.index > 0 ? player.index - 1 : player.repeat === "all" ? player.list.length - 1 : 0)));
 $("btn-addpl").addEventListener("click", () => {
   const d = elsewhere();
   const st = d && d.state;
@@ -1847,6 +1914,12 @@ onAudio("pause", () => { if (!elsewhere()) paintBar(); });
 onAudio("ended", () => {
   reportPlay();
   if (sleepAtSongEnd()) return;
+  if (player.repeat === "one" && player.current) {
+    player.counted = false; heard = 0; lastTick = null; startedAt = Date.now() / 1000;
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+    return;
+  }
   playAt(nextPlayable(player.index));
 });
 onAudio("timeupdate", () => {
@@ -1893,7 +1966,8 @@ function myState() {
   const on = !!player.current;
   return { playing: on && !audio.paused, position_ms: Math.round(audio.currentTime * 1000),
     duration_ms: Math.round((audio.duration || 0) * 1000) || null, volume: player.vol,
-    index: on ? player.index : -1, queue: on ? player.list.map(songOut) : [] };
+    index: on ? player.index : -1, queue: on ? player.list.map(songOut) : [],
+    shuffle: player.shuffle, repeat: player.repeat };
 }
 function remoteSend(msg) {
   if (remote.ws && remote.ws.readyState === WebSocket.OPEN) remote.ws.send(JSON.stringify(msg));
@@ -1938,16 +2012,24 @@ function runCommand(c, from) {
     case "previous": if (audio.currentTime > 3) audio.currentTime = 0; else playAt(player.index - 1); break;
     case "seek": audio.currentTime = c.position_ms / 1000; break;
     case "volume": player.vol = c.value; applyVolume(); sendState(true); break;
+    case "shuffle": setShuffle(!!c.on); break;
+    case "repeat": setRepeat(c.mode); break;
     case "queue": {  // Up next edited on another device: new list around the song playing here
       if (!player.current || !c.queue[c.index]) break;
       const list = c.queue.map(remoteTrack);
       list[c.index] = player.current;
-      player.list = list; player.index = c.index;
+      player.list = list; player.index = c.index; player.unshuffled = null;
       sendState(true); upnext.sig = ""; renderUpnext();
       break;
     }
     case "jump": case "load": {
-      if (c.action === "load") player.list = c.queue.map(remoteTrack);
+      if (c.action === "load") {
+        player.list = c.queue.map(remoteTrack); player.unshuffled = null;
+        if (player.shuffle && player.list.length > 1) {  // shuffle is on here: what follows plays in a random order
+          player.unshuffled = player.list;
+          player.list = [...player.list.slice(0, c.index + 1), ...shuffle(player.list.slice(c.index + 1))];
+        }
+      }
       playAt(c.index);
       const pos = c.position_ms / 1000;
       audio.addEventListener("loadedmetadata", () => {
@@ -2105,6 +2187,11 @@ function skipNow() {
 function nextPlayable(from) {
   let i = from + 1;
   while (i < player.list.length && banned(player.list[i])) i++;
+  if (i >= player.list.length && player.repeat === "all" && !player.endless && !player.jamHost) {
+    i = 0;  // repeating the list: back to the start
+    while (i <= from && banned(player.list[i])) i++;
+    if (i > from) return player.list.length;  // everything else is banned
+  }
   return i;
 }
 
@@ -2250,7 +2337,7 @@ function queueNow() {
 function setQueue(list, index) {
   const d = elsewhere();
   if (d) remoteSend({ type: "command", to: d.device, command: { action: "queue", queue: list.map(songOut), index } });
-  else { player.list = list; player.index = index; sendState(true); }
+  else { player.list = list; player.index = index; player.unshuffled = null; sendState(true); }
   upnext.sig = ""; renderUpnext();
 }
 function jumpTo(i) {

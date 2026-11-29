@@ -815,6 +815,15 @@ src/dielify/
   browser, phone + Google TV emulators. 247 tests.
 - **Published v0.9.14** (21 Nov; Josh: "Publish"; 247 tests; not yet tried by Josh): Android Auto shuffle + repeat,
   Premium lapse handling + Notifications + Clear failed, YouTube artist pages (all described above).
+- **Shuffle + repeat in the PC player bar (Josh, 29 Nov: "shouldnt they be obvious in the play bar?"; built, not
+  released):** the PC had no shuffle/repeat modes at all (only one-off Shuffle buttons on pages). Player bar: Shuffle left
+  of Previous, Repeat (off -> all -> one) right of Next, lit + dot when on, remembered in localStorage. Shuffle on =
+  the songs still to come in a random order (player.unshuffled keeps the list's own order; off goes back to it from the
+  song playing); a list started while shuffle is on plays the picked song first. Up next edits / lists from other
+  devices forget the old order. Repeat all wraps Next/Previous (not endless / Jam host); repeat one replays (counts as a
+  play). Remote: actions shuffle {on} / repeat {mode}, states carry shuffle + repeat; the bar shows and changes the
+  active device's modes; phone reports + obeys them, RemoteDevicePlayer exposes them (phone Now playing / Android Auto
+  buttons change the PC's). Checked: PC in the browser, phone emulator both ways. 248 tests.
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

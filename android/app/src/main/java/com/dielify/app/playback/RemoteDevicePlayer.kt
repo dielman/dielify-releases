@@ -30,6 +30,8 @@ class RemoteDevicePlayer(private val remote: RemoteClient) : SimpleBasePlayer(Lo
     private var positionMs = 0L
     private var positionAt = SystemClock.elapsedRealtime()
     private var volume = 1f
+    private var shuffle = false
+    private var repeat = Player.REPEAT_MODE_OFF
 
     /** New report from the device (or a different device became active). */
     fun update(d: RemoteDevice?) {
@@ -42,6 +44,8 @@ class RemoteDevicePlayer(private val remote: RemoteClient) : SimpleBasePlayer(Lo
             positionMs = remote.positionOf(d)
             positionAt = SystemClock.elapsedRealtime()
             volume = st.volume
+            shuffle = st.shuffle
+            repeat = when (st.repeat) { "all" -> REPEAT_MODE_ALL; "one" -> REPEAT_MODE_ONE; else -> REPEAT_MODE_OFF }
         } else {
             items = emptyList(); playing = false; index = -1; positionMs = 0
         }
@@ -64,6 +68,7 @@ class RemoteDevicePlayer(private val remote: RemoteClient) : SimpleBasePlayer(Lo
             COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM, COMMAND_SEEK_TO_MEDIA_ITEM, COMMAND_SEEK_TO_DEFAULT_POSITION,
             COMMAND_SEEK_BACK, COMMAND_SEEK_FORWARD,
             COMMAND_SET_VOLUME, COMMAND_GET_VOLUME,
+            COMMAND_SET_SHUFFLE_MODE, COMMAND_SET_REPEAT_MODE,
             COMMAND_SET_MEDIA_ITEM, COMMAND_CHANGE_MEDIA_ITEMS,
             COMMAND_GET_TIMELINE, COMMAND_GET_CURRENT_MEDIA_ITEM, COMMAND_GET_METADATA,
         ).build()
@@ -80,6 +85,8 @@ class RemoteDevicePlayer(private val remote: RemoteClient) : SimpleBasePlayer(Lo
             .setPlayWhenReady(playing, PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
             .setPlaybackState(if (playlist.isEmpty()) STATE_IDLE else STATE_READY)
             .setVolume(volume)
+            .setShuffleModeEnabled(shuffle)
+            .setRepeatMode(repeat)
         if (index >= 0) {
             b.setCurrentMediaItemIndex(index)
             b.setContentPositionMs { now() }
@@ -110,6 +117,17 @@ class RemoteDevicePlayer(private val remote: RemoteClient) : SimpleBasePlayer(Lo
         if (mediaItemIndex in items.indices) index = mediaItemIndex
         this.positionMs = pos; positionAt = SystemClock.elapsedRealtime()
         return send(c)
+    }
+
+    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
+        shuffle = shuffleModeEnabled
+        return send(RemoteCommand("shuffle", on = shuffleModeEnabled))
+    }
+
+    override fun handleSetRepeatMode(repeatMode: Int): ListenableFuture<*> {
+        repeat = repeatMode
+        val mode = when (repeatMode) { REPEAT_MODE_ALL -> "all"; REPEAT_MODE_ONE -> "one"; else -> "off" }
+        return send(RemoteCommand("repeat", mode = mode))
     }
 
     override fun handleSetVolume(volume: Float): ListenableFuture<*> {

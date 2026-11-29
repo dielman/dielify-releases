@@ -261,6 +261,11 @@ main > button:first-child + :not(.hero) { margin-top: 52px; }
 .controls button { width: 36px; height: 36px; border-radius: 50%; padding: 0; display: inline-flex;
   align-items: center; justify-content: center; background: none; color: var(--muted); }
 .controls button:hover { color: var(--text); background: none; }
+.controls button.mode { position: relative; width: 32px; height: 32px; }
+.controls button.mode .ico { width: 18px; height: 18px; }
+.controls button.mode.on { color: var(--accent); }
+.controls button.mode.on::after { content: ""; position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px;
+  margin-left: -2px; border-radius: 50%; background: var(--accent); }
 .controls .play, .controls .play:hover { background: var(--text); color: var(--bg); width: 40px; height: 40px; }
 .controls .play:hover { transform: scale(1.06); }
 .controls .play .ico { width: 24px; height: 24px; }
