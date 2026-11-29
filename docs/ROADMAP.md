@@ -331,7 +331,7 @@ Also owed from earlier releases: Josh hasn't yet confirmed on his devices most o
 
 - PC player bar: Shuffle and Repeat buttons (also control the phone / PC the music is playing on).
 
-## Next release (not published yet): Keeps working by itself (Josh, 29 Nov)
+## 0.9.16: Keeps working by itself (Josh, 29 Nov; published 29 Nov)
 
 On 25 Nov YouTube changed its player: every song that wasn't downloaded failed to play (shown on the phone as
 connection trouble), and the download queue had already stopped on 22 Nov. Josh: "Yt-dlp updating shouldn't mean

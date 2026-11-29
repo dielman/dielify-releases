@@ -136,7 +136,7 @@ src/dielify/
 | 6 | Android app | Find, request and listen on the road | **Done** 2026-11-08 — closed by Josh before the car test ("assume it works"); Android Auto untested |
 | 7 | Polish (scope set by Josh 8 Nov) | Backups to E:, signed phone release with in-app updates, download-next, playlists, music-video fix | **Done** 2026-11-08 — 0.6.0 published; phone self-update to be confirmed with the first Phase 8 release (Josh) |
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
-| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.11 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening | In progress: 0.9.15 published 29 Nov; next 1.0.0 |
+| 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.11 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening | In progress: 0.9.16 published 29 Nov; next 1.0.0 |
 
 ## Current status
 
@@ -870,6 +870,11 @@ src/dielify/
   (yt-dlp always); requires_python checked. (7) A clean quit counts as a good start. Frozen start-up checks
   (build/frozen_checks.sh): older leftover dropped, newer kept, 2 failed starts -> previous, DIELIFY_NO_DEPS,
   damaged state, missing folder: all OK.
+
+- **Published v0.9.16** (29 Nov; Josh: "Publish"; 267 tests; installer 98 MB, APK 8.8 MB; not yet tried by Josh):
+  yt-dlp 2026.11.23, self-updating YouTube parts (deps.py), Settings > Maintenance, queue safety nets, phone skips
+  songs the PC can't send (all described above). Josh's PC still runs 0.9.15 with the queue stopped since 22 Nov:
+  the update (or any restart) starts it again, now on the fixed yt-dlp.
 
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
