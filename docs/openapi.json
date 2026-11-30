@@ -4637,6 +4637,460 @@
         }
       }
     },
+    "/api/books/stats": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Listening Stats",
+        "description": "Your audiobook listening (kept apart from music stats).",
+        "operationId": "listening_stats_api_books_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookStats"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/author": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Author Page",
+        "description": "An author's books on your shelf, their series, and their bio + photo (looked up by name in the background).",
+        "operationId": "author_page_api_books_author_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/author/photo": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Author Photo",
+        "operationId": "author_photo_api_books_author_photo_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "image/*": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/collections": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "List Collections",
+        "description": "Your collections (your own groups of books, in your order).",
+        "operationId": "list_collections_api_books_collections_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CollectionSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Collections Api Books Collections Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "New Collection",
+        "operationId": "new_collection_api_books_collections_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/collections/{cid}": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Get Collection",
+        "operationId": "get_collection_api_books_collections__cid__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Change Collection",
+        "operationId": "change_collection_api_books_collections__cid__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Delete Collection",
+        "description": "Delete the collection (never its books).",
+        "operationId": "delete_collection_api_books_collections__cid__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/collections/{cid}/books": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Add To Collection",
+        "operationId": "add_to_collection_api_books_collections__cid__books_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionBooks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/collections/{cid}/books/{book_id}": {
+      "delete": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Remove From Collection",
+        "operationId": "remove_from_collection_api_books_collections__cid__books__book_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Cid"
+            }
+          },
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/series": {
       "get": {
         "tags": [
@@ -5260,6 +5714,170 @@
             "schema": {
               "type": "string",
               "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/bookmarks": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Add Bookmark",
+        "description": "A bookmark at a place in the book, with a note (yours only).",
+        "operationId": "add_bookmark_api_books__book_id__bookmarks_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bookmark"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/bookmarks/{mark_id}": {
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Change Bookmark",
+        "operationId": "change_bookmark_api_books__book_id__bookmarks__mark_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          },
+          {
+            "name": "mark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mark Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookmarkChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Remove Bookmark",
+        "operationId": "remove_bookmark_api_books__book_id__bookmarks__mark_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          },
+          {
+            "name": "mark_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Mark Id"
             }
           }
         ],
@@ -7497,6 +8115,63 @@
         ],
         "title": "ArtistList"
       },
+      "AuthorPage": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "photo_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Url"
+          },
+          "looked_up": {
+            "type": "boolean",
+            "title": "Looked Up",
+            "description": "False = not looked up yet (it will be, soon)",
+            "default": false
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Books"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesSummary"
+            },
+            "type": "array",
+            "title": "Series"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "books",
+          "series"
+        ],
+        "title": "AuthorPage"
+      },
       "BlendIn": {
         "properties": {
           "on": {
@@ -7747,6 +8422,24 @@
               }
             ],
             "title": "Note"
+          },
+          "bookmarks": {
+            "items": {
+              "$ref": "#/components/schemas/Bookmark"
+            },
+            "type": "array",
+            "title": "Bookmarks",
+            "description": "Yours, in book order",
+            "default": []
+          },
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Collections",
+            "description": "Ids of your collections it's in",
+            "default": []
           }
         },
         "type": "object",
@@ -7785,12 +8478,30 @@
             "type": "array",
             "title": "Continue Listening"
           },
+          "continue_series": {
+            "items": {
+              "$ref": "#/components/schemas/ContinueSeries"
+            },
+            "type": "array",
+            "title": "Continue Series",
+            "description": "Series you've finished a book of, with the next one (not ones whose next book is already in Continue listening)",
+            "default": []
+          },
           "recently_added": {
             "items": {
               "$ref": "#/components/schemas/BookSummary"
             },
             "type": "array",
             "title": "Recently Added"
+          },
+          "finished": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Finished",
+            "description": "Your Finished shelf, last finished first",
+            "default": []
           },
           "books": {
             "items": {
@@ -7805,6 +8516,14 @@
             },
             "type": "array",
             "title": "Series"
+          },
+          "collections": {
+            "items": {
+              "$ref": "#/components/schemas/CollectionSummary"
+            },
+            "type": "array",
+            "title": "Collections",
+            "default": []
           },
           "needs_match": {
             "type": "integer",
@@ -7821,6 +8540,87 @@
           "needs_match"
         ],
         "title": "BookShelf"
+      },
+      "BookStats": {
+        "properties": {
+          "total_s": {
+            "type": "number",
+            "title": "Total S"
+          },
+          "today_s": {
+            "type": "number",
+            "title": "Today S"
+          },
+          "week_s": {
+            "type": "number",
+            "title": "Week S",
+            "description": "The last 7 days, today included"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayTime"
+            },
+            "type": "array",
+            "title": "Days",
+            "description": "The last 30 days, oldest first"
+          },
+          "weekdays": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Weekdays",
+            "description": "Monday first"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/BookTime"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "Most listened first"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ListenSession"
+            },
+            "type": "array",
+            "title": "Sessions",
+            "description": "The latest first"
+          },
+          "sessions_count": {
+            "type": "integer",
+            "title": "Sessions Count"
+          },
+          "finished_count": {
+            "type": "integer",
+            "title": "Finished Count"
+          },
+          "finished_this_year": {
+            "type": "integer",
+            "title": "Finished This Year"
+          },
+          "streak_days": {
+            "type": "integer",
+            "title": "Streak Days",
+            "description": "Days in a row with some listening (up to today or yesterday)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_s",
+          "today_s",
+          "week_s",
+          "days",
+          "weekdays",
+          "books",
+          "sessions",
+          "sessions_count",
+          "finished_count",
+          "finished_this_year",
+          "streak_days"
+        ],
+        "title": "BookStats"
       },
       "BookSummary": {
         "properties": {
@@ -7923,6 +8723,36 @@
             "type": "string",
             "title": "Match State",
             "description": "none | auto | picked | needs | nomatch | kept"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres",
+            "default": []
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
           }
         },
         "type": "object",
@@ -7934,6 +8764,103 @@
           "match_state"
         ],
         "title": "BookSummary"
+      },
+      "BookTime": {
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/BookSummary"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "book",
+          "seconds"
+        ],
+        "title": "BookTime"
+      },
+      "Bookmark": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "position_s": {
+            "type": "number",
+            "title": "Position S"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": ""
+          },
+          "created_at": {
+            "type": "number",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position_s",
+          "created_at"
+        ],
+        "title": "Bookmark"
+      },
+      "BookmarkChange": {
+        "properties": {
+          "position_s": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 500000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position S"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "BookmarkChange"
+      },
+      "BookmarkIn": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "maximum": 500000.0,
+            "minimum": 0.0,
+            "title": "Position S"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_s"
+        ],
+        "title": "BookmarkIn"
       },
       "Candidate": {
         "properties": {
@@ -8267,6 +9194,215 @@
           "tracks"
         ],
         "title": "Collection"
+      },
+      "CollectionBooks": {
+        "properties": {
+          "books": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Books"
+          }
+        },
+        "type": "object",
+        "required": [
+          "books"
+        ],
+        "title": "CollectionBooks"
+      },
+      "CollectionChange": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order",
+            "description": "Book ids in their new order"
+          }
+        },
+        "type": "object",
+        "title": "CollectionChange"
+      },
+      "CollectionIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Description",
+            "default": ""
+          },
+          "books": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Books",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CollectionIn"
+      },
+      "CollectionPage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Books"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "books"
+        ],
+        "title": "CollectionPage"
+      },
+      "CollectionSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "books": {
+            "type": "integer",
+            "title": "Books"
+          },
+          "book_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Book Ids",
+            "description": "In the collection's order (only books you can see)",
+            "default": []
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "books"
+        ],
+        "title": "CollectionSummary"
+      },
+      "ContinueSeries": {
+        "properties": {
+          "series": {
+            "$ref": "#/components/schemas/SeriesSummary"
+          },
+          "book": {
+            "$ref": "#/components/schemas/BookSummary",
+            "description": "The next book: the first one you haven't finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "series",
+          "book"
+        ],
+        "title": "ContinueSeries"
+      },
+      "DayTime": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "seconds"
+        ],
+        "title": "DayTime"
       },
       "Decision": {
         "properties": {
@@ -10024,6 +11160,55 @@
         ],
         "title": "LinkIn"
       },
+      "ListenSession": {
+        "properties": {
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None = a book you can't see any more"
+          },
+          "device": {
+            "type": "string",
+            "title": "Device",
+            "default": ""
+          },
+          "started_at": {
+            "type": "number",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "number",
+            "title": "Ended At"
+          },
+          "listened_s": {
+            "type": "number",
+            "title": "Listened S"
+          },
+          "start_pos": {
+            "type": "number",
+            "title": "Start Pos"
+          },
+          "end_pos": {
+            "type": "number",
+            "title": "End Pos"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "ended_at",
+          "listened_s",
+          "start_pos",
+          "end_pos"
+        ],
+        "title": "ListenSession"
+      },
       "LoginRequest": {
         "properties": {
           "username": {
@@ -11336,6 +12521,21 @@
             ],
             "title": "Finished",
             "description": "Mark finished / not finished (otherwise worked out)"
+          },
+          "listened_s": {
+            "type": "number",
+            "maximum": 600.0,
+            "minimum": 0.0,
+            "title": "Listened S",
+            "description": "Seconds really listened since the last save (listening stats)",
+            "default": 0
+          },
+          "device": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Device",
+            "description": "Which device (stats: sessions per device)",
+            "default": ""
           }
         },
         "type": "object",

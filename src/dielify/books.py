@@ -754,6 +754,8 @@ def remove_book(bid: str) -> None:
             conn.execute(f"DELETE FROM {t} WHERE {'id' if t == 'books' else 'book_id'} = ?", (bid,))
         conn.execute("DELETE FROM book_shelf WHERE book_id = ?", (bid,))
         conn.execute("DELETE FROM book_progress WHERE book_id = ?", (bid,))
+    from . import booklog
+    booklog.forget_book(bid)
     (covers_dir() / f"{bid}.jpg").unlink(missing_ok=True)
     (covers_dir() / f"{bid}-m.jpg").unlink(missing_ok=True)
 
@@ -791,6 +793,11 @@ class Worker:
                 self.matcher.match_pending()
             except Exception:  # noqa: BLE001
                 log.exception("Books: matching failed")
+            try:  # authors' bios and photos (step 2); only with the server's matcher, never in tests
+                from . import bookauthors
+                bookauthors.refresh(bookauthors.all_author_names())
+            except Exception:  # noqa: BLE001
+                log.exception("Books: author lookups failed")
 
     def _run(self) -> None:
         self._stop.wait(20)

@@ -442,6 +442,53 @@ CREATE TABLE IF NOT EXISTS book_progress (
     updated_at  REAL NOT NULL,
     PRIMARY KEY (profile, book_id)
 );
+-- Audiobooks step 2 (booklog.py, bookauthors.py): bookmarks, listening sessions (kept apart from music plays),
+-- collections (a person's own groups of books, in order) and author bios / photos (Audnexus, by name).
+CREATE TABLE IF NOT EXISTS book_bookmarks (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    book_id    TEXT NOT NULL,
+    position_s REAL NOT NULL,
+    note       TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS book_bookmarks_by ON book_bookmarks (profile, book_id);
+CREATE TABLE IF NOT EXISTS book_sessions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    book_id    TEXT NOT NULL,
+    device     TEXT NOT NULL DEFAULT '',
+    started_at REAL NOT NULL,
+    ended_at   REAL NOT NULL,
+    listened_s REAL NOT NULL DEFAULT 0,
+    start_pos  REAL NOT NULL DEFAULT 0,
+    end_pos    REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS book_sessions_by ON book_sessions (profile, ended_at);
+CREATE TABLE IF NOT EXISTS book_collections (
+    id          TEXT PRIMARY KEY,
+    profile     TEXT NOT NULL COLLATE NOCASE,
+    name        TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at  REAL NOT NULL,
+    updated_at  REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS book_collection_items (
+    collection_id TEXT NOT NULL,
+    book_id       TEXT NOT NULL,
+    pos           INTEGER NOT NULL,
+    added_at      REAL NOT NULL,
+    PRIMARY KEY (collection_id, book_id)
+);
+CREATE TABLE IF NOT EXISTS book_authors (
+    key         TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    asin        TEXT,
+    description TEXT,
+    photo       TEXT,
+    found       INTEGER NOT NULL DEFAULT 0,
+    looked_at   REAL NOT NULL
+);
 
 -- Is the YouTube account still Premium (premium.py)? premium NULL = not known yet.
 CREATE TABLE IF NOT EXISTS premium_state (
@@ -638,7 +685,8 @@ def signin_of(profile: str) -> str:
 
 # Tables with one row set per person (removing a person clears these; files stay).
 _PERSON_TABLES = ("library_items", "stars", "plays", "playlists", "ratings", "explore_songs",
-                  "discovery_lists", "taste_out", "follows", "prefs", "book_shelf", "book_progress")
+                  "discovery_lists", "taste_out", "follows", "prefs", "book_shelf", "book_progress",
+                  "book_bookmarks", "book_sessions", "book_collections")
 
 
 def forget_person(profile: str) -> None:
@@ -648,6 +696,7 @@ def forget_person(profile: str) -> None:
     with connect() as conn:
         for table in _PERSON_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE profile = ?", (p,))
+        conn.execute("DELETE FROM book_collection_items WHERE collection_id NOT IN (SELECT id FROM book_collections)")
         conn.execute("UPDATE downloads SET status = 'cancelled', error = 'Person removed' "
                      "WHERE profile = ? AND status IN ('queued', 'downloading', 'processing')", (p,))
         conn.execute("DELETE FROM people WHERE profile = ?", (p,))

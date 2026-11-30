@@ -9,12 +9,13 @@ a kid's goes on their own shelf only.
 from __future__ import annotations
 
 import json
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import bookmatch, books
+from . import bookauthors, booklog, bookmatch, books
 from .custom_api import Session, _quiet, media_session, session
 from .library import people
 
@@ -46,6 +47,9 @@ class BookSummary(BaseModel):
     added_at: float
     explicit: bool | None = None
     match_state: str = Field(description="none | auto | picked | needs | nomatch | kept")
+    genres: list[str] = []
+    year: str | None = None
+    finished_at: float | None = None
 
 
 class SeriesSummary(BaseModel):
@@ -56,11 +60,29 @@ class SeriesSummary(BaseModel):
     next_book: str | None = Field(None, description="The first book you haven't finished")
 
 
+class ContinueSeries(BaseModel):
+    series: SeriesSummary
+    book: BookSummary = Field(description="The next book: the first one you haven't finished")
+
+
+class CollectionSummary(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    books: int
+    book_ids: list[str] = Field([], description="In the collection's order (only books you can see)")
+    cover_url: str | None = None
+
+
 class BookShelf(BaseModel):
     continue_listening: list[BookSummary]
+    continue_series: list[ContinueSeries] = Field([], description="Series you've finished a book of, with the next one "
+                                                  "(not ones whose next book is already in Continue listening)")
     recently_added: list[BookSummary]
+    finished: list[BookSummary] = Field([], description="Your Finished shelf, last finished first")
     books: list[BookSummary]
     series: list[SeriesSummary]
+    collections: list[CollectionSummary] = []
     needs_match: int = Field(description="Books waiting for someone to pick the right match (you can fix)")
 
 
@@ -101,6 +123,23 @@ class Candidate(BaseModel):
     fields: list[str] = Field([], description="What taking it changes, unless you choose otherwise")
 
 
+class Bookmark(BaseModel):
+    id: int
+    position_s: float
+    note: str = ""
+    created_at: float
+
+
+class BookmarkIn(BaseModel):
+    position_s: float = Field(ge=0, le=500_000)
+    note: str = Field("", max_length=2000)
+
+
+class BookmarkChange(BaseModel):
+    position_s: float | None = Field(None, ge=0, le=500_000)
+    note: str | None = Field(None, max_length=2000)
+
+
 class BookPage(BaseModel):
     book: BookSummary
     description: str | None = None
@@ -118,6 +157,8 @@ class BookPage(BaseModel):
     shared_with: list[Person] = Field([], description="Who it's for (only for people who can change it)")
     file_details: dict = Field({}, description="What the files themselves say (for 'Use my file's details')")
     note: str | None = None
+    bookmarks: list[Bookmark] = Field([], description="Yours, in book order")
+    collections: list[str] = Field([], description="Ids of your collections it's in")
 
 
 class SeriesPage(BaseModel):
@@ -129,6 +170,8 @@ class SeriesPage(BaseModel):
 class ProgressIn(BaseModel):
     position_s: float = Field(0, ge=0, le=500_000)
     finished: bool | None = Field(None, description="Mark finished / not finished (otherwise worked out)")
+    listened_s: float = Field(0, ge=0, le=600, description="Seconds really listened since the last save (listening stats)")
+    device: str = Field("", max_length=60, description="Which device (stats: sessions per device)")
 
 
 class BookProgressOut(BaseModel):
@@ -171,6 +214,72 @@ class MatchIn(BaseModel):
 
 class ShelfIn(BaseModel):
     people: list[str] = Field(max_length=50, description="Who it's for (names); empty = nobody's shelf")
+
+
+class AuthorPage(BaseModel):
+    name: str
+    description: str | None = None
+    photo_url: str | None = None
+    looked_up: bool = Field(False, description="False = not looked up yet (it will be, soon)")
+    books: list[BookSummary]
+    series: list[SeriesSummary]
+
+
+class BookTime(BaseModel):
+    book: BookSummary
+    seconds: float
+
+
+class DayTime(BaseModel):
+    day: str
+    seconds: float
+
+
+class ListenSession(BaseModel):
+    book: BookSummary | None = Field(None, description="None = a book you can't see any more")
+    device: str = ""
+    started_at: float
+    ended_at: float
+    listened_s: float
+    start_pos: float
+    end_pos: float
+
+
+class BookStats(BaseModel):
+    total_s: float
+    today_s: float
+    week_s: float = Field(description="The last 7 days, today included")
+    days: list[DayTime] = Field(description="The last 30 days, oldest first")
+    weekdays: list[float] = Field(description="Monday first")
+    books: list[BookTime] = Field(description="Most listened first")
+    sessions: list[ListenSession] = Field(description="The latest first")
+    sessions_count: int
+    finished_count: int
+    finished_this_year: int
+    streak_days: int = Field(description="Days in a row with some listening (up to today or yesterday)")
+
+
+class CollectionIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field("", max_length=2000)
+    books: list[str] = Field([], max_length=500)
+
+
+class CollectionChange(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=2000)
+    order: list[str] | None = Field(None, max_length=1000, description="Book ids in their new order")
+
+
+class CollectionBooks(BaseModel):
+    books: list[str] = Field(min_length=1, max_length=500)
+
+
+class CollectionPage(BaseModel):
+    id: str
+    name: str
+    description: str = ""
+    books: list[BookSummary]
 
 
 class ImportStart(BaseModel):
@@ -216,7 +325,13 @@ def _summary(r: dict, prog: dict | None = None) -> BookSummary:
         position_s=p.get("position_s") or r.get("position_s") or 0,
         finished=bool(p.get("finished") if p else r.get("finished")),
         listened_at=p.get("updated_at") or r.get("listened_at"), added_at=r.get("shelved_at") or r["added_at"],
-        explicit=d.get("explicit"), match_state=r["match_state"])
+        explicit=d.get("explicit"), match_state=r["match_state"], genres=d.get("genres") or [],
+        year=str(d["year"]) if d.get("year") else None, finished_at=_finished_at(r, p))
+
+
+def _finished_at(r: dict, p: dict) -> float | None:
+    src = p if p else r
+    return src.get("finished_at") if src.get("finished") else None
 
 
 def _can_edit(s: Session, r: dict) -> bool:
@@ -256,7 +371,9 @@ def _page(s: Session, r: dict, note: str | None = None) -> BookPage:
         files=[BookFile(idx=f["idx"], start_s=f["start_s"], duration_s=f["duration_s"],
                         stream_url=f"/api/books/{r['id']}/files/{f['idx']}/stream") for f in books.files_of(r["id"])],
         matched_from=(chosen.get("matched") or {}).get("source"), can_edit=can, shared_with=shared,
-        file_details={k: v for k, v in json.loads(r.get("file_meta") or "{}").items() if k != "chapters"}, note=note)
+        file_details={k: v for k, v in json.loads(r.get("file_meta") or "{}").items() if k != "chapters"}, note=note,
+        bookmarks=[Bookmark(**b) for b in booklog.bookmarks(s.lib.profile, r["id"])],
+        collections=[c["id"] for c in booklog.collections(s.lib.profile) if r["id"] in c["books"]])
 
 
 def _visible_shelf(s: Session) -> list[dict]:
@@ -284,13 +401,147 @@ def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(sess
     for b in sums:
         for x in b.series:
             series.setdefault(x.name, []).append(b)
-    ser = []
+    ser, cser = [], []
     for name, bs in sorted(series.items(), key=lambda kv: kv[0].casefold()):
         bs = sorted(bs, key=lambda b: books.seq_value(next((x.seq for x in b.series if x.name == name), None)))
-        nxt = next((b.id for b in bs if not b.finished), None)
-        ser.append(SeriesSummary(name=name, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors, next_book=nxt))
+        nxt = next((b for b in bs if not b.finished), None)
+        sm = SeriesSummary(name=name, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
+                           next_book=nxt.id if nxt else None)
+        ser.append(sm)
+        if nxt is not None and nxt.position_s <= 0 and any(b.finished for b in bs):
+            last = max((b.finished_at or 0) for b in bs if b.finished)
+            cser.append((last, ContinueSeries(series=sm, book=nxt)))
+    cser = [c for _, c in sorted(cser, key=lambda x: -x[0])]
+    finished = sorted((b for b in sums if b.finished), key=lambda b: -(b.finished_at or 0))
     needs = sum(1 for r in rows if r["match_state"] == "needs" and _can_edit(s, r))
-    return BookShelf(continue_listening=cont, recently_added=recent, books=ordered, series=ser, needs_match=needs)
+    return BookShelf(continue_listening=cont, continue_series=cser, recently_added=recent, finished=finished,
+                     books=ordered, series=ser, collections=_collections(s, {b.id: b for b in sums}), needs_match=needs)
+
+
+def _collections(s: Session, seen: dict[str, BookSummary]) -> list[CollectionSummary]:
+    out = []
+    for c in booklog.collections(s.lib.profile):
+        ids = [b for b in c["books"] if b in seen]
+        out.append(CollectionSummary(id=c["id"], name=c["name"], description=c["description"], books=len(ids),
+                                     book_ids=ids, cover_url=seen[ids[0]].cover_url if ids else None))
+    return out
+
+
+def _seen(s: Session) -> dict[str, BookSummary]:
+    return {r["id"]: _summary(r) for r in _visible_shelf(s)}
+
+
+# --- step 2: stats, authors, collections ----------------------------------------------------------------
+
+@router.get("/stats", response_model=BookStats)
+def listening_stats(s: Session = Depends(session)) -> BookStats:
+    """Your audiobook listening (kept apart from music stats)."""
+    seen = _seen(s)
+    st = booklog.stats(s.lib.profile, set(seen))
+    return BookStats(
+        total_s=st["total_s"], today_s=st["today_s"], week_s=st["week_s"], days=[DayTime(**d) for d in st["days"]],
+        weekdays=st["weekdays"], books=[BookTime(book=seen[b["book_id"]], seconds=b["seconds"]) for b in st["books"]],
+        sessions=[ListenSession(book=seen.get(x["book_id"]), device=x["device"], started_at=x["started_at"],
+                                ended_at=x["ended_at"], listened_s=x["listened_s"], start_pos=x["start_pos"],
+                                end_pos=x["end_pos"]) for x in st["sessions"]],
+        sessions_count=st["sessions_count"], finished_count=st["finished_count"],
+        finished_this_year=st["finished_this_year"], streak_days=st["streak_days"])
+
+
+@router.get("/author", response_model=AuthorPage)
+def author_page(name: str = Query(min_length=1, max_length=300), s: Session = Depends(session)) -> AuthorPage:
+    """An author's books on your shelf, their series, and their bio + photo (looked up by name in the background)."""
+    k = bookauthors.key(name)
+    mine = [b for b in _seen(s).values() if any(bookauthors.key(a) == k for a in b.authors)]
+    if not mine:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Author not found")
+    real = next(a for a in mine[0].authors if bookauthors.key(a) == k)
+    mine.sort(key=lambda b: ((b.series[0].name.casefold() if b.series else "~" + b.title.casefold()),
+                             books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
+    ser: dict[str, list[BookSummary]] = {}
+    for b in mine:
+        for x in b.series:
+            ser.setdefault(x.name, []).append(b)
+    series = [SeriesSummary(name=n, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
+                            next_book=next((b.id for b in bs if not b.finished), None))
+              for n, bs in sorted(ser.items(), key=lambda kv: kv[0].casefold())]
+    i = bookauthors.info(real)
+    if i is None:
+        bookauthors.refresh_soon([real])
+    photo = bookauthors.photo_path(real)
+    return AuthorPage(name=real, description=(i or {}).get("description"), looked_up=i is not None,
+                      photo_url=f"/api/books/author/photo?name={quote(real)}&v={int((i or {}).get('looked_at') or 0)}"
+                      if photo else None, books=mine, series=series)
+
+
+@router.get("/author/photo", responses={200: {"content": {"image/*": {}}}})
+def author_photo(name: str = Query(min_length=1, max_length=300), s: Session = Depends(media_session)) -> Response:
+    p = bookauthors.photo_path(name)
+    if p is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No photo")
+    return FileResponse(p, headers={"Cache-Control": "max-age=86400"})
+
+
+def _collection_page(s: Session, cid: str) -> CollectionPage:
+    c = booklog.collection(s.lib.profile, cid)
+    if c is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Collection not found")
+    seen = _seen(s)
+    return CollectionPage(id=c["id"], name=c["name"], description=c["description"],
+                          books=[seen[b] for b in c["books"] if b in seen])
+
+
+def _check_books(s: Session, ids: list[str]) -> list[str]:
+    seen = _seen(s)
+    if any(b not in seen for b in ids):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Book not found")
+    return ids
+
+
+@router.get("/collections", response_model=list[CollectionSummary])
+def list_collections(s: Session = Depends(session)) -> list[CollectionSummary]:
+    """Your collections (your own groups of books, in your order)."""
+    return _collections(s, _seen(s))
+
+
+@router.post("/collections", response_model=CollectionPage, status_code=201)
+def new_collection(body: CollectionIn, s: Session = Depends(session)) -> CollectionPage:
+    cid = booklog.create_collection(s.lib.profile, body.name, body.description, _check_books(s, body.books))
+    return _collection_page(s, cid)
+
+
+@router.get("/collections/{cid}", response_model=CollectionPage)
+def get_collection(cid: str, s: Session = Depends(session)) -> CollectionPage:
+    return _collection_page(s, cid)
+
+
+@router.put("/collections/{cid}", response_model=CollectionPage)
+def change_collection(cid: str, body: CollectionChange, s: Session = Depends(session)) -> CollectionPage:
+    if not booklog.change_collection(s.lib.profile, cid, body.name, body.description, body.order):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Collection not found")
+    return _collection_page(s, cid)
+
+
+@router.delete("/collections/{cid}", status_code=204)
+def delete_collection(cid: str, s: Session = Depends(session)) -> Response:
+    """Delete the collection (never its books)."""
+    if not booklog.delete_collection(s.lib.profile, cid):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Collection not found")
+    return Response(status_code=204)
+
+
+@router.post("/collections/{cid}/books", response_model=CollectionPage)
+def add_to_collection(cid: str, body: CollectionBooks, s: Session = Depends(session)) -> CollectionPage:
+    if not booklog.add_to_collection(s.lib.profile, cid, _check_books(s, body.books)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Collection not found")
+    return _collection_page(s, cid)
+
+
+@router.delete("/collections/{cid}/books/{book_id}", response_model=CollectionPage)
+def remove_from_collection(cid: str, book_id: str, s: Session = Depends(session)) -> CollectionPage:
+    if not booklog.remove_from_collection(s.lib.profile, cid, book_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Collection not found")
+    return _collection_page(s, cid)
 
 
 @router.get("/series", response_model=SeriesPage)
@@ -466,7 +717,33 @@ def set_progress(book_id: str, body: ProgressIn, s: Session = Depends(session)) 
     """Your place in the book (players send it every few seconds and on pause), or mark it finished / not finished.
     The same place on every device."""
     _book(s, book_id)
-    return BookProgressOut(**books.save_progress(s.lib.profile, book_id, body.position_s, body.finished))
+    out = books.save_progress(s.lib.profile, book_id, body.position_s, body.finished)
+    if body.listened_s:
+        booklog.note_listening(s.lib.profile, book_id, body.listened_s, body.position_s, body.device)
+    return BookProgressOut(**out)
+
+
+@router.post("/{book_id}/bookmarks", response_model=Bookmark, status_code=201)
+def add_bookmark(book_id: str, body: BookmarkIn, s: Session = Depends(session)) -> Bookmark:
+    """A bookmark at a place in the book, with a note (yours only)."""
+    _book(s, book_id)
+    return Bookmark(**booklog.add_bookmark(s.lib.profile, book_id, body.position_s, body.note))
+
+
+@router.put("/{book_id}/bookmarks/{mark_id}", status_code=204)
+def change_bookmark(book_id: str, mark_id: int, body: BookmarkChange, s: Session = Depends(session)) -> Response:
+    _book(s, book_id)
+    if not booklog.change_bookmark(s.lib.profile, book_id, mark_id, body.note, body.position_s):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bookmark not found")
+    return Response(status_code=204)
+
+
+@router.delete("/{book_id}/bookmarks/{mark_id}", status_code=204)
+def remove_bookmark(book_id: str, mark_id: int, s: Session = Depends(session)) -> Response:
+    _book(s, book_id)
+    if not booklog.remove_bookmark(s.lib.profile, book_id, mark_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bookmark not found")
+    return Response(status_code=204)
 
 
 @router.delete("/{book_id}/progress", status_code=204)
