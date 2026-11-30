@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -15,7 +17,7 @@ router = APIRouter(prefix="/api/podcasts", tags=["podcasts"])
 
 
 class Show(BaseModel):
-    id: str = Field(description="YouTube Music podcast id (PL...)")
+    id: str = Field(description="YouTube Music podcast id (PL...), or rss-... for a show added by its RSS link")
     title: str
     author: str | None = None
     description: str | None = None
@@ -29,7 +31,7 @@ class ShowList(BaseModel):
 
 
 class Episode(BaseModel):
-    id: str = Field(description="The episode's video id")
+    id: str = Field(description="The episode's video id (rss-... for an RSS show's episode)")
     show_id: str
     title: str
     description: str | None = None
@@ -61,6 +63,10 @@ class Progress(BaseModel):
     played: bool | None = Field(None, description="Mark played / not played by hand (otherwise worked out)")
 
 
+class RssLink(BaseModel):
+    url: str = Field(min_length=4, max_length=2000, description="The podcast's RSS feed address")
+
+
 class ProgressOut(BaseModel):
     position_s: float
     duration_s: float | None
@@ -84,8 +90,12 @@ def _show_ok(f, title: str, author: str | None) -> bool:
     return f is None or f.why_not(None, title or "", [author] if author else []) is None
 
 
-def _episode_ok(f, e_id: str, title: str, author: str | None) -> bool:
-    return f is None or f.why_not(e_id, title or "", [author] if author else [], explicit=False) is None
+def _episode_ok(f, e_id: str, title: str, author: str | None, explicit=False) -> bool:
+    """RSS episodes carry the feed's own explicit mark; YouTube Music's carry none (not explicit)."""
+    return f is None or f.why_not(e_id, title or "", [author] if author else [], explicit=bool(explicit)) is None
+
+
+EPISODE_ID = re.compile(r"^[A-Za-z0-9_-]{6,40}$")
 
 
 def _stream_url(episode_id: str) -> str:
@@ -120,7 +130,7 @@ def new_episodes(s: Session = Depends(session)) -> NewEpisodes:
     """Episodes of your shows you haven't started, from the last two weeks (newest first)."""
     f = _filter(s)
     rows = [r for r in podcasts.new_episodes(s.lib.profile) if _show_ok(f, r["show_title"], r["show_author"])
-            and _episode_ok(f, r["id"], r["title"], r["show_author"])]
+            and _episode_ok(f, r["id"], r["title"], r["show_author"], r.get("explicit"))]
     have = podcasts.downloaded([r["id"] for r in rows], s.lib.store)
     out = [NewEpisode(
         episode=Episode(id=r["id"], show_id=r["show_id"], title=r["title"], description=r["description"],
@@ -143,15 +153,42 @@ def search_shows(q: str = Query(min_length=1, max_length=200), s: Session = Depe
                            for i in items if _show_ok(f, i.title, None)])
 
 
+@router.post("/rss", response_model=Show)
+def follow_rss(body: RssLink, request: Request, s: Session = Depends(session)) -> Show:
+    """Follow any podcast by its RSS feed link. Its episodes are the show's own audio files, downloaded straight
+    from the show's host (not through YouTube). Only internet addresses (not this PC or the home network)."""
+    from . import rss
+    c = _kid_controls(s)
+    if c and not c.youtube_search:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
+    try:
+        show = rss.fetch(body.url)
+    except rss.FeedError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    except Exception as e:  # noqa: BLE001 - network trouble
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't read that podcast feed. Try again in a moment.") from e
+    if not _show_ok(_filter(s), show["title"], show.get("author")):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
+    podcasts.remember_show(show)
+    podcasts.subscribe(s.lib.profile, show, True, youtube.call)
+    if getattr(request.app.state, "podcasts", None) is not None:
+        request.app.state.podcasts.kick()
+    return Show(id=show["id"], title=show["title"], author=show.get("author"), description=show.get("description"),
+                thumbnail=show.get("thumbnail"), subscribed=True)
+
+
 @router.get("/{show_id}", response_model=ShowPage)
 def show_page(show_id: str, s: Session = Depends(session)) -> ShowPage:
     """A show and its newest episodes (newest first), marked when they're on the PC."""
-    show = youtube.call(s.user.profile, "podcast", show_id, 100)
-    podcasts.remember_show(show)
+    try:
+        show = podcasts.load_show(show_id, youtube.call, s.user.profile, 100)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Podcast not found") from e
     f = _filter(s)
     if not _show_ok(f, show["title"], show["author"]):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
-    show = {**show, "episodes": [e for e in show["episodes"] if _episode_ok(f, e["video_id"], e["title"], show["author"])]}
+    show = {**show, "episodes": [e for e in show["episodes"]
+                                 if _episode_ok(f, e["video_id"], e["title"], show["author"], e.get("explicit"))]}
     have = podcasts.downloaded([e["video_id"] for e in show["episodes"]], s.lib.store)
     where = podcasts.progress(s.lib.profile, [e["video_id"] for e in show["episodes"]])
     return ShowPage(
@@ -171,6 +208,8 @@ def set_subscription(show_id: str, body: Subscription, request: Request, s: Sess
     """Follow or stop following a show (also on YouTube Music, except for kids accounts). Following one gets its
     newest episodes soon."""
     row = podcasts.show_row(show_id)
+    if row is None and podcasts.is_rss(show_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Podcast not found")
     show = dict(row) if row else youtube.call(s.user.profile, "podcast", show_id, 20)
     if body.subscribed and not _show_ok(_filter(s), show["title"], show.get("author")):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
@@ -194,20 +233,22 @@ def download_episode(episode_id: str, body: EpisodeDownload, request: Request, s
     """Keep an episode on the PC (Podcasts/<show>/). It shows in Downloads like a song."""
     e = podcasts.episode_row(episode_id)
     if e is None:
-        show = youtube.call(s.user.profile, "podcast", body.show_id, 100)
-        podcasts.remember_show(show)
+        try:
+            podcasts.load_show(body.show_id, youtube.call, s.user.profile, 100, fresh=True)
+        except ValueError as ex:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Podcast not found") from ex
         e = podcasts.episode_row(episode_id)
         if e is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "That episode isn't in the show any more")
     f = _filter(s)
     if not (_show_ok(f, e.get("show_title") or "", e.get("show_author"))
-            and _episode_ok(f, episode_id, e["title"], e.get("show_author"))):
+            and _episode_ok(f, episode_id, e["title"], e.get("show_author"), e.get("explicit"))):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
     if podcasts.file_of(episode_id, s.lib.profile):
         return {"already": True}
     from .downloads import EPISODE
     jobs = _queue(request).enqueue(s.lib.profile, [YTItem("video", episode_id, e["title"], [e.get("show_author") or ""],
-                                                         e.get("show_title"), explicit=False)],
+                                                         e.get("show_title"), explicit=bool(e.get("explicit")))],
                                    EPISODE, e.get("show_title") or "Podcast", s.user.name)
     return {"already": False, "download_id": jobs[0]["id"] if jobs else None}
 
@@ -216,18 +257,36 @@ def download_episode(episode_id: str, body: EpisodeDownload, request: Request, s
 def stream_episode(episode_id: str, request: Request, s: Session = Depends(media_session)) -> Response:
     """Play an episode: from the PC if it's downloaded, else streamed through the PC (nothing is downloaded)."""
     from . import ytstream
-    if not ytstream.VIDEO_ID.match(episode_id):
+    if not EPISODE_ID.match(episode_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Not an episode id")
+    e = podcasts.episode_row(episode_id)
     if s.kid:  # quiet hours, and what a parent blocked
         _quiet(s)
-        e = podcasts.episode_row(episode_id)
         f = _filter(s)
         if e is None or not (_show_ok(f, e.get("show_title") or "", e.get("show_author"))
-                             and _episode_ok(f, episode_id, e["title"], e.get("show_author"))):
+                             and _episode_ok(f, episode_id, e["title"], e.get("show_author"), e.get("explicit"))):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Not available in your account")
     path = podcasts.file_of(episode_id, s.lib.profile)
     if path is not None:
         return FileResponse(path, media_type=CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream"))
+    if e is not None and e.get("audio_url"):  # an RSS episode: relayed from the show's own host
+        from . import rss
+        hdr = {"Range": request.headers["range"]} if request.headers.get("range") else None
+        try:
+            upstream = rss.open_url(e["audio_url"], hdr)
+        except rss.FeedError as ex:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(ex)) from ex
+        except ytstream.requests.RequestException as ex:
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY,
+                                "Couldn't reach the podcast's host. Try again in a moment.") from ex
+        if upstream.status_code not in (200, 206):
+            upstream.close()
+            raise HTTPException(status.HTTP_502_BAD_GATEWAY,
+                                f"The podcast's host wouldn't send this episode (error {upstream.status_code})")
+        code, headers, body = ytstream.relay(upstream)
+        return StreamingResponse(body, status_code=code, media_type=e.get("mime") or "audio/mpeg", headers=headers)
+    if not ytstream.VIDEO_ID.match(episode_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Episode not found")
     cfg = settings_mod.load()
     resolve = lambda: youtube.call(s.user.profile, "stream_info", episode_id, cfg.quality, cfg.preferred_format)  # noqa: E731
     info = ytstream.cache.get(s.user.profile, episode_id, resolve)

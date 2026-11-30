@@ -509,12 +509,13 @@ def get_podcasts(ctx: Ctx) -> dict:
         author = [sh["author"]] if sh.get("author") else []
         if f is not None and f.why_not(None, sh["title"], author) is not None:
             continue
-        ch = _clean({"id": f"pc-{sh['id']}", "url": f"https://music.youtube.com/playlist?list={sh['id']}",
+        ch = _clean({"id": f"pc-{sh['id']}",
+                     "url": sh.get("feed_url") or f"https://music.youtube.com/playlist?list={sh['id']}",
                      "title": sh["title"], "description": sh.get("description"), "originalImageUrl": sh.get("thumbnail"),
                      "status": "completed"})
         if with_eps:
             ch["episode"] = [_episode(e, ctx.lib.store) for e in podcasts.episodes_of(sh["id"], 100)
-                             if f is None or f.why_not(e["id"], e["title"], author, explicit=False) is None]
+                             if f is None or f.why_not(e["id"], e["title"], author, explicit=bool(e.get("explicit"))) is None]
         channels.append(ch)
     return {"podcasts": {"channel": channels}}
 
@@ -544,7 +545,7 @@ def download_podcast_episode(ctx: Ctx) -> dict:
         raise ApiError(NOT_FOUND, "Episode not found")
     if podcasts.QUEUE is not None and not podcasts.file_of(vid, ctx.lib.profile):
         podcasts.QUEUE.enqueue(ctx.lib.profile, [YTItem("video", vid, e["title"], [e.get("show_author") or ""],
-                                                        e.get("show_title"), explicit=False)], EPISODE, e.get("show_title") or "Podcast",
+                                                        e.get("show_title"), explicit=bool(e.get("explicit")))], EPISODE, e.get("show_title") or "Podcast",
                                ctx.user.name)
     return {}
 
@@ -578,15 +579,27 @@ def delete_podcast_channel(ctx: Ctx) -> dict:
 
 @api("createPodcastChannel")
 def create_podcast_channel(ctx: Ctx) -> dict:
-    """Follow a show by its YouTube Music link (RSS links come in a later step)."""
+    """Follow a show by its YouTube Music link (with list=...) or by its RSS feed link."""
     import re
-    from . import podcasts
+    from . import podcasts, rss
     from .custom_api import youtube
-    m = re.search(r"list=([A-Za-z0-9_-]+)", ctx.p.need("url"))
-    if not m:
-        raise ApiError(GENERIC, "Dielify follows YouTube Music podcasts by their link (with list=...) for now")
-    show = youtube.call(ctx.user.profile, "podcast", m.group(1), 20)
+    url = ctx.p.need("url")
+    m = re.search(r"list=([A-Za-z0-9_-]+)", url) if "youtube.com" in url else None
+    if m:
+        show = youtube.call(ctx.user.profile, "podcast", m.group(1), 20)
+    else:
+        try:
+            show = rss.fetch(url)
+        except rss.FeedError as e:
+            raise ApiError(GENERIC, str(e)) from e
+        podcasts.remember_show(show)
+    if ctx.lib.role == "child":
+        from . import kids
+        if kids.KidFilter(ctx.lib.profile).why_not(None, show["title"], [show["author"]] if show.get("author") else []):
+            raise ApiError(GENERIC, "Not available in your account")
     podcasts.subscribe(ctx.lib.profile, show, True, youtube.call)
+    if podcasts.WORKER is not None:
+        podcasts.WORKER.kick()
     return {}
 
 

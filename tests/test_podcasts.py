@@ -237,3 +237,129 @@ def test_kids_get_the_same_rules_as_music(monkeypatch):
         # quiet hours: no episodes either
         controls(c, quiet_hours=True, quiet_from="00:00", quiet_to="23:59")
         assert c.get("/api/podcasts/episodes/ep000000001/stream", headers=kid).status_code == 403
+
+
+# --- step 6: podcasts by RSS link ----------------------------------------------------------------------
+
+FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel><title>Feed Show</title><itunes:author>Host Person</itunes:author><description>&lt;p&gt;About it&lt;/p&gt;</description>
+<itunes:image href="https://cdn.example.com/art.jpg"/>
+<item><title>Old one</title><guid>g1</guid><pubDate>Mon, 02 Nov 2026 10:00:00 +0000</pubDate>
+  <enclosure url="https://cdn.example.com/ep1.mp3" type="audio/mpeg" length="5"/><itunes:duration>1:02:03</itunes:duration></item>
+<item><title>New one</title><guid>g2</guid><pubDate>Fri, 27 Nov 2026 10:00:00 +0000</pubDate><itunes:explicit>yes</itunes:explicit>
+  <enclosure url="https://cdn.example.com/ep2.m4a" type="audio/x-m4a" length="5"/><itunes:duration>1500</itunes:duration></item>
+<item><title>No audio</title><guid>g3</guid></item>
+</channel></rss>"""
+
+
+class FakeResp:
+    def __init__(self, status, body=b"", headers=None):
+        self.status_code, self._body, self.headers = status, body, headers or {}
+
+    def iter_content(self, n):
+        yield self._body
+
+    def close(self):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+
+def fake_web(monkeypatch, audio=b"ID3fake-audio"):
+    from dielify import rss
+    seen = []
+
+    def get(url, headers=None, **kw):
+        seen.append((url, headers))
+        if url == "https://feeds.example.com/show":
+            return FakeResp(302, headers={"location": "https://feeds.example.com/show.xml"})
+        if url == "https://feeds.example.com/show.xml":
+            return FakeResp(200, FEED)
+        if url.startswith("https://cdn.example.com/"):
+            return FakeResp(206 if headers and headers.get("Range") else 200, audio, {"Content-Type": "audio/mpeg"})
+        return FakeResp(404)
+
+    def addr(host, port, **kw):
+        ip = "127.0.0.1" if host in ("localhost", "inside.example.com") else "93.184.215.14"
+        return [(None, None, None, None, (ip, port))]
+
+    monkeypatch.setattr(rss.requests, "get", get)
+    monkeypatch.setattr(rss.socket, "getaddrinfo", addr)
+    return seen
+
+
+def test_rss_feeds_parse_and_stay_on_the_internet(monkeypatch):
+    from dielify import rss
+    show = rss.parse("https://feeds.example.com/show.xml", FEED)
+    assert show["title"] == "Feed Show" and show["author"] == "Host Person" and show["description"] == "About it"
+    assert [e["title"] for e in show["episodes"]] == ["New one", "Old one"]  # newest first; no audio = left out
+    new, old = show["episodes"]
+    assert new["explicit"] and not old["explicit"] and old["duration_s"] == 3723 and new["duration_s"] == 1500
+    assert new["video_id"].startswith("rss-") and new["thumbnail"] == "https://cdn.example.com/art.jpg"
+    assert rss.ext_for(new["audio_url"], new["mime"]) == ".m4a" and rss.ext_for("https://x/y?z", "audio/mpeg") == ".mp3"
+    fake_web(monkeypatch)
+    for bad in ("http://localhost/feed", "https://inside.example.com/feed", "ftp://x.example.com/f"):
+        try:
+            rss.check_address(bad)
+            raise AssertionError(bad)
+        except rss.FeedError:
+            pass
+    try:
+        rss.parse("https://x", b"<html>not a feed</html>")
+        raise AssertionError
+    except rss.FeedError:
+        pass
+
+
+def test_follow_by_rss_link_play_and_download(monkeypatch):
+    seen = fake_web(monkeypatch)
+    with client(monkeypatch, FakeDownloader()) as c:
+        h = login(c)
+        r = c.post("/api/podcasts/rss", headers=h, json={"url": "feeds.example.com/show"})
+        assert r.status_code == 200, r.text
+        sid = r.json()["id"]
+        assert sid.startswith("rss-") and r.json()["subscribed"]
+        assert PodYT.calls == []  # not on YouTube Music
+        # a YouTube Music sync keeps it (it isn't YouTube's)
+        with connect() as conn:
+            conn.execute("UPDATE podcast_subs SET subscribed_at = subscribed_at - 7200")
+        podcasts.sync("josh", custom_api.youtube.call, force=True)
+        assert [s["id"] for s in c.get("/api/podcasts", headers=h).json()["shows"]] == [sid]
+        page = c.get(f"/api/podcasts/{sid}", headers=h).json()
+        assert [e["title"] for e in page["episodes"]] == ["New one", "Old one"]
+        ep = page["episodes"][0]["id"]
+        # streamed from the show's host, Range passed on
+        r = c.get(f"/api/podcasts/episodes/{ep}/stream", headers={**h, "Range": "bytes=0-"})
+        assert r.status_code == 206 and r.content == b"ID3fake-audio"
+        assert seen[-1][0] == "https://cdn.example.com/ep2.m4a" and seen[-1][1]["Range"] == "bytes=0-"
+        # downloaded straight from the host (not yt-dlp)
+        assert c.post(f"/api/podcasts/episodes/{ep}/download", headers=h, json={"show_id": sid}).status_code == 202
+        for _ in range(100):
+            if podcasts.file_of(ep, "josh"):
+                break
+            time.sleep(0.05)
+        path = podcasts.file_of(ep, "josh")
+        assert path and path.suffix == ".m4a" and path.read_bytes() == b"ID3fake-audio"
+        assert path.parent.name == "Feed Show"
+        # unfollow stays in Dielify too
+        assert c.put(f"/api/podcasts/{sid}/subscription", headers=h, json={"subscribed": False}).status_code == 200
+        assert PodYT.calls == [] and c.get("/api/podcasts", headers=h).json()["shows"] == []
+        # home-network / bad links get plain words
+        r = c.post("/api/podcasts/rss", headers=h, json={"url": "http://localhost/feed.xml"})
+        assert r.status_code == 400 and "home network" in r.json()["detail"]
+        r = c.post("/api/podcasts/rss", headers=h, json={"url": "https://feeds.example.com/nothing"})
+        assert r.status_code == 400 and "404" in r.json()["detail"]
+
+
+def test_rss_explicit_marks_count_for_kids(monkeypatch):
+    fake_web(monkeypatch)
+    with client(monkeypatch, FakeDownloader()) as c:
+        kid = add_kid(c)
+        sid = c.post("/api/podcasts/rss", headers=kid, json={"url": "https://feeds.example.com/show.xml"}).json()["id"]
+        titles = [e["title"] for e in c.get(f"/api/podcasts/{sid}", headers=kid).json()["episodes"]]
+        assert titles == ["Old one"]  # the feed marks "New one" explicit; kids accounts block explicit by default

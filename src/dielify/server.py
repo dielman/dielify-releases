@@ -28,12 +28,12 @@ log = logging.getLogger("dielify.server")
 
 SHUTDOWN_GRACE_S = 3
 UI_DIR = Path(__file__).with_name("ui")
-# The desktop window holds the PC-only key, so its page may only run Dielify's own script
-# and only show pictures from dielify and YouTube's image servers.
+# The desktop window holds the PC-only key, so its page may only run Dielify's own script and only talk to
+# Dielify. Pictures may come from any https address (1.1: podcast feeds keep their cover art anywhere); a
+# picture can't run code or read the page.
 UI_CSP = ("default-src 'self'; script-src 'self'; connect-src 'self'; media-src 'self'; "
           "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; "
-          "img-src 'self' data: https://*.googleusercontent.com https://*.ggpht.com https://*.ytimg.com "
-          "https://music.youtube.com https://www.gstatic.com")
+          "img-src 'self' data: https:")
 
 
 def create_app(queue: DownloadQueue | None = None) -> FastAPI:

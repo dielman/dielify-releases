@@ -83,3 +83,12 @@ the PC exposes on the network. Code at phase-8 after 7643cfd.
     bad releases are usually pulled, and by the self-test. "Update by itself" can be turned off in
     Settings > Maintenance; "Use built-in versions" goes back.
 
+- **Podcasts by RSS link (1.1 step 6, 30 Nov): the PC fetches addresses people type** (the feed, its episode
+  files, through any redirects). rss.py only fetches public internet addresses: every address and every
+  redirect is resolved first, and anything that isn't a global IP (this PC, the home network, Tailscale) is
+  refused. Sizes are capped (20 MB per feed, 1.5 GB per episode), and the XML parser fetches no outside
+  entities.
+  - The PC window now shows pictures from any https address. Feeds keep their cover art anywhere. Before this,
+    only YouTube's image servers were allowed.
+  - Scripts and connections are still Dielify's own only. Pictures can't run code or read the page. The most a
+    picture host learns is the PC's internet address, when the picture is shown.

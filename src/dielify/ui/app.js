@@ -248,8 +248,23 @@ async function viewPodcasts(q = null) {
   show(skeleton());
   try {
     const box = h("input", { type: "search", placeholder: "Search for a podcast", value: q || "", class: "pod-search" });
+    // Any podcast by its RSS feed link (step 6): its episodes come straight from the show's own host.
+    const link = h("input", { type: "url", placeholder: "Paste the podcast's RSS feed link", class: "pod-search" });
+    const addRss = h("form", { class: "row", style: "display:none", onsubmit: async (e) => {
+      e.preventDefault();
+      if (!link.value.trim()) return;
+      const go = addRss.querySelector("button");
+      go.disabled = true;
+      try {
+        const sh = await api("/api/podcasts/rss", { method: "POST", body: { url: link.value.trim() } });
+        toast(`Following ${sh.title}`);
+        viewShow(sh.id);
+      } catch (ex) { toast(ex.message, 6000); go.disabled = false; }
+    } }, link, h("button", { class: "primary" }, "Follow"));
     const find = h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); if (box.value.trim()) viewPodcasts(box.value.trim()); } },
-      box, h("button", { class: "primary" }, "Search"));
+      box, h("button", { class: "primary" }, "Search"),
+      h("button", { type: "button", title: "Follow any podcast by its RSS feed link",
+        onclick: () => { const open = addRss.style.display === "none"; addRss.style.display = open ? "" : "none"; if (open) link.focus(); } }, "RSS link"));
     if (q) {
       const { shows } = await api(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
       return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts: “${q}”`), find,
@@ -266,11 +281,11 @@ async function viewPodcasts(q = null) {
           [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · "))),
       queueBtn(() => [episodeTrack(e, sh)]),
       e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : h("span", { class: "muted small" }, "Downloading soon")));
-    show(h("h1", {}, "Podcasts"), find,
+    show(h("h1", {}, "Podcasts"), find, addRss,
       fresh.episodes.length ? [h("h2", {}, "New episodes"), h("div", { class: "episodes" }, newRows)] : null,
       h("h2", {}, "Your shows"),
       shows.length ? h("div", { class: "grid" }, shows.map(showCard))
-        : h("p", { class: "muted" }, "Shows you follow on YouTube Music show here. Search for one above and press Follow."));
+        : h("p", { class: "muted" }, "Shows you follow on YouTube Music show here. Search for one above and press Follow, or add any podcast by its RSS link."));
   } catch (e) { failed(e); }
 }
 // The side bar's count of new episodes (yours, unplayed, last two weeks).
@@ -327,7 +342,7 @@ async function viewShow(id) {
       ev.target.disabled = true;
       try {
         await api(`/api/podcasts/${encodeURIComponent(id)}/subscription`, { method: "PUT", body: { subscribed: !sh.subscribed } });
-        toast(sh.subscribed ? "Not following any more" : "Following (also on YouTube Music)");
+        toast(sh.subscribed ? "Not following any more" : (id.startsWith("rss-") ? "Following" : "Following (also on YouTube Music)"));
         viewShow(id);
       } catch (e) { toast(e.message, 6000); ev.target.disabled = false; }
     } }, sh.subscribed ? "Following" : "Follow");

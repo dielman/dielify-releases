@@ -983,6 +983,17 @@ src/dielify/
   Music has NO explicit mark for podcasts: episodes count as not explicit (explicit=False), else the music rule
   "not checked yet = hidden" would hide every podcast. Tell Josh.
 
+- **Podcasts step 6 (Josh, 30 Nov; built, not released, 292 tests, phone builds + unit tests pass):** `rss.py`: ids
+  "rss-" + sha1 (show = feed URL, episode = show + guid); check_address resolves every address and redirect and
+  refuses non-global IPs (this PC, home network, Tailscale); feed 20 MB / episode 1.5 GB caps; parse() gives
+  yt_adapter.podcast()'s shape plus audio_url / mime / explicit. podcast_episodes gained audio_url, mime, explicit
+  (migration). podcasts.load_show (RSS: re-read when over 1 h old; fetch_new always re-reads), follow_rss,
+  subscribe never touches YouTube for rss- ids, download_episode fetches audio_url directly. POST
+  /api/podcasts/rss {url}; stream relays audio_url (Range passed on) via rss.open_url. Subsonic createPodcastChannel
+  takes RSS links. PC: Podcasts > "RSS link"; phone: RSS button -> RssDialog. **PC window img-src is now any https:**
+  (feed cover art lives anywhere; noted in docs/SECURITY-REVIEW-0.9.11.md). Checked live: Planet Money feed (355
+  episodes) followed in the test copy, cover shown, episode played through the PC (NPR redirects -> 206).
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

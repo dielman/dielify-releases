@@ -56,7 +56,7 @@ class ContractTest {
         "DownloadRequest" to JamSongIn.serializer(),  // Jam songs: the PC reads them as download requests
         "SmartPlaylistIn" to SmartPlaylistIn.serializer(), "SmartRules" to SmartRules.serializer(),
         "SmartRule" to SmartRule.serializer(), "ApprovalDecision" to ApprovalDecision.serializer(),
-        "Subscription" to PodSubscription.serializer(), "EpisodeDownload" to PodEpisodeDownload.serializer(),
+        "Subscription" to PodSubscription.serializer(), "EpisodeDownload" to PodEpisodeDownload.serializer(), "RssLink" to PodRssLink.serializer(),
         "Progress" to PodProgress.serializer(),
     )
 

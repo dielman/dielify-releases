@@ -37,6 +37,7 @@ data class PodEpisode(
 @Serializable data class PodNewEpisode(val episode: PodEpisode, val show: PodShow)
 @Serializable data class PodNewEpisodes(val episodes: List<PodNewEpisode>, val count: Int)
 @Serializable data class PodSubscription(val subscribed: Boolean)
+@Serializable data class PodRssLink(val url: String)
 @Serializable data class PodEpisodeDownload(@SerialName("show_id") val showId: String)
 
 @Serializable

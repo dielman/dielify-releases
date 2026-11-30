@@ -29,6 +29,8 @@ NEW_FOR_S = 14 * 86400       # "New episodes": unplayed episodes of your shows f
 CHECK_EVERY_S = 3 * 3600
 FIRST_CHECK_S = 10 * 60
 AUTO = "new episodes"        # requested_by of the downloads this does
+MAX_EPISODES = 300           # kept per show (a long-running RSS feed can list thousands)
+RSS_FRESH_S = 3600           # an RSS feed is read again when its show page opens after this
 QUEUE = None                 # the download queue and the Worker (server.py sets them; Subsonic uses them)
 WORKER = None
 
@@ -40,21 +42,25 @@ def remember_show(show: dict) -> None:
     now = time.time()
     with connect() as conn:
         first_time = conn.execute("SELECT 1 FROM podcast_shows WHERE id = ?", (show["id"],)).fetchone() is None
-        conn.execute("INSERT INTO podcast_shows (id, title, author, description, thumbnail, source, updated_at) "
-                     "VALUES (?,?,?,?,?,'yt',?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
+        rss_show = bool(show.get("feed_url"))
+        conn.execute("INSERT INTO podcast_shows (id, title, author, description, thumbnail, source, feed_url, updated_at) "
+                     "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title, "
                      "author=excluded.author, description=excluded.description, thumbnail=excluded.thumbnail, "
                      "updated_at=excluded.updated_at",
                      (show["id"], show.get("title") or "", show.get("author"), show.get("description"),
-                      show.get("thumbnail"), now))
-        for n, e in enumerate(show.get("episodes") or []):
+                      show.get("thumbnail"), "rss" if rss_show else "yt", show.get("feed_url"), now))
+        for n, e in enumerate((show.get("episodes") or [])[:MAX_EPISODES]):
             conn.execute("INSERT INTO podcast_episodes (id, show_id, title, description, published, duration_s, "
-                         "thumbnail, seen_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
-                         "title=excluded.title, description=excluded.description, duration_s=excluded.duration_s, "
-                         "thumbnail=excluded.thumbnail, published=COALESCE(excluded.published, published)",
+                         "thumbnail, seen_at, audio_url, mime, explicit) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                         "ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description, "
+                         "duration_s=excluded.duration_s, thumbnail=excluded.thumbnail, "
+                         "published=COALESCE(excluded.published, published), audio_url=COALESCE(excluded.audio_url, audio_url), "
+                         "mime=COALESCE(excluded.mime, mime), explicit=COALESCE(excluded.explicit, explicit)",
                          (e["video_id"], show["id"], e.get("title") or "", e.get("description"), e.get("date"),
                           e.get("duration_s"), e.get("thumbnail"),
                           # newest first: newest seen last; a new show's older episodes aren't "new" (0)
-                          0.0 if first_time and n >= KEEP_NEWEST else now - n))
+                          0.0 if first_time and n >= KEEP_NEWEST else now - n,
+                          e.get("audio_url"), e.get("mime"), None if e.get("explicit") is None else int(e["explicit"])))
 
 
 def show_row(show_id: str) -> dict | None:
@@ -160,10 +166,47 @@ def is_child(profile: str) -> bool:
     return person(profile)["role"] == "child"
 
 
+def is_rss(show_id: str) -> bool:
+    return show_id.startswith("rss-")
+
+
+def load_show(show_id: str, call, profile: str, limit: int = 100, fresh: bool = False) -> dict:
+    """A show with its newest episodes: YouTube Music's, or an RSS feed's (read again when over an hour old)."""
+    if not is_rss(show_id):
+        show = call(profile, "podcast", show_id, limit)
+        remember_show(show)
+        return show
+    from . import rss
+    row = show_row(show_id)
+    if row is None:
+        raise ValueError("Unknown podcast")
+    if fresh or rss.stale(row.get("updated_at"), RSS_FRESH_S):
+        try:
+            remember_show(rss.fetch(row["feed_url"]))
+            row = show_row(show_id)
+        except rss.FeedError as e:
+            log.info("Podcasts: couldn't read %s: %s", row["feed_url"], e)
+    eps = episodes_of(show_id, limit)
+    return {"id": show_id, "title": row["title"], "author": row["author"], "description": row["description"],
+            "thumbnail": row["thumbnail"], "saved": is_subscribed(profile, show_id), "feed_url": row["feed_url"],
+            "episodes": [{"video_id": e["id"], "title": e["title"], "description": e["description"], "date": e["published"],
+                          "duration_s": e["duration_s"], "thumbnail": e["thumbnail"], "audio_url": e["audio_url"],
+                          "explicit": None if e["explicit"] is None else bool(e["explicit"])} for e in eps]}
+
+
+def follow_rss(profile: str, url: str) -> dict:
+    """Read a feed (public addresses only) and follow it. Raises rss.FeedError with words for the person."""
+    from . import rss
+    show = rss.fetch(url)
+    remember_show(show)
+    _set_local(profile, show["id"], True)
+    return show
+
+
 def subscribe(profile: str, show: dict, on: bool, call) -> None:
     """Follow / stop following a show. A parent's change goes to YouTube Music first (if that fails, nothing
-    changes here); a child's stays in Dielify."""
-    if not is_child(profile):
+    changes here); a child's stays in Dielify, and so do RSS shows (YouTube Music doesn't know them)."""
+    if not is_child(profile) and not is_rss(show["id"]):
         call(profile, "set_podcast_saved", show["id"], on)
     if on:
         remember_show(show)
@@ -212,7 +255,13 @@ def download_episode(adapter, episode_id: str, profile: str, progress=None) -> P
     lib = library_for(profile, s)
     tmp = Path(tempfile.mkdtemp(prefix=".dielify-dl-", dir=lib.root.parent if lib.root.parent.exists() else None))
     try:
-        got = adapter.fetch_audio(episode_id, tmp, s.quality, s.preferred_format, progress)
+        if e.get("audio_url"):  # an RSS episode: the show's own file, straight from its host
+            from . import rss
+            got = tmp / f"episode{rss.ext_for(e['audio_url'], e.get('mime'))}"
+            with open(got, "wb") as f:
+                rss.download(e["audio_url"], f)
+        else:
+            got = adapter.fetch_audio(episode_id, tmp, s.quality, s.preferred_format, progress)
         dest = episode_path(lib.root, e, got.suffix)
         dest.parent.mkdir(parents=True, exist_ok=True)
         _tag(got, e)
@@ -281,14 +330,11 @@ def fetch_new(profile: str, call, queue) -> int:
     no = skipped(profile)
     queued = 0
     for sub in subscribed(profile):
-        if sub.get("source") != "yt":
-            continue
         try:
-            show = call(profile, "podcast", sub["id"], 20)
+            show = load_show(sub["id"], call, profile, 20, fresh=True)
         except Exception as e:  # noqa: BLE001 - this show later
             log.info("Podcasts: couldn't look at %s: %s", sub["id"], e)
             continue
-        remember_show(show)
         newest = [e["video_id"] for e in show["episodes"][:KEEP_NEWEST]]
         have = downloaded(newest, store)
         done = progress(profile, newest)
@@ -305,10 +351,10 @@ def fetch_new(profile: str, call, queue) -> int:
             author = [show.get("author")] if show.get("author") else []
             if f.why_not(None, show["title"], author) is not None:
                 todo = []
-            todo = [e for e in todo if f.why_not(e["video_id"], e["title"], author, explicit=False) is None]
+            todo = [e for e in todo if f.why_not(e["video_id"], e["title"], author, explicit=bool(e.get("explicit"))) is None]
         if todo:
             queue.enqueue(profile, [YTItem("video", e["video_id"], e["title"], [show.get("author") or ""], show["title"],
-                                           explicit=False) for e in todo], EPISODE, show["title"], AUTO)
+                                           explicit=bool(e.get("explicit"))) for e in todo], EPISODE, show["title"], AUTO)
             queued += len(todo)
     return queued
 

@@ -99,7 +99,10 @@ CREATE TABLE IF NOT EXISTS podcast_episodes (
     relpath       TEXT,
     size          INTEGER,
     downloaded_at REAL,
-    seen_at       REAL
+    seen_at       REAL,
+    audio_url     TEXT,               -- RSS episodes (step 6): the show's own audio file
+    mime          TEXT,
+    explicit      INTEGER             -- RSS: itunes:explicit (YouTube Music gives none)
 );
 CREATE INDEX IF NOT EXISTS podcast_episodes_show ON podcast_episodes(show_id, seen_at);
 -- where each person stopped in each episode, on any device (step 2), and whether they've heard it
@@ -426,6 +429,11 @@ def _fold(text: str | None) -> str | None:
 
 def _migrate(conn: sqlite3.Connection) -> None:
     """Columns added after the first release (CREATE TABLE IF NOT EXISTS won't add them)."""
+    ecols = {r[1] for r in conn.execute("PRAGMA table_info(podcast_episodes)")}
+    if ecols and "audio_url" not in ecols:  # 1.1 step 6: podcasts by RSS link
+        conn.execute("ALTER TABLE podcast_episodes ADD COLUMN audio_url TEXT")
+        conn.execute("ALTER TABLE podcast_episodes ADD COLUMN mime TEXT")
+        conn.execute("ALTER TABLE podcast_episodes ADD COLUMN explicit INTEGER")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)")}
     if "priority" not in cols:  # 0.6: "download next" (1 = jump the queue)
         conn.execute("ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")

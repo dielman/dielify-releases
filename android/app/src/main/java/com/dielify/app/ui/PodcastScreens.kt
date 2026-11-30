@@ -18,8 +18,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -64,6 +67,8 @@ fun PodcastsScreen(vm: AppViewModel) {
     var searched by rememberSaveable { mutableStateOf("") }
     var version by remember { mutableIntStateOf(0) }
     val kept by EpisodeStore.kept.collectAsStateWithLifecycle()
+    var addRss by remember { mutableStateOf(false) }
+    if (addRss) RssDialog(vm, { addRss = false }) { version++ }
     Page(vm, "Podcasts", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
         LazyColumn(Modifier.fillMaxSize().padding(pad)) {
             item {
@@ -71,6 +76,7 @@ fun PodcastsScreen(vm: AppViewModel) {
                     OutlinedTextField(query, { query = it }, singleLine = true, modifier = Modifier.weight(1f),
                         placeholder = { Text("Search for a podcast") })
                     IconButton(onClick = { searched = query.trim() }, enabled = query.isNotBlank()) { Icon(Icons.Filled.Search, "Search") }
+                    IconButton(onClick = { addRss = true }) { Icon(Icons.Filled.RssFeed, "Follow by RSS link") }
                 }
             }
             if (searched.isNotBlank()) item(key = "results:$searched") {
@@ -94,7 +100,7 @@ fun PodcastsScreen(vm: AppViewModel) {
                 Loaded(vm, "podmine:$version", { vm.server.podcasts().shows }) { shows ->
                     Column {
                         PodSection("Your shows")
-                        if (shows.isEmpty()) PodSmall("Shows you follow on YouTube Music show here. Search for one above and tap Follow.",
+                        if (shows.isEmpty()) PodSmall("Shows you follow on YouTube Music show here. Search for one above and tap Follow, or add any podcast by its RSS link.",
                             Modifier.padding(16.dp))
                         shows.forEach { ShowRow(vm, it) }
                     }
@@ -110,6 +116,42 @@ fun PodcastsScreen(vm: AppViewModel) {
             }
         }
     }
+}
+
+/** Follow any podcast by its RSS feed link: its episodes come straight from the show's own host. */
+@Composable
+private fun RssDialog(vm: AppViewModel, close: () -> Unit, followed: () -> Unit) {
+    var url by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Follow by RSS link") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PodSmall("Paste the podcast's RSS feed link (podcast websites and apps list it). Episodes download " +
+                    "straight from the show's own host.")
+                OutlinedTextField(url, { url = it }, label = { Text("RSS link") }, singleLine = true, enabled = !busy)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = url.isNotBlank() && !busy, onClick = {
+                busy = true; error = null
+                scope.launch {
+                    runCatching { vm.server.followRss(url.trim()) }
+                        .onSuccess { show ->
+                            vm.messages.tryEmit("Following ${show.title}")
+                            followed(); close()
+                            vm.open(Screen.PodcastPage(show.id, show.title))
+                        }
+                        .onFailure { error = it.message ?: "That didn't work"; busy = false }
+                }
+            }) { Text(if (busy) "Reading…" else "Follow") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -147,7 +189,7 @@ fun PodcastShowScreen(vm: AppViewModel, page: Screen.PodcastPage) {
                         else Button(onClick = {
                             scope.launch {
                                 runCatching { vm.server.followShow(p.show.id, true) }
-                                    .onSuccess { vm.messages.tryEmit("Following (also on YouTube Music)") }
+                                    .onSuccess { vm.messages.tryEmit(if (p.show.id.startsWith("rss-")) "Following" else "Following (also on YouTube Music)") }
                                     .onFailure { vm.messages.tryEmit(it.message ?: "Couldn't do that") }
                                 version++
                             }

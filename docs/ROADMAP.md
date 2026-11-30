@@ -400,8 +400,10 @@ Planned, in steps (each one usable on its own):
 4. (**built 30 Nov, not released**) **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
    the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).
 5. (**built 30 Nov, not released**) **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
-6. **Podcasts that aren't on YouTube Music** (decision): add a show by its RSS link; episodes are the show's own
-   audio files.
+6. (**built 30 Nov, not released**) **Podcasts that aren't on YouTube Music**: add a show by its RSS link (PC
+   Podcasts > RSS link, phone Podcasts > RSS button, Subsonic createPodcastChannel); episodes are the show's own
+   audio files, streamed or downloaded straight from the show's host. RSS follows stay in Dielify (YouTube Music
+   doesn't know them). The feed's explicit mark counts for kids accounts. Only public internet addresses.
 
 Josh's decisions (30 Nov):
 - **Source**: YouTube Music **and** RSS links (step 6 is in).

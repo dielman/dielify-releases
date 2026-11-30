@@ -306,6 +306,9 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
     suspend fun followShow(id: String, on: Boolean): PodShow =
         json.decodeFromString(send("PUT", "api/podcasts/$id/subscription", json.encodeToString(PodSubscription.serializer(), PodSubscription(on))))
+    /** Follow any podcast by its RSS feed link (1.1 step 6). */
+    suspend fun followRss(url: String): PodShow =
+        json.decodeFromString(send("POST", "api/podcasts/rss", json.encodeToString(PodRssLink.serializer(), PodRssLink(url))))
     suspend fun downloadEpisodeOnPc(id: String, showId: String) {
         send("POST", "api/podcasts/episodes/$id/download", json.encodeToString(PodEpisodeDownload.serializer(), PodEpisodeDownload(showId)))
     }

@@ -4263,6 +4263,53 @@
         }
       }
     },
+    "/api/podcasts/rss": {
+      "post": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Follow Rss",
+        "description": "Follow any podcast by its RSS feed link. Its episodes are the show's own audio files, downloaded straight\nfrom the show's host (not through YouTube). Only internet addresses (not this PC or the home network).",
+        "operationId": "follow_rss_api_podcasts_rss_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RssLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Show"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/podcasts/{show_id}": {
       "get": {
         "tags": [
@@ -7381,7 +7428,7 @@
           "id": {
             "type": "string",
             "title": "Id",
-            "description": "The episode's video id"
+            "description": "The episode's video id (rss-... for an RSS show's episode)"
           },
           "show_id": {
             "type": "string",
@@ -10076,6 +10123,22 @@
         ],
         "title": "RestoredPerson"
       },
+      "RssLink": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 4,
+            "title": "Url",
+            "description": "The podcast's RSS feed address"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "RssLink"
+      },
       "ScanResult": {
         "properties": {
           "added": {
@@ -10264,7 +10327,7 @@
           "id": {
             "type": "string",
             "title": "Id",
-            "description": "YouTube Music podcast id (PL...)"
+            "description": "YouTube Music podcast id (PL...), or rss-... for a show added by its RSS link"
           },
           "title": {
             "type": "string",
