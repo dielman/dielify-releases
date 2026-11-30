@@ -427,20 +427,34 @@ Josh's decisions (30 Nov):
 - **Kids**: the same rules as music.
 - **Releases**: step by step, 1.2.0 when complete.
 
-Planned, in steps (each usable on its own):
-1. **Books on the PC**: a folder of their own, never inside the music folder (like podcasts since 30 Nov:
-   "Dielify Audiobooks" beside the music folder, <folder>/<person>/<Author>/<Book>/, changeable in Settings), found by
-   their own scan, never in the music library. A book = one .m4b / .m4a with chapters, an .mp3 with
-   chapter marks, or a folder of files (each file a chapter). Title, author, narrator and cover from the tags or a
-   cover image in the folder. Import: drag files or a folder onto the PC window, or "Add a book" to pick them;
-   they're copied into the folder. Books in the side bar, a book page with its chapters; plays from your place
-   (on every device), speed, skip 15 / 30, sleep timer to the end of a chapter.
-2. **Bookmarks, finished shelf, stats**: bookmarks with a note; Finished books; time listened and books finished
-   (kept apart from music stats, recaps and mixes).
-3. **Phone, TV, car, Subsonic**: a Books tab on the phone (incl. importing a file from the phone, keep a book on
-   the phone for offline), books on the TV, Android Auto, and Subsonic apps (books as their own library).
-4. **Kids and the household**: the same rules as music. One shared store; each person their own shelf, places and
-   bookmarks.
+Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs/AUDIOBOOKS-PARITY.md (30 Nov):
+1. **Books on the PC**:
+   - **Folder**: a folder of its own, never inside the music folder ("Dielify Audiobooks" beside it, changeable in
+     Settings), laid out like Audiobookshelf's: Author/Series/Book or Author/Book. Folder names may carry the series
+     number, year, {narrator} and [ASIN]; Disc / CD subfolders.
+   - **Scan**: a book is one .m4b / .m4a with chapters, an .mp3 with chapter marks, or a folder of files. Details
+     come from the database, then OPF, desc.txt / reader.txt, tags, folder names. The cover comes from the folder or
+     the file.
+   - **Import**: drag files or folders onto the PC window, or "Add a book".
+   - **Matching**: Audible (AU store first, then US) + Audnexus, iTunes, Open Library. Scored by length, title and
+     author. Taken by itself only when clearly right; otherwise "Needs a match" and **a match screen that lists every
+     result to pick from**, with search again, paste an ASIN / ISBN, choose fields, and undo. Chapters looked up for
+     books without them.
+   - **Book page and listening**: edit details; Books in the side bar; Continue listening and Recently added;
+     chapters; your place on every device; speed; skip 15 / 30; a sleep timer to the end of a chapter; mark
+     finished; search.
+2. **Browsing, bookmarks, stats**: series pages (several series per book, Continue series), authors (photo + bio),
+   narrators, genres / tags, filters and sorting, collections; bookmarks with a note; a Finished shelf; listening stats
+   (total, per book, per day / weekday, sessions), kept apart from music stats, recaps and mixes.
+3. **Phone, TV, car, Subsonic**: a Books tab on the phone (incl. importing from the phone and keeping a book for
+   offline), books on the TV, Android Auto, phone cast, Subsonic apps (books as their own library).
+4. **Kids and the household**: the same rules as music (explicit from the provider's mark, blocked authors, word
+   check, quiet hours, approvals for imports, a parent can hide a book). One shared folder; each person has their own
+   place, bookmarks and finished shelf.
+Later (not 1.2): live folder watching, reorder / turn off a book's files, edit many books at once, write details
+into the files, merge into one .m4b, a chapter editor.
+Not doing: e-books / comics, RSS feeds and public share links (Dielify is never on the internet), Google Books (needs
+a key), several libraries.
 
 Rules every step keeps (docs/RULES-CHECK-1.1.md): books are never music (no plays, thumbs, playlists, Jams,
 discovery); a book moved to another device ("Play on") stays a book and starts at your place.
