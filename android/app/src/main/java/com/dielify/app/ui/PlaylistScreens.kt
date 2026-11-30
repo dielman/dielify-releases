@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -237,7 +245,11 @@ fun PlaylistScreen(vm: AppViewModel, page: Screen.PlaylistPage) {
             Loaded(vm, "pl-${page.id}-$version", { vm.server.playlist(page.id) }) { d ->
                 val p = d.playlist
                 LaunchedEffect(p) { current = p }
-                val songs = d.entries.map { it.item }
+                // put it in your own order (1.0.12): drag a song by its handle; synced lists change on YouTube Music too
+                var order by remember(d) { mutableStateOf(d.entries) }
+                val canMove = p.kind == "user" && !p.readOnly && order.size > 1
+                val drag = remember { RowDrag() }
+                val songs = order.map { it.item }
                 val have = songs.mapNotNull { it.libraryTrackId }
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
@@ -267,9 +279,47 @@ fun PlaylistScreen(vm: AppViewModel, page: Screen.PlaylistPage) {
                             )
                         }
                     }
-                    items(d.entries, key = { "e${it.entryId}" }) { e ->
-                        ItemRow(vm, e.item, songs,
-                            extra = if (p.readOnly) emptyList() else listOf("Remove from playlist" to { removing = e }))
+                    itemsIndexed(order, key = { _, e -> "e${e.entryId}" }) { i, e ->
+                        val dragged = drag.from == i
+                        val target = drag.target(order.size)
+                        Box(
+                            Modifier.zIndex(if (dragged) 1f else 0f).graphicsLayer {
+                                translationY = when {
+                                    dragged -> drag.offset
+                                    drag.from in 0 until i && i <= target -> -drag.rowPx
+                                    drag.from > i && i >= target && drag.from >= 0 -> drag.rowPx
+                                    else -> 0f
+                                }
+                            }.background(if (dragged) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent)
+                                .onSizeChanged { if (it.height > 0) drag.rowPx = it.height.toFloat() },
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    ItemRow(vm, e.item, songs,
+                                        extra = if (p.readOnly) emptyList() else listOf("Remove from playlist" to { removing = e }))
+                                }
+                                if (canMove) Icon(Icons.Filled.DragHandle, "Drag to move", Modifier.pointerInput(e.entryId, i) {
+                                    detectDragGestures(
+                                        onDragStart = { drag.from = i; drag.offset = 0f },
+                                        onDrag = { change, amount -> change.consume(); drag.offset += amount.y },
+                                        onDragEnd = {
+                                            val to = drag.target(order.size); val from = drag.from; drag.reset()
+                                            if (from >= 0 && to != from) {
+                                                val l = order.toMutableList(); val m = l.removeAt(from); l.add(to, m)
+                                                order = l
+                                                scope.launch {
+                                                    try { order = vm.server.movePlaylistEntry(p.id, m.entryId, l.getOrNull(to + 1)?.entryId).entries }
+                                                    catch (x: com.dielify.app.net.ApiError) {
+                                                        vm.messages.tryEmit(x.message ?: "Couldn't move it"); order = d.entries
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = { drag.reset() },
+                                    )
+                                }.padding(start = 4.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
@@ -470,3 +520,11 @@ private fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, on
     )
 }
 
+/** A playlist row being dragged: where it started and how far it has moved (like Up next's). */
+private class RowDrag {
+    var from by androidx.compose.runtime.mutableIntStateOf(-1)
+    var offset by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var rowPx = 1f
+    fun target(size: Int) = if (from < 0) -1 else (from + Math.round(offset / rowPx)).coerceIn(0, size - 1)
+    fun reset() { from = -1; offset = 0f }
+}

@@ -1189,6 +1189,18 @@ src/dielify/
   cancel, Stats all three), phone emulator (size chosen + kept after restart). Emulator lesson again: the TV emulator
   auto-paired with Josh's real PC (code WGCH-V5AY, not approved, expires).
 
+- **1.0.12 playlist order (Josh, 1 Dec: "Do .12"; built, not released):** PUT /api/playlists/{id}/entries/{entry}/move
+  {before: entry id | null = end} -> Playlists.move: renumbers positions; synced lists queue a playlist_ops "move" (new
+  columns before_video / before_set, migration) pushed as yt_adapter.move_in_playlist (ytmusicapi edit_playlist
+  moveItem = ACTION_MOVE_VIDEO_BEFORE; no successor = to the end); entries without a setVideoId yet are looked up at
+  push time (_find_new_set_id prefers the copy this PC doesn't know: songs can be in a list twice); a waiting move goes out
+  with the next sync. Refused: smart / mix / blend / Liked Music (anything not kind 'user' or read-only), and a kids
+  account on someone else's shared list. PC: drag rows on the playlist page (grip on hover, line where it lands); phone:
+  drag handle on each row (RowDrag, like Up next), the new order shows at once and comes back from the PC. TV: no
+  editing. Checked: tests (fake YouTube incl. offline + duplicates, kids), PC in the browser (both directions, mix not
+  draggable; the pane's mouse can't start HTML drags, so DragEvents were fired from a script), phone emulator (both
+  directions, PC agrees).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

@@ -51,6 +51,13 @@ class FakeYouTubePlaylists(FakeYT):
         self._check("rename")
         self.remote[yt_id]["title"] = title
 
+    def move_in_playlist(self, yt_id, set_id, before_set):
+        self._check("move")
+        es = self.remote[yt_id]["entries"]
+        moved = next(e for e in es if e[1] == set_id)
+        es.remove(moved)
+        es.insert(len(es) if before_set is None else next(i for i, e in enumerate(es) if e[1] == before_set), moved)
+
     def delete_playlist(self, yt_id):
         self._check("delete")
         del self.remote[yt_id]
@@ -171,3 +178,51 @@ def test_liked_music_is_one_way_and_subsonic_sees_playlists(yt):
         r = c.get("/rest/getPlaylist", params={"u": "josh", "p": "sesame", "f": "json", "id": lists[0]["id"]}
                   ).json()["subsonic-response"]
         assert [s["title"] for s in r["playlist"]["entry"]] == ["Song One"]
+
+
+def test_move_songs_in_a_playlist(yt):
+    """1.0.12 (Josh, 1 Dec 2026): put a playlist in your own order; synced lists change on YouTube Music too."""
+    yt.remote["PLmine"] = {"title": "Road trip", "entries": [("s1", "A1"), ("s2", "A2"), ("s3", "A3")]}
+    with make_client(FakeDownloader()) as c:
+        h = login(c)
+        d = c.post("/api/playlists/import", headers=h, json={"yt_id": "PLmine"}).json()
+        pid = d["playlist"]["id"]
+        e = {x["item"]["id"]: x["entry_id"] for x in d["entries"]}
+        d = c.put(f"/api/playlists/{pid}/entries/{e['s3']}/move", headers=h, json={"before": e["s1"]}).json()
+        assert videos(d) == ["s3", "s1", "s2"] and remote_videos(yt, "PLmine") == ["s3", "s1", "s2"]
+        d = c.put(f"/api/playlists/{pid}/entries/{e['s3']}/move", headers=h, json={"before": None}).json()
+        assert videos(d) == ["s1", "s2", "s3"] and remote_videos(yt, "PLmine") == ["s1", "s2", "s3"]
+
+        # YouTube can't be reached: the move waits, and goes out with the next sync
+        yt.offline = True
+        d = c.put(f"/api/playlists/{pid}/entries/{e['s2']}/move", headers=h, json={"before": e["s1"]}).json()
+        assert videos(d) == ["s2", "s1", "s3"] and d["playlist"]["pending"] == 1
+        yt.offline = False
+        d = c.post(f"/api/playlists/{pid}/sync", headers=h).json()
+        assert videos(d) == ["s2", "s1", "s3"] and remote_videos(yt, "PLmine") == ["s2", "s1", "s3"]
+
+        # a song added from Dielify (no YouTube entry id yet; here a second copy of s1) can be moved too
+        d = c.post(f"/api/playlists/{pid}/songs", headers=h, json={"songs": [song("s1")]}).json()
+        new = d["entries"][-1]["entry_id"]
+        first = d["entries"][0]["entry_id"]
+        d = c.put(f"/api/playlists/{pid}/entries/{new}/move", headers=h, json={"before": first}).json()
+        assert videos(d) == ["s1", "s2", "s1", "s3"] and remote_videos(yt, "PLmine") == ["s1", "s2", "s1", "s3"]
+        sets = [x for _, x in yt.remote["PLmine"]["entries"]]
+        assert sets[0] not in ("A1", "A2", "A3")   # the new copy moved, not the old s1
+
+        # a Dielify-only playlist: just the order here
+        local = c.post("/api/playlists", headers=h, json={"name": "Mine", "on_youtube": False}).json()["playlist"]["id"]
+        d = c.post(f"/api/playlists/{local}/songs", headers=h, json={"songs": [song("s1"), song("s2")]}).json()
+        a, b = (x["entry_id"] for x in d["entries"])
+        assert videos(c.put(f"/api/playlists/{local}/entries/{b}/move", headers=h, json={"before": a}).json()) == ["s2", "s1"]
+        assert c.put(f"/api/playlists/{local}/entries/999/move", headers=h, json={"before": a}).status_code == 404
+
+
+def test_read_only_lists_cant_be_reordered(yt):
+    yt.remote["LM"] = {"title": "Liked Music", "entries": [("s1", "A1"), ("s2", "A2")]}
+    with make_client(FakeDownloader()) as c:
+        h = login(c)
+        d = c.post("/api/playlists/import", headers=h, json={"yt_id": "LM"}).json()
+        a, b = (x["entry_id"] for x in d["entries"])
+        r = c.put(f"/api/playlists/{d['playlist']['id']}/entries/{b}/move", headers=h, json={"before": a})
+        assert r.status_code == 400 and "move" not in yt.calls

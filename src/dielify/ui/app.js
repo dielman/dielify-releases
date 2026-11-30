@@ -2320,6 +2320,28 @@ async function viewPlaylist(id) {
       if (p.yt_id && !confirm(`Remove “${e.item.title}”? This playlist is synced, so it's also removed on YouTube Music. The song stays in your library.`)) return;
       if (await playlistAction(() => api(`/api/playlists/${id}/entries/${e.entry_id}?on_youtube=${!!p.yt_id}`, { method: "DELETE" }), "Removed")) viewPlaylist(id);
     };
+    // put it in your own order (1.0.12): drag a song; synced playlists change on YouTube Music too
+    const canMove = p.kind === "user" && !p.read_only && entries.length > 1;
+    let dragFrom = -1;
+    const movable = (tr, i) => {
+      if (!canMove) return tr;
+      tr.draggable = true;
+      tr.title = "Drag to move";
+      tr.addEventListener("dragstart", (ev) => { dragFrom = i; ev.dataTransfer.effectAllowed = "move"; tr.classList.add("dragging"); });
+      tr.addEventListener("dragend", () => { dragFrom = -1; tr.classList.remove("dragging"); });
+      tr.addEventListener("dragover", (ev) => { if (dragFrom >= 0 && dragFrom !== i) { ev.preventDefault(); tr.classList.add(dragFrom < i ? "over-after" : "over"); } });
+      tr.addEventListener("dragleave", () => tr.classList.remove("over", "over-after"));
+      tr.addEventListener("drop", async (ev) => {
+        ev.preventDefault(); tr.classList.remove("over", "over-after");
+        const from = dragFrom;
+        if (from < 0 || from === i) return;
+        const order = entries.slice(); const [m] = order.splice(from, 1); order.splice(i, 0, m);  // lands where it was dropped
+        const before = order[i + 1] ? order[i + 1].entry_id : null;
+        if (await playlistAction(() => api(`/api/playlists/${id}/entries/${m.entry_id}/move`, { method: "PUT", body: { before } }),
+          p.yt_id ? "Moved (also on YouTube Music)" : "Moved")) viewPlaylist(id);
+      });
+      return tr;
+    };
     show(backButton("Playlists", () => { go("library"); viewLibrary("playlists"); }),
       h("div", { class: "hero", style: tintStyle(p.colors) }, art(media(p.cover_url, 480) || p.thumbnail, "♪", ""),
         h("div", {}, h("div", { class: "muted small" }, "PLAYLIST"), h("h1", {}, p.name),
@@ -2342,14 +2364,14 @@ async function viewPlaylist(id) {
               p.kind === "mix" || p.kind === "blend" || !p.mine ? null : ["remove", "Delete playlist", del],
             ])),
           isLeftOut("playlist", p.id) ? h("div", { class: "muted small", style: "margin-top:6px" }, "Left out of your taste") : null)),
-      h("table", { class: "tracks" }, h("tbody", {}, entries.map((e, i) => h("tr", {},
-        h("td", { class: "n" }, i + 1),
+      h("table", { class: "tracks" }, h("tbody", {}, entries.map((e, i) => movable(h("tr", {},
+        h("td", { class: "n" }, canMove ? h("span", { class: "grip" }, icon("drag")) : null, h("span", { class: "num" }, i + 1)),
         h("td", { class: "title", onclick: () => songActions(e.item, songs) }, e.item.title,
           h("div", { class: "muted small" }, e.item.artists.join(", "), e.item.album ? ` · ${e.item.album}` : "",
             p.shared && e.added_by ? ` · added by ${e.added_by}` : "")),
         h("td", { class: "d" }, dur(e.item.duration_s)),
         h("td", { class: "a" }, queueBtn(() => [ytAsTrack(e.item)]), e.item.library_track_id ? h("span", { class: "ib in-lib", title: "In your library" }, icon("check")) : null,
-          p.read_only ? null : ib("remove", "Remove from this playlist", () => remove(e))))))));
+          p.read_only ? null : ib("remove", "Remove from this playlist", () => remove(e)))), i)))));
   } catch (e) { failed(e); }
 }
 

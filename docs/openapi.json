@@ -4059,6 +4059,73 @@
         }
       }
     },
+    "/api/playlists/{playlist_id}/entries/{entry_id}/move": {
+      "put": {
+        "tags": [
+          "playlists"
+        ],
+        "summary": "Move Entry",
+        "description": "Put a song somewhere else in the playlist (also on YouTube Music if synced). Not for mixes, smart playlists,\nBlend or Liked Music. Anyone in the household may reorder a shared playlist; a kids account only her own.",
+        "operationId": "move_entry_api_playlists__playlist_id__entries__entry_id__move_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "playlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Playlist Id"
+            }
+          },
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Entry Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaylistDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mixes": {
       "get": {
         "tags": [
@@ -12449,6 +12516,24 @@
           "built_at"
         ],
         "title": "MixStatus"
+      },
+      "MoveIn": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before",
+            "description": "The entry it should come right before; null = to the end"
+          }
+        },
+        "type": "object",
+        "title": "MoveIn"
       },
       "NewDevice": {
         "properties": {

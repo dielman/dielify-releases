@@ -771,6 +771,12 @@ class YTMusicAdapter:
                 "Removing from the playlist", self._yt.remove_playlist_items, playlist_id,
                 [{"videoId": v, "setVideoId": s} for v, s in entries]))
 
+    def move_in_playlist(self, playlist_id: str, set_video_id: str, before_set_video_id: str | None) -> None:
+        """Move one entry (by setVideoId) right before another, or to the end (None)."""
+        move = (set_video_id, before_set_video_id) if before_set_video_id else set_video_id
+        self._check_edit("Moving a song in the playlist", self._call(
+            "Moving a song in the playlist", self._yt.edit_playlist, playlist_id, moveItem=move))
+
     def rename_playlist(self, playlist_id: str, title: str) -> None:
         self._check_edit("Renaming the playlist", self._call(
             "Renaming the playlist", self._yt.edit_playlist, playlist_id, title=title))

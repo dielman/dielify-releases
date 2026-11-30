@@ -430,6 +430,9 @@ class Server(private val context: Context, private val accounts: AccountStore) {
             json.encodeToString(AddSongs.serializer(), AddSongs(songs))))
     suspend fun removeFromPlaylist(id: Long, entryId: Long, onYoutube: Boolean): PlaylistDetail =
         json.decodeFromString(send("DELETE", "api/playlists/$id/entries/$entryId?on_youtube=$onYoutube"))
+    suspend fun movePlaylistEntry(id: Long, entryId: Long, before: Long?): PlaylistDetail =
+        json.decodeFromString(send("PUT", "api/playlists/$id/entries/$entryId/move",
+            json.encodeToString(MoveIn.serializer(), MoveIn(before))))
     suspend fun syncPlaylist(id: Long): PlaylistDetail = json.decodeFromString(send("POST", "api/playlists/$id/sync"))
     suspend fun ytAlbum(browseId: String): YtCollection = get("api/yt/album/" + Uri.encode(browseId))
     suspend fun ytPlaylist(playlistId: String): YtCollection = get("api/yt/playlist/" + Uri.encode(playlistId))

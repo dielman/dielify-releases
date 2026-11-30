@@ -1,7 +1,7 @@
 """Playlists, kept in step with YouTube Music.
 
 A playlist with a `yt_id` is synced; YouTube Music is the master copy:
-  - edits made in Dielify (add, remove, rename) are sent to YouTube straight away; if
+  - edits made in Dielify (add, remove, rename, move) are sent to YouTube straight away; if
     YouTube can't be reached they wait in `playlist_ops` and are retried on the next sync,
   - a sync (every SYNC_EVERY_S, or "Sync now") sends waiting edits, then takes YouTube's
     list as the playlist (plus any adds still waiting), so changes made in the YouTube
@@ -237,6 +237,45 @@ class Playlists:
             self.push(profile, playlist_id)
         return get(profile, playlist_id)
 
+    def move(self, profile: str, playlist_id: int, item_id: int, before_id: int | None) -> dict:
+        """Put one entry right before another (`before_id`), or at the end (None). On a synced playlist the
+        move goes to YouTube Music too (1.0.12, Josh: "put a playlist in your own order")."""
+        from .library import person
+        pl = get(profile, playlist_id)
+        if pl is None:
+            raise KeyError("No such playlist")
+        if pl["read_only"] or pl.get("kind", "user") != "user":
+            raise ValueError(_read_only_reason(pl))
+        if person(profile)["role"] == "child" and pl["profile"].casefold() != profile.casefold():
+            raise ValueError(f"Only {pl['profile']} can change the order of \"{pl['name']}\"")
+        if before_id == item_id:
+            return pl
+        with self._lock(playlist_id), connect() as conn:
+            rows = [dict(r) for r in conn.execute("SELECT id, video_id, set_video_id FROM playlist_items "
+                                                  "WHERE playlist_id = ? ORDER BY position, id", (playlist_id,))]
+            moved = next((r for r in rows if r["id"] == item_id), None)
+            if moved is None:
+                raise KeyError("No such song in the playlist")
+            rest = [r for r in rows if r["id"] != item_id]
+            at = len(rest) if before_id is None else next((i for i, r in enumerate(rest) if r["id"] == before_id), None)
+            if at is None:
+                raise KeyError("No such song in the playlist")
+            if [r["id"] for r in rest[:at] + [moved] + rest[at:]] == [r["id"] for r in rows]:
+                return pl   # already there
+            new = rest[:at] + [moved] + rest[at:]
+            for n, r in enumerate(new, 1):
+                conn.execute("UPDATE playlist_items SET position = ? WHERE id = ?", (n, r["id"]))
+            _touch(conn, playlist_id)
+            if pl["yt_id"]:
+                before = rest[at] if at < len(rest) else None
+                conn.execute("INSERT INTO playlist_ops (playlist_id, op, video_id, set_video_id, before_video, before_set, "
+                             "created_at) VALUES (?,?,?,?,?,?,?)",
+                             (playlist_id, "move", moved["video_id"], moved["set_video_id"],
+                              before and before["video_id"], before and before["set_video_id"], time.time()))
+        if pl["yt_id"]:
+            self.push(profile, playlist_id)
+        return get(profile, playlist_id)
+
     def rename(self, profile: str, playlist_id: int, name: str) -> dict:
         pl = get(profile, playlist_id)
         if pl is None:
@@ -293,6 +332,13 @@ class Playlists:
                             self.call(profile, "remove_from_playlist", pl["yt_id"], [(op["video_id"], set_id)])
                     elif op["op"] == "rename":
                         self.call(profile, "rename_playlist", pl["yt_id"], op["title"])
+                    elif op["op"] == "move":
+                        # entries added from Dielify get their YouTube ids at the next sync: look them up if needed
+                        set_id = op["set_video_id"] or self._find_new_set_id(profile, pl, op["video_id"])
+                        before = op["before_set"] or (self._find_new_set_id(profile, pl, op["before_video"])
+                                                      if op["before_video"] else None)
+                        if set_id and (before or not op["before_video"]):
+                            self.call(profile, "move_in_playlist", pl["yt_id"], set_id, before)
                 except Exception as e:  # offline, signed out, YouTube refused: keep it for later
                     with connect() as conn:
                         conn.execute("UPDATE playlist_ops SET error = ? WHERE id = ?", (_err(e), op["id"]))
@@ -309,6 +355,16 @@ class Playlists:
         """An entry added from Dielify before the next sync has no setVideoId yet."""
         _, entries = self.call(profile, "playlist_entries", yt_id)
         return next((s for it, s in entries if it.id == video_id and s), None)
+
+    def _find_new_set_id(self, profile: str, pl: dict, video_id: str) -> str | None:
+        """Like _find_set_id, for a song that may be in the playlist twice: the entry this PC doesn't know yet
+        (the one just added from Dielify) comes first."""
+        _, entries = self.call(profile, "playlist_entries", pl["yt_id"])
+        with connect() as conn:
+            known = {r[0] for r in conn.execute("SELECT set_video_id FROM playlist_items WHERE playlist_id = ? "
+                                                "AND set_video_id IS NOT NULL", (pl["id"],))}
+        sets = [s for it, s in entries if it.id == video_id and s]
+        return next((s for s in sets if s not in known), sets[0] if sets else None)
 
     def sync(self, profile: str, playlist_id: int) -> dict:
         """Send waiting edits, then take YouTube's list (plus adds still waiting)."""

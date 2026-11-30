@@ -499,7 +499,7 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 5. **Remove the unused "cache limit" setting from the PC** (Josh: drop it). It goes from settings, the API and the
    screens. Older settings files that still have it load fine.
 
-**1.0.12: put a playlist in your own order**
+**1.0.12: put a playlist in your own order** (built 1 Dec, not released)
 - Drag songs on a playlist page on the PC, and with a drag handle on the phone (like Up next). TV: no editing.
 - Server: move an entry before another one. Dielify-only playlists just change their order. On synced playlists the
   move goes to YouTube Music too (ytmusicapi `edit_playlist(moveItem=...)`) and waits in playlist_ops when YouTube

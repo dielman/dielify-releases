@@ -214,12 +214,14 @@ CREATE INDEX IF NOT EXISTS playlist_items_list ON playlist_items(playlist_id, po
 CREATE TABLE IF NOT EXISTS playlist_ops (
     id           INTEGER PRIMARY KEY,
     playlist_id  INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
-    op           TEXT NOT NULL,        -- add | remove | rename
+    op           TEXT NOT NULL,        -- add | remove | rename | move
     video_id     TEXT,
     set_video_id TEXT,
     title        TEXT,
     created_at   REAL NOT NULL,
-    error        TEXT
+    error        TEXT,
+    before_video TEXT,                 -- move: the song it now comes before (NULL = to the end)
+    before_set   TEXT
 );
 
 -- Artist genres from MusicBrainz (tags.py); tags = JSON [[name, count], ...].
@@ -561,6 +563,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE playlists ADD COLUMN rules TEXT")
     if "shared" not in pcols:  # 0.9.8: shared household playlists (playlists.py)
         conn.execute("ALTER TABLE playlists ADD COLUMN shared INTEGER NOT NULL DEFAULT 0")
+    ocols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_ops)")}
+    if ocols and "before_video" not in ocols:  # 1.0.12: songs moved in a playlist go to YouTube Music too
+        conn.execute("ALTER TABLE playlist_ops ADD COLUMN before_video TEXT")
+        conn.execute("ALTER TABLE playlist_ops ADD COLUMN before_set TEXT")
     icols = {r[1] for r in conn.execute("PRAGMA table_info(playlist_items)")}
     if "added_by" not in icols:  # 0.9.8: who added a song to a shared playlist
         conn.execute("ALTER TABLE playlist_items ADD COLUMN added_by TEXT")

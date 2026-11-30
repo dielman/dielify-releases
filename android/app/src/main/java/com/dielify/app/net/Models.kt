@@ -276,6 +276,9 @@ data class MixStatus(
 @Serializable data class NewPlaylist(val name: String, @SerialName("on_youtube") val onYoutube: Boolean)
 @Serializable data class ImportPlaylist(@SerialName("yt_id") val ytId: String)
 @Serializable data class RenamePlaylist(val name: String)
+/** Move a playlist entry right before another one; null = to the end (1.0.12). Sent even when null. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+@Serializable data class MoveIn(@kotlinx.serialization.EncodeDefault val before: Long? = null)
 @Serializable data class LinkIn(val url: String)
 
 // Smart playlists (smart.py): value is text, a number or up/down/none

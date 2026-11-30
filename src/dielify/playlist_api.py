@@ -317,6 +317,18 @@ def remove_entry(playlist_id: int, entry_id: int, request: Request, s: Session =
     return _detail(s, _guard(lambda: _engine(request).remove(s.user.profile, playlist_id, entry_id, on_youtube)))
 
 
+class MoveIn(BaseModel):
+    before: int | None = Field(None, description="The entry it should come right before; null = to the end")
+
+
+@router.put("/playlists/{playlist_id}/entries/{entry_id}/move", response_model=PlaylistDetail)
+def move_entry(playlist_id: int, entry_id: int, body: MoveIn, request: Request, s: Session = Depends(session)
+               ) -> PlaylistDetail:
+    """Put a song somewhere else in the playlist (also on YouTube Music if synced). Not for mixes, smart playlists,
+    Blend or Liked Music. Anyone in the household may reorder a shared playlist; a kids account only her own."""
+    return _detail(s, _guard(lambda: _engine(request).move(s.user.profile, playlist_id, entry_id, body.before)))
+
+
 class MixStatus(BaseModel):
     mixes: list[PlaylistSummary]
     artists: int = Field(description="Artists in your library")

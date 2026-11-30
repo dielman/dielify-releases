@@ -61,6 +61,12 @@ def test_shared_household_playlist():
         full = c.get(f"/api/playlists/{pid}", headers=h).json()["entries"]
         assert [(x["item"]["id"], x["added_by"]) for x in full] == [("s1", "josh"), ("s3", "josh"), ("s2", "emma")]
 
+        # the order: a kids account can't change it on someone else's list (1.0.12); the owner can
+        ids = [x["entry_id"] for x in full]
+        assert c.put(f"/api/playlists/{pid}/entries/{ids[2]}/move", headers=e, json={"before": ids[0]}).status_code == 400
+        moved = c.put(f"/api/playlists/{pid}/entries/{ids[2]}/move", headers=h, json={"before": ids[0]}).json()
+        assert [x["item"]["id"] for x in moved["entries"]] == ["s2", "s1", "s3"]
+
         # only the owner renames, unshares or deletes
         assert c.patch(f"/api/playlists/{pid}", headers=e, json={"name": "Mine now"}).status_code == 400
         assert c.delete(f"/api/playlists/{pid}", headers=e).status_code == 400
