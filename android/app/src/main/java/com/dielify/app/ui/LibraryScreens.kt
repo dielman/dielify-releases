@@ -57,6 +57,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -193,11 +194,11 @@ private fun MenuDrawer(vm: AppViewModel, close: () -> Unit) {
 
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
 
+/** Home · Music · Podcasts · Books · Search: on every page, Now playing included (Josh, 1 Dec 2026). */
 @Composable
-private fun TabBar(vm: AppViewModel) {
+internal fun TabBar(vm: AppViewModel, color: Color = NavigationBarDefaults.containerColor) {
     val tab by vm.tab.collectAsStateWithLifecycle()
-    val active by vm.activeDownloads.collectAsStateWithLifecycle()
-    NavigationBar {
+    NavigationBar(containerColor = color) {
         Tab.entries.forEach { t ->
             NavigationBarItem(
                 selected = tab == t,

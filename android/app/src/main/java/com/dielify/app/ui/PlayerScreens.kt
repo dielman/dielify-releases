@@ -183,7 +183,9 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 ) { _, d -> dragY = (dragY + d).coerceAtLeast(0f) }
             },
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
+        // the five buttons stay on Now playing too (Josh, 1 Dec: "present at all times, including now playing")
+        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { vm.back() }) { Icon(Icons.Filled.KeyboardArrowDown, "Close", Modifier.size(30.dp)) }
                 Text("NOW PLAYING", Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelSmall,
@@ -305,6 +307,48 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 UpNextButton(vm)
             }
         }
+        TabBar(vm, Color.Transparent)
+        }
+    }
+}
+
+/** Settings: "Stay reachable for your other devices" (1.0.13). */
+@Composable
+private fun ReachableSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val R = com.dielify.app.playback.ReachableService
+    var on by remember { mutableStateOf(R.isEnabled(context)) }
+    // re-read when coming back from Android's battery screen
+    var unrestricted by remember { mutableStateOf(R.unrestricted(context)) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) unrestricted = R.unrestricted(context)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    fun askBattery() = runCatching {
+        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:" + context.packageName)))
+    }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Stay reachable for your other devices", Modifier.weight(1f))
+            androidx.compose.material3.Switch(checked = on, onCheckedChange = {
+                on = it
+                R.setEnabled(context, it)
+                if (it && !unrestricted) askBattery()
+            })
+        }
+        Text("Your PC can start music on this phone even when Dielify isn't playing. Shows a small notification and " +
+            "uses a little battery.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (on && !unrestricted) {
+            Text("Battery use for Dielify isn't Unrestricted, so Android may cut the connection when the phone sleeps " +
+                "and won't let the PC start music here.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 4.dp))
+            OutlinedButton(onClick = { askBattery() }) { Text("Allow Unrestricted battery use") }
+        }
     }
 }
 
@@ -370,6 +414,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     Link.Unknown -> "Not yet"
                 })
                 Setting("PC addresses", a.addresses.joinToString("\n"))
+                ReachableSetting()
                 OutlinedButton(onClick = { vm.open(Screen.PairTv()) }) { Text("Sign in a TV") }
             }
             SettingsSection("About") {

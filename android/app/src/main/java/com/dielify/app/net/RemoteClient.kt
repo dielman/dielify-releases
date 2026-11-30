@@ -129,8 +129,15 @@ class RemoteClient(private val context: Context, private val server: Server) {
     private var loop: Job? = null
     private var stateJob: Job? = null
 
+    /** Music sent while nothing played here (ReachableService): run once the playback service is connected. */
+    @Volatile var pending: Pair<RemoteCommand, String>? = null
+
     fun start(p: RemotePlayer) {
         player = p
+        pending?.let { (c, from) ->
+            pending = null
+            scope.launch { runCatching { p.run(c, from) }; stateChanged() }
+        }
         if (loop?.isActive == true) return
         loop = scope.launch {
             var wait = 2_000L
@@ -157,6 +164,17 @@ class RemoteClient(private val context: Context, private val server: Server) {
             }
         }
     }
+
+    /** Run [pending] on the player holding the connection now (the playback service was already running). */
+    fun flushPending() {
+        val p = player ?: return
+        val (c, from) = pending ?: return
+        pending = null
+        scope.launch { runCatching { p.run(c, from) }; stateChanged() }
+    }
+
+    /** Stop, but only if [p] still holds the connection (ReachableService handing over to the playback service). */
+    fun stopIf(p: RemotePlayer) { if (player === p) stop() }
 
     fun stop() {
         loop?.cancel(); loop = null

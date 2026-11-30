@@ -699,6 +699,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() = viewModelScope.launch {
+        com.dielify.app.playback.ReachableService.stepAside(getApplication())   // nothing to stay reachable for
         controller?.run { stop(); clearMediaItems() }
         server.signOut()
         _account.value = null

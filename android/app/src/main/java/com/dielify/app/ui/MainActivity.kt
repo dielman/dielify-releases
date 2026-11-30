@@ -57,6 +57,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // "Stay reachable" (1.0.13): started while Dielify is on screen, so Android 17 lets it give sound later
+        com.dielify.app.playback.ReachableService.start(this, onScreen = true)
+        com.dielify.app.playback.ReachableService.playIfWaiting(this)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         openPairLink(intent)

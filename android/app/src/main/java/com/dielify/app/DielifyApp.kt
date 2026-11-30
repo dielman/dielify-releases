@@ -53,6 +53,7 @@ class DielifyApp : Application(), SingletonImageLoader.Factory {
         updater = AppUpdater(this, server)
         plays = PlayReporter(this, server)
         if (keep.enabled) keep.schedule()
+        com.dielify.app.playback.ReachableService.start(this)   // "Stay reachable" (1.0.13), if it's on
         // Google Cast (speakers): needs Google Play services; without it there's just no cast button
         runCatching { androidx.media3.cast.Cast.getSingletonInstance(this).initialize() }
     }

@@ -653,6 +653,7 @@ class PlaybackService : MediaLibraryService() {
         watcher?.finish()
         prefetcher?.stop()
         dielify.remote.stop()
+        ReachableService.start(this)       // "Stay reachable": it takes the connection back while nothing plays
         scope.cancel()
         session?.run {
             player.release()

@@ -1201,6 +1201,22 @@ src/dielify/
   draggable; the pane's mouse can't start HTML drags, so DragEvents were fired from a script), phone emulator (both
   directions, PC agrees).
 
+- **1.0.13 phone stays reachable (Josh, 1 Dec: "Move on to .13"; built, not released):** phone Settings > Your PC >
+  "Stay reachable for your other devices" (prefs remote stay_reachable, off by default; turning it on asks for
+  Unrestricted battery). playback/ReachableService.kt: foreground service type connectedDevice (silent min notification
+  with Turn off), started from MainActivity.onStart (and boot / app update via ReachableService.Boot), then left running;
+  holds RemoteClient with an idle RemotePlayer whenever the playback service isn't running; music sent here ("load" /
+  "play" / "jump" / "queue") starts PlaybackService by a MediaController on the app context and RemoteClient.pending
+  hands the command over (flushPending if it's already running). **Android 17 background audio hardening** (target 37:
+  audio focus in the background only with a foreground service that has while-in-use, i.e. started while an activity
+  was visible; developer.android.com/about/versions/17/changes/bg-audio): the service records onScreenSince (started
+  with onScreen = true); if it wasn't (after a restart / update, before Dielify was opened) music sent here posts "Music
+  from <PC> is ready: tap to play" and plays when Dielify opens (playIfWaiting). Before this was found, audio focus was
+  refused silently while the session still said PLAYING (check dumpsys audio: AudioTrack state). Checked on the phone
+  emulator (API 37): PC -> phone while the app is in the background, in forced deep Doze with Unrestricted battery, and
+  the tap path after an update. Not checked: Josh's Pixel (how long Wi-Fi / Tailscale keep the link in real Doze),
+  whether existing Play-on-phone from the background was already silent on Android 17 without this setting.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1289,7 +1305,8 @@ src/dielify/
   the setting), two downloads at a time, Spotify past 100 songs.
 - 2026-12-01 (Josh): **the same five places on every device: Home · Music · Podcasts · Books · Search** (Discover is
   folded into Home; tools sit apart: ☰ on the phone, under your name on the PC). The phone's five buttons are always
-  on screen. Car: Home, Music, Podcasts, Books (Android Auto allows 4; search is its own button).
+  on screen. **Including Now playing** (Josh, 1 Dec: "present at all times, including now playing"; added after
+  1.0.13, I had left it out). Car: Home, Music, Podcasts, Books (Android Auto allows 4; search is its own button).
 - 2026-11-30 (Josh): **no household / user subfolders** in the music, podcasts or audiobooks folders ("libraries
   are database managed, we don't want multiple copies of files because of user sub folders"). One copy of each file per
   PC; each person's library is the database. Audiobook files are never moved by Dielify (they may be another app's,

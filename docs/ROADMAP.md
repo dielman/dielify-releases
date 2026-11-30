@@ -507,7 +507,7 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 - Read-only lists can't be reordered: smart playlists, Dielify mixes, Blend and Liked Music. On shared playlists
   anyone in the household can move songs. Kids can reorder only their own lists.
 
-**1.0.13: phone stays reachable**
+**1.0.13: phone stays reachable** (built 1 Dec, not released; Android 17 limits it: see CLAUDE.md)
 - A phone setting, "Stay reachable for your other devices", keeps the remote-control connection open while the phone
   isn't playing. Then the PC can start music on the phone at any time (today that works only while playing or soon after a pause).
   It shows a small ongoing notification and asks for battery use to be Unrestricted. Off by default.
