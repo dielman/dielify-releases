@@ -80,6 +80,15 @@ object MediaItems {
 
     fun episodeUri(id: String) = mediaUri("/api/podcasts/episodes/$id/stream")
     fun isEpisode(item: MediaItem?) = item?.mediaId?.startsWith(EP_PREFIX) == true
+
+    /** One file of an audiobook (1.2): "bk-<book id>:<file index>". Never music (no plays, thumbs, playlists). */
+    const val BOOK_PREFIX = "bk-"
+    fun isBook(item: MediaItem?) = item?.mediaId?.startsWith(BOOK_PREFIX) == true
+    /** Spoken word: podcast episodes and audiobooks. */
+    fun isSpoken(item: MediaItem?) = isEpisode(item) || isBook(item)
+    fun bookUri(bookId: String, part: Int) = mediaUri("/api/books/$bookId/files/$part/stream")
+    private fun bookPart(item: MediaItem?): Pair<String, Int>? = item?.mediaId?.takeIf { it.startsWith(BOOK_PREFIX) }
+        ?.removePrefix(BOOK_PREFIX)?.split(":")?.takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: 0) }
     fun episodeId(item: MediaItem?): String? = item?.mediaId?.takeIf { it.startsWith(EP_PREFIX) }?.removePrefix(EP_PREFIX)
 
     /** A podcast episode: plays from the phone copy if kept, else through the PC. */
@@ -168,6 +177,14 @@ object MediaItems {
 
     /** A song sent by another device (remote control). */
     fun fromSong(s: RemoteSong): MediaItem? {
+        if (s.bookId != null) {
+            val part = s.part ?: 0
+            return MediaItem.Builder().setMediaId("$BOOK_PREFIX${s.bookId}:$part").setUri(bookUri(s.bookId, part))
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist).setAlbumTitle(s.album)
+                    .setDurationMs(s.durationS?.let { it * 1000L }).setIsPlayable(true).setIsBrowsable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER).build())
+                .build()
+        }
         if (s.episode && s.videoId != null) return episodeItem(s.videoId, s.title, s.artist, s.album, s.durationS, s.thumbnail, null)
         val id = s.trackId
         val video = s.videoId
@@ -203,6 +220,7 @@ object MediaItems {
             thumbnail = m.artworkUri?.takeIf { it.scheme == "https" }?.toString(),
             gainDb = gainDb(i),
             episode = isEpisode(i),
+            bookId = bookPart(i)?.first, part = bookPart(i)?.second,
         )
     }
 
@@ -210,6 +228,7 @@ object MediaItems {
     fun restore(item: MediaItem, known: MediaItem? = null): MediaItem {
         val base = if (item.mediaMetadata.title == null && known != null) known else item
         if (base.localConfiguration != null) return base
+        bookPart(base)?.let { (id, part) -> return base.buildUpon().setUri(bookUri(id, part)).build() }
         if (base.mediaId.startsWith(EP_PREFIX)) {
             return base.buildUpon().setUri(episodeUri(base.mediaId.removePrefix(EP_PREFIX))).build()
         }
@@ -404,19 +423,19 @@ class PlaybackService : MediaLibraryService() {
             .setSessionCommand(THUMB_DOWN_COMMAND)
             .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
             .build()
-        return if (MediaItems.isEpisode(p.currentMediaItem)) listOf(b, r) else listOf(b, r, up, down)
+        return if (MediaItems.isSpoken(p.currentMediaItem)) listOf(b, r) else listOf(b, r, up, down)
     }
 
     private fun currentRating(p: Player): Int {
         val m = p.currentMediaItem ?: return 0
-        if (MediaItems.isEpisode(m)) return NOT_RATED_EPISODE  // its own value: the buttons change for episodes
+        if (MediaItems.isSpoken(m)) return NOT_RATED_EPISODE  // its own value: the buttons change for episodes
         return dielify.ratings.songValue(MediaItems.videoId(m), MediaItems.trackId(m))
     }
 
     private fun rateCurrent(value: Int) {
         val p = session?.player ?: return
         val m = p.currentMediaItem ?: return
-        if (MediaItems.isEpisode(m)) return  // podcasts aren't music
+        if (MediaItems.isSpoken(m)) return  // podcasts and books aren't music
         val now = currentRating(p)
         val v = if (value == Ratings.UP && now == Ratings.UP) 0 else value  // thumbs up again = take it back
         scope.launch {
@@ -1177,7 +1196,7 @@ class PlaybackService : MediaLibraryService() {
             val played = (heardMs / 1000).toInt()
             heardMs = 0
             if (item == null || played < 1) return
-            if (MediaItems.isEpisode(item)) return  // podcasts aren't music: no stats, history or recaps
+            if (MediaItems.isSpoken(item)) return  // podcasts and books aren't music: no stats, history or recaps
             val m = item.mediaMetadata
             dielify.plays.add(
                 com.dielify.app.net.PlayReport(

@@ -28,7 +28,7 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : `Something went wrong on the PC (error ${r.status}). Try again.`);
   return data;
 }
-const media = (url, size) => url && `${url}?token=${encodeURIComponent(KEY)}${size ? `&size=${size}` : ""}`;
+const media = (url, size) => url && `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(KEY)}${size ? `&size=${size}` : ""}`;
 const desktopApp = () => window.pywebview && window.pywebview.api;
 
 // --- tiny DOM helpers ----------------------------------------------------------------
@@ -90,6 +90,10 @@ const ICONS = {
   devices: "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
   sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
   edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+  book: "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z",
+  upload: "M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z",
+  folder: "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
+  undo: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
   back: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
   bedtime: "M12.34 2.02C6.59 1.82 2 6.42 2 12c0 5.52 4.48 10 10 10 3.71 0 6.93-2.02 8.66-5.02-7.51-.25-12.09-8.43-8.32-14.96z",
   mic: "M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z",
@@ -227,8 +231,8 @@ function go(v, ...args) {
   view = v;
   backStack.length = 0;  // a new section: nothing to go back to
   document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-  $("search-input").placeholder = v === "discover" ? "Search YouTube Music" : v === "podcasts" ? "Search podcasts" : "Search your library";
-  ({ podcasts: viewPodcasts, library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices })[v](...args);
+  $("search-input").placeholder = v === "discover" ? "Search YouTube Music" : v === "podcasts" ? "Search podcasts" : v === "books" ? "Search your books" : "Search your library";
+  ({ podcasts: viewPodcasts, books: viewBooks, library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices })[v](...args);
 }
 $("search").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -236,6 +240,7 @@ $("search").addEventListener("submit", (e) => {
   if (!q) return;
   if (view === "discover") viewYtSearch(q);
   else if (view === "podcasts") viewPodcasts(q);
+  else if (view === "books") viewBooks(q);
   else viewLibrarySearch(q);
 });
 
@@ -300,7 +305,8 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
 function podSpeed() {
   try { const v = Number(localStorage.getItem("podSpeed")); return SPEEDS.includes(v) ? v : 1; } catch { return 1; }
 }
-const isEpisode = () => !elsewhere() && player.current && player.current.kind === "episode";
+// "Spoken": podcast episodes and audiobooks (skip 15 / 30, speed). Books also save their own place (saveBook).
+const isEpisode = () => !elsewhere() && player.current && ["episode", "book"].includes(player.current.kind);
 // Every 10 s while it plays, and when it pauses / changes / ends: the same place on every device.
 function saveEpisode(force, ended = false) {
   const t = player.current;
@@ -387,6 +393,426 @@ async function viewShow(id) {
       sh.description ? h("p", { class: "muted pod-about" }, sh.description) : null,
       h("div", { class: "episodes" }, rows));
   } catch (e) { failed(e); }
+}
+
+
+// --- audiobooks (1.2, Josh 30 Nov): your own files; matched to the right book; who it's for; series ------------------
+const hrsMin = (s) => { const m = Math.round((s || 0) / 60); if (!m && s) return "under a minute"; return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`; };
+const clock = (s) => { s = Math.max(0, Math.floor(s || 0)); const h_ = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return h_ ? `${h_}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}` : `${m}:${String(x).padStart(2, "0")}`; };
+const bookCover = (b) => art(b.cover_url ? media(b.cover_url) : null, "📖");
+function bookBar(b) {
+  if (b.finished) return h("span", { class: "ep-played" }, "✓ Finished");
+  if (b.position_s > 5 && b.duration_s) {
+    return h("span", { class: "ep-left" }, h("span", { class: "ep-bar" }, h("span", { style: `width:${Math.min(100, Math.round(100 * b.position_s / b.duration_s))}%` })),
+      `${hrsMin(Math.max(60, b.duration_s - b.position_s))} left`);
+  }
+  return null;
+}
+const bookCard = (b) => h("div", { class: "card", onclick: () => viewBook(b.id) }, bookCover(b),
+  h("div", { class: "t" }, b.title),
+  h("div", { class: "s" }, b.authors.join(", ") || "Unknown author",
+    b.series.length ? ` · ${b.series[0].name}${b.series[0].seq ? ` #${b.series[0].seq}` : ""}` : ""),
+  b.match_state === "needs" ? h("div", { class: "s warn" }, "Needs a match") : h("div", { class: "s" }, bookBar(b)));
+
+async function viewBooks(q = null) {
+  enter(q ? `books:${q}` : "books", q ? `“${q}”` : "Books", () => viewBooks(q), !!q);
+  show(skeleton());
+  try {
+    const s = await api(`/api/books${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    bookBadge(s.needs_match);
+    const parent = true;  // the PC app is a parent's (kids accounts use their phones)
+    const actions = h("div", { class: "row" },
+      ibtn("upload", "Add a book", { class: "primary", onclick: () => pickBookFiles(false) }),
+      ibtn("folder", "Add a folder", { onclick: () => pickBookFiles(true) }),
+      parent ? ibtn("sync", "Rescan", { onclick: async () => {
+        try { const r = await api("/api/books/scan", { method: "POST" }); toast(`Scanned: ${r.added} added, ${r.updated} changed, ${r.removed} removed`); viewBooks(q); }
+        catch (e) { toast(e.message, 6000); }
+      } }) : null);
+    const needs = s.books.filter((b) => b.match_state === "needs");
+    const series = s.series.map((x) => h("div", { class: "card", onclick: () => viewSeries(x.name) },
+      art(x.cover_url ? media(x.cover_url) : null, "📚"), h("div", { class: "t" }, x.name),
+      h("div", { class: "s" }, `${x.authors.join(", ")} · ${x.books} book${x.books === 1 ? "" : "s"}`)));
+    show(h("h1", {}, q ? `Books: “${q}”` : "Books"), actions,
+      h("p", { class: "muted small" }, "Drop audiobook files or folders anywhere on this page to add them. Dielify looks up the right book and you pick when it isn't sure."),
+      needs.length ? [h("h2", {}, "Needs a match"), h("p", { class: "muted small" }, "Dielify found more than one possible book. Pick the right one."),
+        h("div", { class: "grid" }, needs.map(bookCard))] : null,
+      s.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "grid" }, s.continue_listening.map(bookCard))] : null,
+      series.length ? [h("h2", {}, "Series"), h("div", { class: "grid" }, series)] : null,
+      !q && s.recently_added.length ? [h("h2", {}, "Recently added"), h("div", { class: "grid" }, s.recently_added.slice(0, 12).map(bookCard))] : null,
+      h("h2", {}, q ? "Found" : "All books"),
+      s.books.length ? h("div", { class: "grid" }, s.books.map(bookCard))
+        : h("p", { class: "muted" }, q ? "No books found." : "No audiobooks yet. Add a book, or drop its files here."));
+  } catch (e) { failed(e); }
+}
+function bookBadge(n) { const b = $("book-badge"); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); }
+async function refreshBookBadge() { try { bookBadge((await api("/api/books")).needs_match); } catch { /* fine */ } }
+setTimeout(refreshBookBadge, 3500);
+
+// --- one book ---
+async function viewBook(id, note = null) {
+  enter(`book:${id}`, "Book", () => viewBook(id), true);
+  show(skeleton("list"));
+  try {
+    const p = await api(`/api/books/${id}`);
+    const b = p.book;
+    const parent = true;
+    const seriesLinks = b.series.map((x) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); viewSeries(x.name); } },
+      x.seq ? `Book ${x.seq} of ${x.name}` : x.name));
+    const resume = b.position_s > 5 && !b.finished;
+    const mark = async (finished) => {
+      try { await api(`/api/books/${id}/progress`, { method: "PUT", body: { position_s: 0, finished } }); toast(finished ? "Marked finished" : "Marked not finished"); viewBook(id); }
+      catch (e) { toast(e.message, 6000); }
+    };
+    const facts = [p.year, p.publisher, p.language, p.abridged === true ? "Abridged" : p.abridged === false ? "Unabridged" : null,
+      p.genres.length ? p.genres.join(", ") : null, p.asin ? `ASIN ${p.asin}` : null, p.isbn ? `ISBN ${p.isbn}` : null].filter(Boolean);
+    show(backButton("Books", () => go("books")),
+      h("div", { class: "hero" }, bookCover(b),
+        h("div", {},
+          h("div", { class: "muted small" }, "AUDIOBOOK"), h("h1", {}, b.title),
+          b.subtitle ? h("div", { class: "muted" }, b.subtitle) : null,
+          h("div", {}, b.authors.join(", ") || "Unknown author"),
+          b.narrators.length ? h("div", { class: "muted small" }, `Narrated by ${b.narrators.join(", ")}`) : null,
+          seriesLinks.length ? h("div", { class: "small" }, ...seriesLinks.flatMap((a, i) => (i ? [" · ", a] : [a]))) : null,
+          h("div", { class: "muted small" }, `${hrsMin(b.duration_s)} · ${p.chapters.length} chapter${p.chapters.length === 1 ? "" : "s"}`, " ", bookBar(b)),
+          h("div", { class: "row", style: "margin-top:12px" },
+            ibtn("play", resume ? "Resume" : "Play", { class: "primary", onclick: () => playBook(p) }),
+            b.finished ? ibtn("check", "Mark not finished", { onclick: () => mark(false) }) : ibtn("check", "Mark finished", { onclick: () => mark(true) }),
+            p.can_edit ? ibtn("search", b.match_state === "needs" ? "Pick the right book" : "Match", { class: b.match_state === "needs" ? "attention" : "", onclick: () => matchDialog(id) }) : null,
+            moreButton([
+              p.can_edit ? ["edit", "Edit details", () => editBook(p)] : null,
+              p.can_edit && parent && p.shared_with.length ? ["person", "Who is this for?", () => whoForDialog(p)] : null,
+              p.matched_from && p.can_edit ? ["undo", "Use my file's details again", async () => {
+                try { await api(`/api/books/${id}/match`, { method: "DELETE" }); toast("Back to your file's details"); viewBook(id); } catch (e) { toast(e.message, 6000); }
+              }] : null,
+              resume ? ["remove", "Remove from Continue listening", async () => {
+                try { await api(`/api/books/${id}/progress`, { method: "DELETE" }); viewBook(id); } catch (e) { toast(e.message, 6000); }
+              }] : null,
+              p.can_edit ? ["remove", "Delete from this PC", async () => {
+                if (!confirm(`Delete “${b.title}” and its files from this PC? This can't be undone.`)) return;
+                try { await api(`/api/books/${id}`, { method: "DELETE" }); toast("Deleted"); go("books"); } catch (e) { toast(e.message, 6000); }
+              }] : null,
+            ])))),
+      note || p.note ? h("p", { class: "warn small" }, note || p.note) : null,
+      b.match_state === "needs" && p.can_edit ? h("p", { class: "warn small" }, "Dielify found more than one possible book: pick the right one so it gets the right cover, series and chapters.") : null,
+      p.matched_from ? h("p", { class: "muted small" }, `Details from ${p.matched_from}. Your audio files are unchanged.`) : null,
+      p.description ? h("p", { class: "muted pod-about" }, p.description) : null,
+      facts.length ? h("p", { class: "muted small" }, facts.join(" · ")) : null,
+      h("h2", {}, "Chapters"),
+      h("div", { class: "episodes" }, p.chapters.map((c, i) => h("div", { class: "episode chapter-row" },
+        ib("play", "Play from here", () => playBook(p, c.start_s)),
+        h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, c.title || `Chapter ${i + 1}`)),
+        h("span", { class: "muted small" }, clock(c.start_s))))));
+  } catch (e) { failed(e); }
+}
+
+async function editBook(p) {
+  const b = p.book;
+  const field = (label, value, key) => { const i = h("input", { type: "text", value: value || "" }); i.dataset.key = key; return h("label", { class: "edit-row" }, h("span", {}, label), i); };
+  const close = () => box.remove();
+  const rows = [field("Title", b.title, "title"), field("Subtitle", b.subtitle, "subtitle"),
+    field("Authors (comma between)", b.authors.join(", "), "authors"), field("Narrators", b.narrators.join(", "), "narrators"),
+    field("Series", b.series[0] ? b.series[0].name : "", "series"), field("Number in the series", b.series[0] ? b.series[0].seq : "", "seq"),
+    field("Year", p.year, "year"), field("Genres", p.genres.join(", "), "genres")];
+  const box = h("div", { class: "modal", onclick: (e) => { if (e.target === box) close(); } },
+    h("div", { class: "panel" }, h("h2", {}, "Edit details"), ...rows,
+      h("div", { class: "row", style: "margin-top:10px" },
+        h("button", { class: "primary", onclick: async () => {
+          const v = Object.fromEntries(rows.map((r) => { const i = r.querySelector("input"); return [i.dataset.key, i.value.trim()]; }));
+          const list = (x) => x.split(",").map((s) => s.trim()).filter(Boolean);
+          const body = { title: v.title || b.title, subtitle: v.subtitle, authors: list(v.authors), narrators: list(v.narrators),
+            year: v.year, genres: list(v.genres), series: v.series ? [{ name: v.series, seq: v.seq || null }] : [] };
+          try { await api(`/api/books/${b.id}`, { method: "PUT", body }); close(); toast("Saved"); viewBook(b.id); } catch (e) { toast(e.message, 6000); }
+        } }, "Save"), h("button", { onclick: close }, "Cancel"))));
+  document.body.append(box);
+}
+
+// --- a series: every book in order, Play each or Play series ---
+async function viewSeries(name) {
+  enter(`series:${name}`, name, () => viewSeries(name), true);
+  show(skeleton("list"));
+  try {
+    const s = await api(`/api/books/series?name=${encodeURIComponent(name)}`);
+    const first = s.books[0];
+    const startAt = s.books.find((b) => b.id === s.start_book);
+    const allDone = s.books.every((b) => b.finished);
+    show(backButton("Books", () => go("books")),
+      h("div", { class: "hero" }, bookCover(first),
+        h("div", {}, h("div", { class: "muted small" }, "SERIES"), h("h1", {}, s.name),
+          h("div", { class: "muted" }, `${first.authors.join(", ")} · ${s.books.length} book${s.books.length === 1 ? "" : "s"}`),
+          h("div", { class: "muted small" }, allDone ? "You've finished every book" : startAt ? `Play series starts at “${startAt.title}”${startAt.position_s > 5 ? `, where you stopped` : ""}` : ""),
+          h("div", { class: "row", style: "margin-top:12px" },
+            ibtn("play", "Play series", { class: "primary", onclick: () => playSeries(s) })))),
+      h("div", { class: "episodes" }, s.books.map((b) => {
+        const seq = (b.series.find((x) => x.name.toLowerCase() === s.name.toLowerCase()) || {}).seq;
+        return h("div", { class: `episode${b.finished ? " played" : ""}`, onclick: () => viewBook(b.id) },
+          ib("play", b.position_s > 5 && !b.finished ? "Resume" : "Play", async () => playBook(await api(`/api/books/${b.id}`))),
+          h("span", { class: "series-seq" }, seq ? `#${seq}` : "–"),
+          art(b.cover_url ? media(b.cover_url) : null, "📖", "ep-art"),
+          h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, b.title),
+            h("div", { class: "muted small ep-meta" }, hrsMin(b.duration_s), " ", bookBar(b) || "")));
+      })));
+  } catch (e) { failed(e); }
+}
+
+// --- playing books: each file of a book is one item; positions are seconds into the whole book ---
+function bookParts(p, from = null) {
+  const b = p.book;
+  const resume = b.finished ? 0 : (b.position_s || 0);
+  const at = from !== null ? from : resume;
+  return p.files.map((f) => ({
+    kind: "book", id: null, video_id: null, book_id: b.id, part: f.idx, offset_s: f.start_s, book_duration: b.duration_s,
+    chapters: p.chapters, book_title: b.title, authors: b.authors.join(", "), title: b.title, artist: b.authors.join(", "),
+    album: b.narrators.length ? `Read by ${b.narrators.join(", ")}` : "", stream_url: f.stream_url,
+    thumb: b.cover_url ? media(b.cover_url) : null, duration_s: f.duration_s, resume_s: resume,
+    ...(at >= f.start_s && at < f.start_s + f.duration_s ? { start_at: at - f.start_s } : {}),
+  }));
+}
+function playBook(p, from = null) {
+  const parts = bookParts(p, from);
+  const i = Math.max(0, parts.findIndex((x) => "start_at" in x));
+  playList(parts, i);
+}
+async function playSeries(s) {
+  // from the first book you haven't finished, at your place; then on through the rest (playAt jumps to your place in
+  // a later book you'd already started)
+  const start = Math.max(0, s.books.findIndex((b) => b.id === s.start_book));
+  const pages = [];
+  for (const b of s.books.slice(start)) {
+    try { pages.push(await api(`/api/books/${b.id}`)); } catch { /* a book that went away */ }
+  }
+  if (!pages.length) return;
+  const items = pages.flatMap((p) => bookParts(p));
+  items.forEach((x) => { if (x.book_id !== pages[0].book.id) delete x.start_at; });
+  const first = Math.max(0, items.findIndex((x) => "start_at" in x));
+  playList(items, first);
+  toast(`Playing the ${s.name} series`);
+}
+const isBook = () => !elsewhere() && player.current && player.current.kind === "book";
+const bookPos = () => (player.current ? player.current.offset_s + audio.currentTime : 0);
+function chapterAt(t, g) {
+  const ch = t.chapters || [];
+  let i = 0;
+  while (i + 1 < ch.length && ch[i + 1].start_s <= g + 0.25) i++;
+  return { i, ch: ch[i], end: i + 1 < ch.length ? ch[i + 1].start_s : t.book_duration };
+}
+function seekBook(g) {
+  const t = player.current;
+  const j = player.list.findIndex((x) => x.kind === "book" && x.book_id === t.book_id && g >= x.offset_s && g < x.offset_s + x.duration_s);
+  if (j < 0) return;
+  if (j === player.index) { audio.currentTime = g - t.offset_s; return; }
+  player.list[j].start_at = g - player.list[j].offset_s;
+  playAt(j);
+}
+function nextChapter() {
+  const t = player.current, g = bookPos();
+  const nxt = (t.chapters || []).find((c) => c.start_s > g + 0.5);
+  if (nxt) return seekBook(nxt.start_s);
+  const j = player.list.findIndex((x, n) => n > player.index && x.book_id !== t.book_id);
+  if (j >= 0) playAt(j);
+}
+function prevChapter() {
+  const t = player.current, g = bookPos();
+  const { i, ch } = chapterAt(t, g);
+  if (ch && g - ch.start_s > 3) return seekBook(ch.start_s);
+  const prev = (t.chapters || [])[i - 1];
+  seekBook(prev ? prev.start_s : 0);
+}
+// Your place: every 10 s while it plays, and when it pauses / changes / ends (the same place on every device).
+function saveBook(force, ended = false) {
+  const t = player.current;
+  if (!t || t.kind !== "book" || elsewhere() || !audio.duration) return;
+  const now = Date.now();
+  if (!force && now - (saveBook.last || 0) < 10000) return;
+  saveBook.last = now;
+  const lastPart = ended && !player.list.some((x, n) => n > player.index && x.book_id === t.book_id);
+  const pos = t.offset_s + (ended ? audio.duration : audio.currentTime);
+  player.list.forEach((x) => { if (x.book_id === t.book_id) x.resume_s = lastPart ? 0 : pos; });
+  api(`/api/books/${t.book_id}/progress`, { method: "PUT", body: { position_s: Math.round(pos), ...(lastPart ? { finished: true } : {}) } })
+    .catch(() => {});
+}
+let shownChapter = null;
+function bookTick() {
+  const t = player.current;
+  if (!t || t.kind !== "book") return;
+  const { ch, end } = chapterAt(t, bookPos());
+  const label = ch ? ch.title : "";
+  if (label !== shownChapter) {
+    shownChapter = label;
+    t.title = label && label !== t.book_title ? `${label} · ${t.book_title}` : t.book_title;
+    paintBar();
+  }
+  if (sleep.songEnd && !elsewhere() && end && bookPos() >= end - 0.3) {  // sleep timer: the end of this chapter
+    clearSleep(); audio.pause(); toast("Sleep timer: stopped at the end of the chapter. Good night 🌙");
+  }
+}
+
+// --- import: drag and drop, or pick files / a folder ---
+function pickBookFiles(folder) {
+  const input = h("input", { type: "file", multiple: true, accept: "audio/*,.m4b,.opf,.txt,image/*", style: "display:none" });
+  if (folder) input.setAttribute("webkitdirectory", "");
+  input.addEventListener("change", () => {
+    const files = [...input.files].map((f) => ({ file: f, path: f.webkitRelativePath || f.name }));
+    input.remove();
+    if (files.length) importBooks(files);
+  });
+  document.body.append(input);
+  input.click();
+}
+async function droppedFiles(dt) {
+  const out = [];
+  const walk = async (entry, prefix) => {
+    if (entry.isFile) {
+      const file = await new Promise((ok, no) => entry.file(ok, no));
+      out.push({ file, path: prefix + entry.name });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e, `${prefix}${entry.name}/`);
+      }
+    }
+  };
+  const entries = [...dt.items].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files].map((f) => ({ file: f, path: f.name }));
+  for (const e of entries) await walk(e, "");
+  return out;
+}
+document.addEventListener("dragover", (e) => { if (view === "books" && e.dataTransfer && [...e.dataTransfer.types].includes("Files")) { e.preventDefault(); main.classList.add("dropping"); } });
+document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) main.classList.remove("dropping"); });
+document.addEventListener("drop", async (e) => {
+  main.classList.remove("dropping");
+  if (view !== "books" || !e.dataTransfer || !e.dataTransfer.files.length) return;
+  e.preventDefault();
+  const files = await droppedFiles(e.dataTransfer);
+  if (files.length) importBooks(files);
+});
+async function importBooks(files) {
+  const total = files.reduce((n, f) => n + f.file.size, 0);
+  const bar = h("span", { style: "width:0%" });
+  const line = h("div", { class: "muted small" }, "Starting…");
+  const box = h("div", { class: "modal" }, h("div", { class: "panel" }, h("h2", {}, "Adding audiobooks"),
+    h("div", { class: "ep-bar import-bar" }, bar), line));
+  document.body.append(box);
+  let sent = 0;
+  try {
+    const { id } = await api("/api/books/imports", { method: "POST" });
+    for (const f of files) {
+      line.textContent = `${f.path} (${Math.round(sent / 1048576)} of ${Math.round(total / 1048576)} MB)`;
+      const r = await fetch(`/api/books/imports/${id}/files?path=${encodeURIComponent(f.path)}`,
+        { method: "PUT", headers: { Authorization: `Bearer ${KEY}` }, body: f.file });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(typeof d.detail === "string" ? d.detail : `The PC couldn't take ${f.path} (error ${r.status})`);
+      }
+      sent += f.file.size;
+      bar.style.width = `${Math.round(100 * sent / Math.max(1, total))}%`;
+    }
+    line.textContent = "Looking up the books…";
+    const done = await api(`/api/books/imports/${id}/finish`, { method: "POST" });
+    box.remove();
+    for (const p of done.books) await afterImport(p);
+    if (view === "books") viewBooks();
+  } catch (e) { box.remove(); toast(e.message, 8000); }
+}
+// After an import: pick the right book if Dielify isn't sure; then (parents) who it's for.
+async function afterImport(p) {
+  if (p.book.match_state === "needs" && p.can_edit) p = (await matchDialog(p.book.id, true)) || p;
+  else toast(p.book.match_state === "auto" ? `Added “${p.book.title}” (details from ${p.matched_from})` : `Added “${p.book.title}”`);
+  if (p.shared_with.length > 1) await whoForDialog(p, true);
+}
+
+// --- picking the right book (Josh's requirement) ---
+function matchDialog(id, importing = false) {
+  return new Promise(async (resolve) => {
+    let list = [], mine = 0, picked = null;
+    const close = (v = null) => { box.remove(); resolve(v); };
+    const results = h("div", { class: "pick match-list" });
+    const title = h("input", { type: "text", placeholder: "Title" });
+    const author = h("input", { type: "text", placeholder: "Author" });
+    const ident = h("input", { type: "text", placeholder: "or an ASIN, ISBN or Audible link" });
+    const fieldsBox = h("div", { class: "match-fields" });
+    const take = h("button", { class: "primary", disabled: true, onclick: async () => {
+      const fields = [...fieldsBox.querySelectorAll("input:checked")].map((i) => i.value);
+      take.disabled = true;
+      try {
+        const p = await api(`/api/books/${id}/match`, { method: "POST", body: { key: picked.key, fields } });
+        toast(`Using “${picked.title}” from ${picked.source}`); refreshBookBadge();
+        close(p); if (!importing) viewBook(id, p.note);
+      } catch (e) { toast(e.message, 6000); take.disabled = false; }
+    } }, "Use this one");
+    const NAMES = { cover: "Cover", title: "Title", subtitle: "Subtitle", authors: "Authors", narrators: "Narrators", series: "Series",
+      description: "Description", genres: "Genres", publisher: "Publisher", year: "Year", language: "Language", isbn: "ISBN", asin: "ASIN",
+      explicit: "Explicit mark", abridged: "Abridged / unabridged", chapters: "Chapters (from Audible)" };
+    const choose = (c, row) => {
+      picked = c;
+      results.querySelectorAll(".pick-row").forEach((r) => r.classList.toggle("on", r === row));
+      const avail = Object.keys(NAMES).filter((k) => (k === "cover" ? c.cover_url : k === "chapters" ? c.asin && c.duration_s : c[k] !== null && c[k] !== undefined && !(Array.isArray(c[k]) && !c[k].length)));
+      fieldsBox.replaceChildren(h("div", { class: "muted small" }, "Take from it:"),
+        ...avail.map((k) => h("label", { class: "chk" }, h("input", { type: "checkbox", value: k, ...(c.fields.includes(k) ? { checked: true } : {}) }), NAMES[k])));
+      take.disabled = false;
+    };
+    const paint = () => {
+      picked = null; take.disabled = true; fieldsBox.replaceChildren();
+      results.replaceChildren(...(list.length ? list.map((c) => {
+        const len = c.duration_s ? `${hrsMin(c.duration_s)} · yours ${hrsMin(mine)}${Math.abs(c.duration_s - mine) <= 60 ? " ✓" : ""}` : `yours ${hrsMin(mine)} (its length isn't known)`;
+        const row = h("button", { class: "pick-row match-row", onclick: () => choose(c, row) },
+          art(c.cover_url, "📖", "ep-art"),
+          h("div", {},
+            h("div", { class: "t" }, c.title || "?", c.subtitle ? h("span", { class: "muted" }, ` · ${c.subtitle}`) : null),
+            h("div", { class: "small" }, c.authors.join(", "), c.narrators.length ? ` · read by ${c.narrators.join(", ")}` : ""),
+            h("div", { class: "muted small" }, [len, c.series.length ? `${c.series[0].name}${c.series[0].seq ? ` #${c.series[0].seq}` : ""}` : null,
+              c.year, c.language, c.abridged === true ? "Abridged" : c.abridged === false ? "Unabridged" : null, c.explicit ? "Explicit" : null].filter(Boolean).join(" · ")),
+            h("div", { class: "muted small" }, `${c.source} · ${c.reasons.join(", ")}`)),
+          h("span", { class: `score${c.score >= 0.9 ? " good" : ""}` }, `${Math.round(c.score * 100)}%`));
+        return row;
+      }) : [h("p", { class: "muted" }, "Nothing found. Try another title or author, or paste an ASIN / ISBN / Audible link.")]));
+      if (list.length) choose(list[0], results.querySelector(".pick-row"));
+    };
+    const search = async (body) => {
+      results.replaceChildren(h("p", { class: "muted" }, "Searching…"));
+      try {
+        const r = body ? await api(`/api/books/${id}/match/search`, { method: "POST", body }) : await api(`/api/books/${id}/match`);
+        list = r.candidates; mine = r.duration_s; paint();
+      } catch (e) { results.replaceChildren(h("p", { class: "warn" }, e.message)); }
+    };
+    const box = h("div", { class: "modal", onclick: (e) => { if (e.target === box) close(); } },
+      h("div", { class: "panel match-panel" }, h("h2", {}, "Which book is it?"),
+        h("p", { class: "muted small" }, "The best guess is first. Pick one, choose what to take from it. Your audio files never change."),
+        results, fieldsBox,
+        h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); search(ident.value.trim() ? { ident: ident.value.trim() } : { title: title.value.trim() || null, author: author.value.trim() || null }); } },
+          title, author, ident, h("button", {}, "Search again")),
+        h("div", { class: "row", style: "margin-top:10px" }, take,
+          h("button", { onclick: async () => {
+            try { const p = await api(`/api/books/${id}/match`, { method: "DELETE" }); refreshBookBadge(); close(p); if (!importing) viewBook(id); } catch (e) { toast(e.message, 6000); }
+          } }, "Keep my file's details"),
+          h("button", { onclick: () => close() }, importing ? "Later" : "Cancel"))));
+    document.body.append(box);
+    search(null);
+  });
+}
+
+// --- who is this for (Josh: a parent ticks each person; a kid's import is theirs only) ---
+function whoForDialog(p, importing = false) {
+  return new Promise((resolve) => {
+    const close = () => { box.remove(); resolve(); };
+    const ticks = p.shared_with.map((x) => h("label", { class: "chk who-row" },
+      h("input", { type: "checkbox", value: x.name, ...(x.has_it ? { checked: true } : {}) }),
+      x.name, x.role === "child" ? h("span", { class: "muted small" }, p.book.explicit ? " (kid · marked explicit: hidden unless allowed)" : " (kid)") : null));
+    const box = h("div", { class: "modal" },
+      h("div", { class: "panel" }, h("h2", {}, `Who is “${p.book.title}” for?`),
+        h("p", { class: "muted small" }, "It goes on the shelf of everyone ticked. You can change this later on the book's page."),
+        ...ticks,
+        h("div", { class: "row", style: "margin-top:10px" },
+          h("button", { class: "primary", onclick: async () => {
+            const people = ticks.map((t) => t.querySelector("input")).filter((i) => i.checked).map((i) => i.value);
+            try { await api(`/api/books/${p.book.id}/shelf`, { method: "PUT", body: { people } }); toast("Saved"); close(); if (!importing) viewBook(p.book.id); }
+            catch (e) { toast(e.message, 6000); }
+          } }, "Save"),
+          h("button", { onclick: close }, importing ? "Just me" : "Cancel"))));
+    document.body.append(box);
+  });
 }
 
 // --- library -----------------------------------------------------------------------------
@@ -1895,14 +2321,16 @@ const elsewhere = () => {
 
 function playList(list, index) {
   const d = elsewhere();
-  if (d) {
+  if (d && list.some((t) => t.kind === "book")) toast(`Audiobooks play on this PC for now (not yet on ${d.name})`);
+  else if (d) {
     const first = list[index] || {};  // an episode starts where you stopped it, on that device too
     const at = first.kind === "episode" ? Math.round((first.position_s || 0) * 1000) : 0;
     remoteSend({ type: "command", to: d.device, command: { action: "load", queue: list.map(songOut), index, position_ms: at, playing: true } });
     return;
   }
   player.endless = false; player.radio = null;
-  if (player.shuffle && list.length > 1) {  // the song picked plays first, the rest in a random order
+  // the song picked plays first, the rest in a random order (never audiobooks: their parts and a series go in order)
+  if (player.shuffle && list.length > 1 && !list.some((t) => t.kind === "book")) {
     player.unshuffled = list;
     list = [list[index], ...shuffle(list.filter((_, i) => i !== index))];
     index = 0;
@@ -1912,7 +2340,7 @@ function playList(list, index) {
 function setShuffle(on) {
   player.shuffle = on;
   try { localStorage.setItem("shuffle", on ? "1" : "0"); } catch { /* fine */ }
-  if (on && player.current && !player.jamHost) {  // what's still to come plays in a random order
+  if (on && player.current && !player.jamHost && !player.list.some((t) => t.kind === "book")) {  // what's still to come plays in a random order
     player.unshuffled = player.list;
     player.list = [...player.list.slice(0, player.index + 1), ...shuffle(player.list.slice(player.index + 1))];
   } else if (!on && player.unshuffled && player.current) {  // back to the list's own order, from this song
@@ -2005,7 +2433,7 @@ let heard = 0, lastTick = null, startedAt = null;
 function reportPlay() {
   const t = player.current;
   if (!t || startedAt === null || heard < 1) return;
-  if (t.kind === "episode") return;  // podcasts aren't music: no stats, history or recaps
+  if (t.kind === "episode" || t.kind === "book") return;  // podcasts and books aren't music: no stats, history or recaps
   const play = { track_id: t.id || null, video_id: t.video_id || null, title: t.title,
     artist: t.artist || null, album: t.album || null, duration_s: Math.round(audio.duration) || null,
     played_s: Math.round(heard), started_at: startedAt,
@@ -2025,7 +2453,7 @@ function levelFactor(t) {  // only turns loud songs down (an <audio> can't go ab
 function applyVolume() {
   audio.volume = Math.max(0, Math.min(1, player.vol * levelFactor(player.current) * fade));
 }
-const keyOf = (t) => t && (t.id ? `tr-${t.id}` : t.video_id);
+const keyOf = (t) => t && (t.book_id ? `bk-${t.book_id}-${t.part}` : t.id ? `tr-${t.id}` : t.video_id);
 
 // --- equaliser: presets + bass + treble, on this PC only (Web Audio) ---------------------------
 // The audio only goes through Web Audio once the equaliser is used (not Flat), so playback
@@ -2091,7 +2519,15 @@ function playAt(i) {
   if (i < 0 || i >= player.list.length) return;
   reportPlay();
   saveEpisode(true);  // leaving an episode: keep the place
-  const t = player.list[i];
+  saveBook(true);     // ... or a book
+  let t = player.list[i];
+  const prev = player.current;
+  if (t.kind === "book" && !("start_at" in t) && t.resume_s > 5 && (!prev || prev.book_id !== t.book_id)) {
+    // entering a book you'd started (Play series): at your place in it
+    const j = player.list.findIndex((x) => x.book_id === t.book_id && t.resume_s >= x.offset_s && t.resume_s < x.offset_s + x.duration_s);
+    if (j >= 0) { player.list[j].start_at = t.resume_s - player.list[j].offset_s; i = j; t = player.list[j]; }
+  }
+  shownChapter = null;
   player.index = i; player.current = t; player.counted = false;
   heard = 0; lastTick = null; startedAt = Date.now() / 1000;
   const spare = audios.find((a) => a !== audio);
@@ -2105,12 +2541,15 @@ function playAt(i) {
   }
   delete audio.dataset.key;
   applyVolume();
-  if (t.kind === "episode") {  // where you stopped last time (on any device), at your podcast speed
-    const at = t.position_s || 0;
-    audio.addEventListener("loadedmetadata", () => {
-      if (at > 5 && (!audio.duration || at < audio.duration - 10)) audio.currentTime = at;
-      audio.playbackRate = podSpeed();
-    }, { once: true });
+  if (t.kind === "episode" || t.kind === "book") {  // where you stopped (on any device), at your listening speed
+    const at = t.kind === "book" ? (t.start_at || 0) : (t.position_s || 0);
+    delete t.start_at;
+    const el = audio;
+    const place = () => {
+      if (t.kind === "book" ? at > 0.5 : at > 5 && (!el.duration || at < el.duration - 10)) el.currentTime = at;
+      el.playbackRate = podSpeed();
+    };
+    if (el.readyState >= 1) place(); else el.addEventListener("loadedmetadata", place, { once: true });  // preloaded: now
   } else audio.playbackRate = 1;
   // AbortError = another song was started before this one began (e.g. a double click, or
   // Next pressed quickly): the newer one plays, so it's not an error worth showing.
@@ -2309,7 +2748,7 @@ function restoreSession() {
 }
 window.addEventListener("beforeunload", () => saveSession(true));
 onAudio("pause", () => saveSession(true));
-onAudio("pause", () => saveEpisode(true));  // podcasts: keep your place when you pause
+onAudio("pause", () => { saveEpisode(true); saveBook(true); });  // podcasts and books: keep your place when you pause
 setInterval(() => { if (elsewhere()) paintBar(); }, 500);
 setTimeout(() => { if (!elsewhere()) restoreSession(); }, 800);
 
@@ -2331,9 +2770,9 @@ $("btn-play").addEventListener("click", () => {
   }
   audio.paused ? audio.play() : audio.pause();
 });
-$("btn-next").addEventListener("click", () => control({ action: "next" }) || playAt(nextPlayable(player.index)));
-$("btn-prev").addEventListener("click", () => control({ action: "previous" })
-  || (audio.currentTime > 3 ? (audio.currentTime = 0)
+$("btn-next").addEventListener("click", () => control({ action: "next" }) || (isBook() ? nextChapter() : playAt(nextPlayable(player.index))));
+$("btn-prev").addEventListener("click", () => control({ action: "previous" }) || (isBook() ? prevChapter() : null)
+  || (isBook() ? null : audio.currentTime > 3 ? (audio.currentTime = 0)
     : playAt(player.index > 0 ? player.index - 1 : player.repeat === "all" ? player.list.length - 1 : 0)));
 $("btn-addpl").addEventListener("click", () => {
   const d = elsewhere();
@@ -2341,7 +2780,7 @@ $("btn-addpl").addEventListener("click", () => {
   const s = st && st.queue && st.index >= 0 ? st.queue[st.index] : null;
   const t = d ? (s && { video_id: s.video_id, title: s.title, artist: s.artist, album: s.album, kind: s.episode ? "episode" : null })
     : player.current;
-  if (t && t.kind === "episode") return toast("Podcast episodes can't go in playlists.");
+  if (t && (t.kind === "episode" || t.kind === "book")) return toast(`${t.kind === "book" ? "Audiobooks" : "Podcast episodes"} can't go in playlists.`);
   if (!t || !t.video_id) return toast(t ? "Only songs from YouTube Music can go in a playlist." : "Nothing playing");
   addToPlaylist([{ type: "song", id: t.video_id, title: t.title, artists: t.artist ? [t.artist] : [], album: t.album || null }]);
 });
@@ -2350,6 +2789,7 @@ onAudio("pause", () => { if (!elsewhere()) paintBar(); });
 onAudio("ended", () => {
   reportPlay();
   saveEpisode(true, true);
+  saveBook(true, true);  // the last part of a book: finished
   if (sleepAtSongEnd()) return;
   if (player.repeat === "one" && player.current) {
     player.counted = false; heard = 0; lastTick = null; startedAt = Date.now() / 1000;
@@ -2361,6 +2801,8 @@ onAudio("ended", () => {
 });
 onAudio("timeupdate", () => {
   saveEpisode(false);
+  saveBook(false);
+  bookTick();
   preloadNext();
   const now = audio.currentTime;
   if (lastTick !== null && !audio.paused && now > lastTick && now - lastTick < 2) heard += now - lastTick;
@@ -2413,7 +2855,8 @@ function songOut(t) {
   return { track_id: t.id || undefined, video_id: t.video_id || undefined, title: t.title,
     artist: t.artist || undefined, album: t.album || undefined, thumbnail: t.thumb || undefined,
     gain_db: typeof t.gain_db === "number" ? t.gain_db : undefined,
-    duration_s: t.duration_s || undefined, episode: t.kind === "episode" || undefined };
+    duration_s: t.duration_s || undefined, episode: t.kind === "episode" || undefined,
+    book_id: t.book_id || undefined, part: t.book_id ? t.part : undefined };
 }
 function remoteTrack(s) {
   if (s.episode) {  // a podcast episode: its own stream, your place in it, never a music play
@@ -2638,7 +3081,7 @@ function nowSong() {
   }
   const t = player.current;
   return t && { video_id: t.video_id || null, id: t.id || null, title: t.title, artist: t.artist || "",
-    episode: t.kind === "episode" };
+    episode: t.kind === "episode" || t.kind === "book" };
 }
 // Thumbs are for music: off while a podcast episode plays (here or on the active device).
 function paintThumbs() {
@@ -3023,7 +3466,7 @@ function setSleep(minutes) {
   if (minutes === "song") {
     if (!nowKey()) return toast("Nothing playing");
     sleep.songEnd = true; sleep.songKey = nowKey();
-    toast(`Sleep timer: stops at the end of this ${isEpisode() ? "episode" : "song"}`);
+    toast(`Sleep timer: stops at the end of this ${isBook() ? "chapter" : isEpisode() ? "episode" : "song"}`);
   } else if (minutes) {
     sleep.at = Date.now() + minutes * 60000;
     toast(`Sleep timer: pauses in ${minutes} minutes`);
@@ -3046,7 +3489,7 @@ $("btn-sleep").addEventListener("click", (e) => {
   const on = sleep.at || sleep.songEnd;
   const m = h("div", { class: "menu", style: `right:${Math.max(8, innerWidth - r.right)}px;bottom:${innerHeight - r.top + 6}px` },
     h("div", { class: "muted small", style: "padding:6px 10px" }, on ? btn.title : "Sleep timer"),
-    opt("15 minutes", 15), opt("30 minutes", 30), opt("45 minutes", 45), opt("1 hour", 60), opt(isEpisode() ? "End of this episode" : "End of this song", "song"),
+    opt("15 minutes", 15), opt("30 minutes", 30), opt("45 minutes", 45), opt("1 hour", 60), opt(isBook() ? "End of this chapter" : isEpisode() ? "End of this episode" : "End of this song", "song"),
     on ? opt("Turn off", 0) : null);
   document.body.append(m);
   menuOpen = m;
@@ -3071,6 +3514,8 @@ function openRoute(r) {
   if (what === "library") return go("library", arg || undefined);
   if (what === "recap") { view = "stats"; document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "stats")); return viewRecap(); }
   if (what === "jam") return viewJam();
+  if (what === "books") return go("books");
+  if (what === "book") { go("books"); return viewBook(arg); }
   if (what === "nowplaying") { go("discover"); return setTimeout(openNowPlaying, 1500); }
   if (what === "help") return viewHelp(arg);
   return go(["discover", "stats", "settings", "downloads"].includes(what) ? what : "discover");

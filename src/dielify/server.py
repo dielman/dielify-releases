@@ -83,6 +83,15 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         logging.getLogger(__name__).exception("Couldn't set up the podcasts folder")
     from . import podcasts as podcasts_mod
     podcasts_mod.QUEUE, podcasts_mod.WORKER = queue, podcast_worker
+    # audiobooks (1.2): their own folder, scanned at start and every 6 h, new books matched (books.py, bookmatch.py)
+    from .bookmatch import Matcher as BookMatcher
+    from .books import Worker as BookWorker
+    book_worker = BookWorker(BookMatcher())
+    try:
+        from .books import ensure_folder as ensure_books_folder
+        ensure_books_folder()
+    except Exception:  # noqa: BLE001 - never stops Dielify starting
+        logging.getLogger(__name__).exception("Couldn't set up the audiobooks folder")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -105,9 +114,11 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         tv_updater.start()
         upgrader.start()
         podcast_worker.start()
+        book_worker.start()
         # outside discovery (radio charts, ListenBrainz) is off: Josh didn't want single-song
         # shelves on Discover (8 Nov). The code and /api/discover/outside stay for now.
         yield
+        book_worker.stop()
         podcast_worker.stop()
         upgrader.stop()
         tv_updater.stop()
@@ -126,6 +137,7 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
     app.state.queue = queue
     app.state.podcasts = podcast_worker
+    app.state.books = book_worker
     app.state.playlists = playlists
     app.state.mixes = mix_maker
     app.state.leveller = leveller
@@ -136,6 +148,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     app.include_router(custom_router)
     app.include_router(playlist_router)
     app.include_router(podcast_router)
+    from .book_api import router as book_router
+    app.include_router(book_router)
     app.include_router(remote_router)
     app.include_router(desktop_router)
     app.include_router(pair_router)

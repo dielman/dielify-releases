@@ -60,14 +60,15 @@ REPEAT_MODES = ("off", "all", "one")
 MAX_QUEUE = 1000
 PAUSE_GRACE_S = 3.0
 MAX_MESSAGE = 512 * 1024
-SONG_KEYS = ("track_id", "video_id", "title", "artist", "album", "duration_s", "thumbnail", "gain_db", "episode")
+SONG_KEYS = ("track_id", "video_id", "title", "artist", "album", "duration_s", "thumbnail", "gain_db", "episode",
+             "book_id", "part")  # book_id + part: one file of an audiobook (1.2)
 
 
 def clean_song(s) -> dict | None:
-    if not isinstance(s, dict) or not (s.get("track_id") or s.get("video_id")):
+    if not isinstance(s, dict) or not (s.get("track_id") or s.get("video_id") or s.get("book_id")):
         return None
     out = {k: s.get(k) for k in SONG_KEYS if s.get(k) is not None}
-    for k in ("title", "artist", "album", "video_id", "thumbnail"):
+    for k in ("title", "artist", "album", "video_id", "thumbnail", "book_id"):
         if k in out:
             out[k] = str(out[k])[:500]
     if "gain_db" in out:
@@ -80,13 +81,17 @@ def clean_song(s) -> dict | None:
             out.pop("track_id", None)
         else:
             out.pop("episode")
-    for k in ("track_id", "duration_s"):
+    if "book_id" in out:  # an audiobook file: no song ids
+        out.pop("track_id", None)
+        out.pop("episode", None)
+        out["book_id"] = out["book_id"][:40]
+    for k in ("track_id", "duration_s", "part"):
         if k in out:
             try:
                 out[k] = int(out[k])
             except (TypeError, ValueError):
                 out.pop(k)
-    return out if (out.get("track_id") or out.get("video_id")) else None
+    return out if (out.get("track_id") or out.get("video_id") or out.get("book_id")) else None
 
 
 def clean_state(s) -> dict:

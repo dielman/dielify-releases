@@ -64,6 +64,7 @@ class DesktopStatus(BaseModel):
     profiles: list[ProfileInfo]
     library_root: str
     podcasts_root: str = Field("", description="Podcast episodes' own folder (never inside the music folder)")
+    books_root: str = Field("", description="Audiobooks' own folder (never inside the music folder)")
     quality: str
     preferred_format: str
     cache_limit_gb: float
@@ -85,6 +86,7 @@ class DesktopStatus(BaseModel):
 class DesktopChange(BaseModel):
     library_root: str | None = None
     podcasts_root: str | None = None
+    books_root: str | None = None
     active_profile: str | None = None
     quality: Literal["auto", "high", "standard"] | None = None
     preferred_format: Literal["auto", "m4a", "opus"] | None = None
@@ -184,7 +186,8 @@ def _status() -> DesktopStatus:
         version=__version__, data_folder=str(app_data_dir()),
         log_file=str(app_data_dir() / "logs" / "server.log"),
         active_profile=s.active_profile, profiles=profiles,
-        library_root=s.library_root, podcasts_root=s.podcasts_root or str(s.default_podcasts_root()), quality=s.quality, preferred_format=s.preferred_format,
+        library_root=s.library_root, podcasts_root=s.podcasts_root or str(s.default_podcasts_root()),
+        books_root=s.books_root or str(s.default_books_root()), quality=s.quality, preferred_format=s.preferred_format,
         cache_limit_gb=s.cache_limit_gb, offline=s.offline, keep_awake=s.keep_awake, start_with_windows=winint.start_with_windows(),
         server_port=s.server_port,
         addresses=[f"http://{a}:{s.server_port}" for a in bind_addresses(s) if not a.startswith("127.")],
@@ -317,6 +320,26 @@ def change(body: DesktopChange, s: Session = Depends(desktop_session)) -> Deskto
         except OSError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Can't use that folder: {e}") from e
     changes.pop("podcasts_root", None)
+    if changes.get("books_root"):  # audiobooks: the same rule; their files move along
+        cur = settings_mod.load()
+        new = Path(changes.pop("books_root")).expanduser()
+        if not new.is_absolute():
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a full folder path, e.g. E:\\Audiobooks")
+        new = new.resolve()
+        music = Path(cur.library_root).resolve()
+        if new == music or music in new.parents or new in music.parents:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST,
+                                "Keep audiobooks and music in separate folders (neither inside the other)")
+        old = Path(cur.books_root or cur.default_books_root())
+        try:
+            new.mkdir(parents=True, exist_ok=True)
+            if old.is_dir() and old.resolve() != new:
+                from .podcasts import _move_tree
+                _move_tree(old, new)
+            settings_mod.set_value("books_root", str(new))
+        except OSError as e:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Can't use that folder: {e}") from e
+    changes.pop("books_root", None)
     if changes.get("backup_folder"):
         folder = Path(changes["backup_folder"]).expanduser()
         if not folder.is_absolute():

@@ -397,6 +397,52 @@ CREATE TABLE IF NOT EXISTS notices_read (
     read_at REAL NOT NULL,
     PRIMARY KEY (profile, key)
 );
+-- Audiobooks (1.2, books.py): a book is a folder of files or one file in the audiobooks folder
+-- (<audiobooks folder>/<store>/...). file_meta = what the files say (JSON), chosen = what a match or an edit set
+-- (JSON, wins over file_meta; clearing it = "use my file's details again"). Shelves say who each book is for;
+-- places are per person (position_s = seconds into the whole book).
+CREATE TABLE IF NOT EXISTS books (
+    id          TEXT PRIMARY KEY,
+    store       TEXT NOT NULL COLLATE NOCASE,
+    relpath     TEXT NOT NULL,
+    file_meta   TEXT NOT NULL DEFAULT '{}',
+    chosen      TEXT NOT NULL DEFAULT '{}',
+    duration_s  REAL NOT NULL DEFAULT 0,
+    cover       TEXT,
+    match_state TEXT NOT NULL DEFAULT 'none',  -- none | auto | picked | needs | nomatch | kept
+    candidates  TEXT,
+    matched_at  REAL,
+    imported_by TEXT,
+    added_at    REAL NOT NULL,
+    updated_at  REAL NOT NULL,
+    seen_at     REAL
+);
+CREATE INDEX IF NOT EXISTS books_store ON books (store, relpath);
+CREATE TABLE IF NOT EXISTS book_files (
+    book_id    TEXT NOT NULL,
+    idx        INTEGER NOT NULL,
+    relpath    TEXT NOT NULL,
+    duration_s REAL NOT NULL,
+    start_s    REAL NOT NULL,
+    PRIMARY KEY (book_id, idx)
+);
+CREATE TABLE IF NOT EXISTS book_shelf (
+    profile  TEXT NOT NULL COLLATE NOCASE,
+    book_id  TEXT NOT NULL,
+    added_at REAL NOT NULL,
+    added_by TEXT,
+    PRIMARY KEY (profile, book_id)
+);
+CREATE TABLE IF NOT EXISTS book_progress (
+    profile     TEXT NOT NULL COLLATE NOCASE,
+    book_id     TEXT NOT NULL,
+    position_s  REAL NOT NULL DEFAULT 0,
+    finished    INTEGER NOT NULL DEFAULT 0,
+    finished_at REAL,
+    updated_at  REAL NOT NULL,
+    PRIMARY KEY (profile, book_id)
+);
+
 -- Is the YouTube account still Premium (premium.py)? premium NULL = not known yet.
 CREATE TABLE IF NOT EXISTS premium_state (
     account    TEXT PRIMARY KEY COLLATE NOCASE,
@@ -592,7 +638,7 @@ def signin_of(profile: str) -> str:
 
 # Tables with one row set per person (removing a person clears these; files stay).
 _PERSON_TABLES = ("library_items", "stars", "plays", "playlists", "ratings", "explore_songs",
-                  "discovery_lists", "taste_out", "follows", "prefs")
+                  "discovery_lists", "taste_out", "follows", "prefs", "book_shelf", "book_progress")
 
 
 def forget_person(profile: str) -> None:

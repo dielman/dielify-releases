@@ -181,7 +181,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             album = m.albumTitle?.toString() ?: "",
             trackId = MediaItems.trackId(c.currentMediaItem),
             videoId = MediaItems.videoId(c.currentMediaItem),
-            episode = MediaItems.isEpisode(c.currentMediaItem),
+            episode = MediaItems.isSpoken(c.currentMediaItem),  // podcasts and books: speed + skip, no thumbs
             isPlaying = c.isPlaying,
             buffering = c.playbackState == Player.STATE_BUFFERING,
             hasNext = c.hasNextMediaItem(),
@@ -531,7 +531,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The song playing now (library or YouTube), for "Add to playlist" on Now playing. */
     fun pickPlaylistForCurrent() {
         val c = controller ?: return
-        if (MediaItems.isEpisode(c.currentMediaItem)) { messages.tryEmit("Podcast episodes can't go in playlists"); return }
+        if (MediaItems.isSpoken(c.currentMediaItem)) { messages.tryEmit("Podcasts and audiobooks can't go in playlists"); return }
         val m = c.mediaMetadata
         val vid = MediaItems.videoId(c.currentMediaItem)
         if (vid == null) { messages.tryEmit("Only songs from YouTube Music can go in this playlist"); return }

@@ -29,6 +29,7 @@ class Settings:
     # the music folder (Dielify's scan, other music apps) ever sees them. "" = not chosen yet: podcasts.ensure_folder
     # picks "Dielify Podcasts" beside the music folder and moves any episodes kept in the music folder there.
     podcasts_root: str = ""
+    books_root: str = ""           # audiobooks (1.2): the same rule, "Dielify Audiobooks" beside the music folder
     quality: str = "auto"         # auto = best available (Premium: ~256k Opus)
     preferred_format: str = "auto"  # auto keeps whatever is best; never re-encodes
     cache_limit_gb: float = 0.0    # 0 = unlimited (eviction arrives with the library)
@@ -73,6 +74,14 @@ class Settings:
         """Where a store's (household's) podcast episodes are kept: <podcasts folder>/<store>/<show>/."""
         from .paths import safe_name
         return Path(self.podcasts_root or self.default_podcasts_root()) / safe_name(store)
+
+    def default_books_root(self) -> Path:
+        return Path(self.library_root).parent / "Dielify Audiobooks"
+
+    def books_folder(self, store: str) -> Path:
+        """Where a store's (household's) audiobooks are: <audiobooks folder>/<store>/<Author>/<Series>/<Book>/."""
+        from .paths import safe_name
+        return Path(self.books_root or self.default_books_root()) / safe_name(store)
 
     def profile_library(self, profile: str | None = None) -> Path:
         from .paths import safe_name
@@ -193,7 +202,7 @@ def _set_value(key: str, value: str) -> Settings:
     types = {f.name: f.type for f in fields(Settings)}
     if key not in types:
         raise KeyError(f"Unknown setting '{key}'. Known: {', '.join(types)}")
-    if key in ("library_root", "podcasts_root") and value:
+    if key in ("library_root", "podcasts_root", "books_root") and value:
         value = str(Path(value).expanduser().resolve())
     current = getattr(s, key)
     if isinstance(current, bool):  # bool("false") would be True

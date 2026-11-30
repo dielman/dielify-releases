@@ -428,7 +428,7 @@ Josh's decisions (30 Nov):
 - **Releases**: step by step, 1.2.0 when complete.
 
 Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs/AUDIOBOOKS-PARITY.md (30 Nov):
-1. **Books on the PC**:
+1. (**built 30 Nov, not released**) **Books on the PC**:
    - **Folder**: a folder of its own, never inside the music folder ("Dielify Audiobooks" beside it, changeable in
      Settings), laid out like Audiobookshelf's: Author/Series/Book or Author/Book. Folder names may carry the series
      number, year, {narrator} and [ASIN]; Disc / CD subfolders.

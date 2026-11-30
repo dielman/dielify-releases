@@ -1,0 +1,800 @@
+"""Audiobooks (1.2, Josh 30 Nov 2026). Plan and Audiobookshelf comparison: docs/ROADMAP.md, docs/AUDIOBOOKS-PARITY.md.
+
+- Books live in a folder of their own, never inside the music folder: <audiobooks folder>/<store>/..., laid out like
+  Audiobookshelf's: Author/Series/Book/ or Author/Book/ (a folder of files, Disc / CD subfolders allowed) or a single
+  file (.m4b ...). Folder names may carry "1 - " (series number), "1994 - " (year), "{Narrator}" and "[ASIN]".
+- Details, strongest first: chosen (a match or an edit, in the database), then OPF, desc.txt / reader.txt, the audio
+  tags, the folder names. Clearing chosen gives the files' own details back ("undo").
+- Chapters: a single file's own chapters (MP4 / MP3 / Vorbis), else each file of a folder is a chapter; a match can
+  bring Audible's chapters (bookmatch.py). Positions are seconds into the whole book.
+- Who it's for: book_shelf. A parent's import goes on the shelves they tick; a kid's import on theirs only; books found
+  by a scan go on the shelf of the store's owner.
+- Books are never music: no plays, thumbs, playlists, Jams or discovery.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import threading
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from .library import connect, people, person
+from .paths import app_data_dir, safe_name
+
+log = logging.getLogger(__name__)
+
+AUDIO = {".m4b", ".m4a", ".mp3", ".opus", ".ogg", ".oga", ".flac", ".aac", ".mp4"}
+IMAGES = (".jpg", ".jpeg", ".png", ".webp")
+CONTENT_TYPES = {".m4b": "audio/mp4", ".m4a": "audio/mp4", ".mp4": "audio/mp4", ".aac": "audio/aac",
+                 ".mp3": "audio/mpeg", ".opus": "audio/ogg", ".ogg": "audio/ogg", ".oga": "audio/ogg",
+                 ".flac": "audio/flac"}
+DISC = re.compile(r"^(disc|disk|cd)\s*\d+", re.I)
+STAGING = ".dielify-import"
+UNKNOWN = "Unknown author"   # the folder for imported books with no author
+SCAN_EVERY_S = 6 * 3600
+FINISHED_LEFT_S = 30         # within this of the end = finished
+EDITABLE = ("title", "subtitle", "authors", "narrators", "series", "genres", "publisher", "year", "description",
+            "isbn", "asin", "language", "explicit", "abridged")
+
+
+# --- where -------------------------------------------------------------------------------------------------
+
+def folder(store: str, s=None) -> Path:
+    from . import settings as settings_mod
+    return (s or settings_mod.load()).books_folder(store)
+
+
+def ensure_folder() -> Path:
+    from . import settings as settings_mod
+    s = settings_mod.load()
+    if not s.books_root:
+        s = settings_mod.set_value("books_root", str(s.default_books_root()))
+    return Path(s.books_root)
+
+
+def book_id(store: str, rel: str) -> str:
+    return "bk" + hashlib.sha1(f"{store.casefold()}|{rel}".encode("utf-8"), usedforsecurity=False).hexdigest()[:14]
+
+
+def covers_dir() -> Path:
+    d = app_data_dir() / "book_covers"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def owner_of(store: str) -> str:
+    """The parent whose folder (store) it is."""
+    for p in people():
+        if p["profile"].casefold() == store.casefold():
+            return p["profile"]
+    return store
+
+
+# --- reading files ---------------------------------------------------------------------------------------
+
+def _natural(s: str):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
+
+
+def split_names(text: str | None) -> list[str]:
+    if not text:
+        return []
+    parts = re.split(r"\s*(?:;|&|/|,| and )\s*", text.strip())
+    return [p for p in (x.strip() for x in parts) if p]
+
+
+def parse_folder_name(name: str) -> dict:
+    """Audiobookshelf's folder-name rules: '[ASIN]', '{Narrator}', '1 - ' / 'Vol 1 - ' / '1. ' (series number),
+    '1994 - ' (year)."""
+    out: dict = {}
+    m = re.search(r"\[([A-Z0-9]{10})\]", name)
+    if m:
+        out["asin"] = m.group(1)
+        name = name.replace(m.group(0), " ")
+    m = re.search(r"\{([^}]+)\}", name)
+    if m:
+        out["narrators"] = split_names(m.group(1))
+        name = name.replace(m.group(0), " ")
+    name = re.sub(r"\s+", " ", name).strip()
+    m = re.match(r"^(?:(?:vol(?:ume)?|book)\.?\s*)?(\d+(?:\.\d+)?)\s*(?:-|\.)\s+(.*)$", name, re.I)
+    if m and not (len(m.group(1)) == 4 and 1000 < float(m.group(1)) < 2200):
+        out["series_seq"] = m.group(1)
+        name = m.group(2)
+    m = re.match(r"^((?:1[0-9]|20|21)\d\d)\s*-\s+(.*)$", name)
+    if m:
+        out["year"] = m.group(1)
+        name = m.group(2)
+    out["title"] = name.strip(" -") or None
+    return out
+
+
+def _first(v):
+    if isinstance(v, list):
+        v = v[0] if v else None
+    if isinstance(v, bytes):
+        v = v.decode("utf-8", "replace")
+    if v is None:
+        return None
+    v = str(v).strip()
+    return v or None
+
+
+def read_file(path: Path) -> dict:
+    """Length, the tags that matter for books, chapters [(start_s, title)] and the embedded cover (bytes)."""
+    import mutagen
+    f = mutagen.File(path)
+    if f is None:
+        raise ValueError(f"Not an audio file: {path.name}")
+    out: dict = {"duration_s": float(getattr(f.info, "length", 0) or 0), "chapters": [], "cover": None}
+    t = f.tags
+    kind = type(f).__name__
+    g = lambda *keys: next((_first(t.get(k)) for k in keys if t is not None and t.get(k)), None)  # noqa: E731
+    if kind in ("MP4", "EasyMP4"):
+        out.update(title=g("\xa9nam"), album=g("\xa9alb"), artist=g("\xa9ART"), albumartist=g("aART"),
+                   composer=g("\xa9wrt"), genre=g("\xa9gen"), date=g("\xa9day"),
+                   description=g("ldes", "desc", "\xa9cmt"), subtitle=g("----:com.apple.iTunes:SUBTITLE"),
+                   asin=g("----:com.apple.iTunes:ASIN", "----:com.apple.iTunes:AUDIBLE_ASIN", "----:com.apple.iTunes:CDEK"),
+                   isbn=g("----:com.apple.iTunes:ISBN"), series=g("----:com.apple.iTunes:SERIES", "\xa9mvn"),
+                   series_part=g("----:com.apple.iTunes:SERIES-PART", "----:com.apple.iTunes:SERIES_PART"),
+                   language=g("----:com.apple.iTunes:LANGUAGE"))
+        trk = t.get("trkn") if t else None
+        out["track"] = trk[0][0] if trk else None
+        dsk = t.get("disk") if t else None
+        out["disc"] = dsk[0][0] if dsk else None
+        covr = t.get("covr") if t else None
+        out["cover"] = bytes(covr[0]) if covr else None
+        try:
+            out["chapters"] = [(float(c.start), c.title or "") for c in (f.chapters or [])]
+        except Exception:  # noqa: BLE001 - no chapter list
+            pass
+    elif kind in ("MP3", "EasyMP3"):
+        def tx(*names):
+            for n in names:
+                for fr in (t.getall(f"TXXX:{n}") if t else []):
+                    if fr.text:
+                        return _first(fr.text)
+            return None
+        tt = lambda k: _first(t[k].text) if t is not None and k in t else None  # noqa: E731
+        comm = t.getall("COMM") if t else []
+        out.update(title=tt("TIT2"), album=tt("TALB"), artist=tt("TPE1"), albumartist=tt("TPE2"), composer=tt("TCOM"),
+                   genre=tt("TCON"), date=tt("TDRC") or tt("TYER"), subtitle=tt("TIT3"),
+                   description=_first(comm[0].text) if comm else None, asin=tx("ASIN", "AUDIBLE_ASIN", "asin"),
+                   isbn=tx("ISBN", "isbn"), series=tx("SERIES", "series") or tt("MVNM"),
+                   series_part=tx("SERIES-PART", "series-part") or tt("MVIN"), language=tt("TLAN"))
+        try:
+            out["track"] = int(str(tt("TRCK") or "").split("/")[0])
+        except ValueError:
+            out["track"] = None
+        try:
+            out["disc"] = int(str(tt("TPOS") or "").split("/")[0])
+        except ValueError:
+            out["disc"] = None
+        pics = t.getall("APIC") if t else []
+        out["cover"] = pics[0].data if pics else None
+        chaps = []
+        for ch in (t.getall("CHAP") if t else []):
+            title = ""
+            for sub in getattr(ch, "sub_frames", {}).values():
+                if getattr(sub, "FrameID", "") == "TIT2" and sub.text:
+                    title = str(sub.text[0])
+            chaps.append((ch.start_time / 1000.0, title))
+        out["chapters"] = sorted(chaps)
+    else:  # Vorbis comments: ogg / opus / flac
+        out.update(title=g("title"), album=g("album"), artist=g("artist"), albumartist=g("albumartist"),
+                   composer=g("composer"), genre=g("genre"), date=g("date"), description=g("description", "comment"),
+                   subtitle=g("subtitle"), asin=g("asin", "audible_asin"), isbn=g("isbn"), series=g("series", "mvnm"),
+                   series_part=g("series-part", "series_part", "mvin"), language=g("language"))
+        for k, key in (("track", "tracknumber"), ("disc", "discnumber")):
+            try:
+                out[k] = int(str(g(key) or "").split("/")[0])
+            except ValueError:
+                out[k] = None
+        pics = getattr(f, "pictures", None)
+        out["cover"] = pics[0].data if pics else None
+        if t is not None:
+            chaps = []
+            for k in list(t.keys()):
+                m = re.fullmatch(r"chapter(\d+)", k, re.I)
+                if m:
+                    hms = _first(t.get(k)) or ""
+                    try:
+                        h, mi, sec = hms.split(":")
+                        start = int(h) * 3600 + int(mi) * 60 + float(sec)
+                    except ValueError:
+                        continue
+                    chaps.append((start, g(f"{k}name", f"{k.upper()}NAME") or ""))
+            out["chapters"] = sorted(chaps)
+    return out
+
+
+def read_opf(path: Path) -> dict:
+    """Calibre / OPF metadata (title, creators, narrators, series ...)."""
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError):
+        return {}
+    out: dict = {"authors": [], "narrators": []}
+    for el in root.iter():
+        tag = el.tag.split("}")[-1].lower()
+        text = (el.text or "").strip()
+        role = next((v for k, v in el.attrib.items() if k.split("}")[-1] == "role"), "")
+        if tag == "title" and text and "title" not in out:
+            out["title"] = text
+        elif tag == "creator" and text:
+            (out["narrators"] if role in ("nrt", "narrator") else out["authors"]).append(text)
+        elif tag == "description" and text:
+            out["description"] = re.sub(r"<[^>]+>", " ", text).strip()
+        elif tag == "publisher" and text:
+            out["publisher"] = text
+        elif tag == "language" and text:
+            out["language"] = text
+        elif tag == "date" and text[:4].isdigit():
+            out["year"] = text[:4]
+        elif tag == "subject" and text:
+            out.setdefault("genres", []).append(text)
+        elif tag == "identifier" and text:
+            scheme = next((v for k, v in el.attrib.items() if k.split("}")[-1] == "scheme"), "").lower()
+            if scheme == "isbn" or re.fullmatch(r"97[89]\d{10}|\d{9}[\dX]", text):
+                out["isbn"] = text
+            elif scheme in ("asin", "audible") or re.fullmatch(r"B0[A-Z0-9]{8}", text):
+                out["asin"] = text
+        elif tag == "meta":
+            name = el.attrib.get("name", "")
+            if name == "calibre:series":
+                out["series_name"] = el.attrib.get("content")
+            elif name == "calibre:series_index":
+                out["series_seq"] = el.attrib.get("content")
+    return {k: v for k, v in out.items() if v}
+
+
+def _cut(v: str | None, n: int = 5000) -> str | None:
+    return v[:n] if v else None
+
+
+def _seq(v) -> str | None:
+    if v is None:
+        return None
+    v = str(v).strip()
+    m = re.match(r"^\d+(?:\.\d+)?", v)
+    return m.group(0).lstrip("0") or "0" if m else (v or None)
+
+
+# --- finding books ----------------------------------------------------------------------------------------
+
+def find_books(root: Path) -> list[tuple[str, list[Path]]]:
+    """(relpath of the book, its files in play order) for every book under a store's folder."""
+    out: list[tuple[str, list[Path]]] = []
+    if not root.is_dir():
+        return out
+    for dirpath, dirs, files in os.walk(root):
+        d = Path(dirpath)
+        dirs[:] = sorted((x for x in dirs if not x.startswith(".")), key=_natural)
+        audio = sorted((d / f for f in files if Path(f).suffix.lower() in AUDIO), key=lambda p: _natural(p.name))
+        discs = [x for x in dirs if DISC.match(x)]
+        disc_files = [f for x in discs for f in sorted(((d / x) / n for n in os.listdir(d / x)
+                                                         if Path(n).suffix.lower() in AUDIO), key=lambda p: _natural(p.name))]
+        rel = d.relative_to(root)
+        if d == root:  # single-file books may sit loose at the top
+            out += [(f.name, [f]) for f in audio]
+            continue
+        if not audio and not disc_files:
+            continue
+        if audio and not disc_files and len(audio) > 1 and all(f.suffix.lower() == ".m4b" for f in audio):
+            out += [((rel / f.name).as_posix(), [f]) for f in audio]  # Author/Book One.m4b, Author/Book Two.m4b
+            dirs[:] = [x for x in dirs if not DISC.match(x)]
+            continue
+        out.append((rel.as_posix(), audio + disc_files))
+        dirs[:] = []  # a book folder: nothing below it is another book
+    return out
+
+
+def _order(files: list[Path], infos: list[dict]) -> list[int]:
+    def key(i):
+        f, info = files[i], infos[i]
+        disc_dir = next((int(re.search(r"\d+", p).group(0)) for p in f.parent.parts[-1:] if DISC.match(p)), 0)
+        return (disc_dir or info.get("disc") or 0, info.get("track") or 10**6, _natural(f.name))
+    return sorted(range(len(files)), key=key)
+
+
+def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict], bytes | None]:
+    """file_meta (details + chapters), the files in order with their lengths, and the embedded cover."""
+    infos = []
+    for f in files:
+        try:
+            infos.append(read_file(f))
+        except Exception as e:  # noqa: BLE001 - a broken file: length 0, still listed
+            log.info("Books: can't read %s: %s", f, e)
+            infos.append({"duration_s": 0.0, "chapters": [], "cover": None})
+    order = _order(files, infos)
+    files = [files[i] for i in order]
+    infos = [infos[i] for i in order]
+    single = len(files) == 1
+    parts = Path(rel).parts
+    book_dir = files[0].parent if not single or Path(rel).suffix.lower() not in AUDIO else None
+    if book_dir is not None and DISC.match(book_dir.name):
+        book_dir = book_dir.parent
+    # 1. folder names
+    name = Path(rel).stem if (single and Path(rel).suffix.lower() in AUDIO) else Path(rel).name
+    meta: dict = parse_folder_name(name)
+    if len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold():
+        meta["authors"] = split_names(parts[0])
+    if len(parts) >= 3:
+        meta["series"] = [{"name": parts[-2], "seq": meta.pop("series_seq", None)}]
+    elif "series_seq" in meta:
+        meta.pop("series_seq")
+    # 2. tags (the first file)
+    t = infos[0]
+    # a book in its own folder: the album tag or the folder's name (a file's own title is a chapter's); a loose
+    # single file (Author/Book.m4b): its album or title tag
+    loose = Path(rel).suffix.lower() in AUDIO
+    tag_title = (t.get("album") or (t.get("title") if loose else None)) or None
+    for k, v in (("title", tag_title), ("subtitle", t.get("subtitle")),
+                 ("authors", split_names(t.get("albumartist") or t.get("artist"))),
+                 ("narrators", split_names(t.get("composer"))), ("genres", split_names(t.get("genre"))),
+                 ("year", (t.get("date") or "")[:4] if (t.get("date") or "")[:4].isdigit() else None),
+                 ("description", _cut(t.get("description"))), ("asin", t.get("asin")), ("isbn", t.get("isbn")),
+                 ("language", t.get("language"))):
+        if v:
+            meta[k] = v
+    if t.get("series"):
+        meta["series"] = [{"name": t["series"], "seq": _seq(t.get("series_part"))}]
+    # 3. desc.txt / reader.txt, 4. OPF
+    if book_dir is not None:
+        for fname, key in (("desc.txt", "description"), ("reader.txt", "narrators")):
+            p = book_dir / fname
+            if p.is_file():
+                text = p.read_text(encoding="utf-8", errors="replace").strip()
+                if text:
+                    meta[key] = split_names(text) if key == "narrators" else _cut(text)
+        opf = next(iter(sorted(book_dir.glob("*.opf"))), None)
+        if opf:
+            o = read_opf(opf)
+            if o.get("series_name"):
+                meta["series"] = [{"name": o.pop("series_name"), "seq": _seq(o.pop("series_seq", None))}]
+            o.pop("series_seq", None)
+            meta.update(o)
+    meta.setdefault("title", name)
+    # chapters: the file's own, else one per file
+    starts, at = [], 0.0
+    for info in infos:
+        starts.append(at)
+        at += info["duration_s"]
+    if single and t["chapters"]:
+        ch = t["chapters"]
+        meta["chapters"] = [{"title": c[1] or f"Chapter {i + 1}", "start_s": round(c[0], 3)} for i, c in enumerate(ch)]
+    else:
+        meta["chapters"] = [{"title": (info.get("title") if not single else None) or (files[i].stem if not single else meta["title"]),
+                             "start_s": round(starts[i], 3)} for i, info in enumerate(infos)]
+    cover = next((i["cover"] for i in infos if i.get("cover")), None)
+    flist = [{"path": f, "duration_s": i["duration_s"], "start_s": starts[n]} for n, (f, i) in enumerate(zip(files, infos))]
+    return meta, flist, cover
+
+
+def folder_cover(root: Path, rel: str) -> Path | None:
+    p = root / rel
+    d = p if p.is_dir() else p.parent
+    if d == root and not p.is_dir():
+        return None
+    imgs = sorted((x for x in d.iterdir() if x.suffix.lower() in IMAGES), key=lambda x: (
+        0 if x.stem.lower() in ("cover", "folder") else 1, x.name.lower())) if d.is_dir() else []
+    return imgs[0] if imgs else None
+
+
+# --- the scan ---------------------------------------------------------------------------------------------
+
+_scan_lock = threading.Lock()
+
+
+def scan(store: str, only: str | None = None) -> dict:
+    """Find the store's books (or just one, `only` = its relpath), keep the database in step. Books whose files
+    are gone are dropped, unless the whole folder is missing (a drive that isn't there)."""
+    root = folder(store)
+    found = find_books(root)
+    if only is not None:
+        found = [b for b in found if b[0] == only or b[0].startswith(only.rstrip("/") + "/")]
+    now = time.time()
+    added = updated = removed = 0
+    new_ids = []
+    with _scan_lock:
+        with connect() as conn:
+            known = {r["id"]: dict(r) for r in conn.execute("SELECT id, relpath, file_meta, cover, updated_at FROM books "
+                                                             "WHERE store = ?", (store,))}
+        for rel, files in found:
+            bid = book_id(store, rel)
+            newest = max((f.stat().st_mtime for f in files), default=0)
+            row = known.get(bid)
+            if row and row["updated_at"] >= newest and row["file_meta"] != "{}":
+                with connect() as conn:
+                    conn.execute("UPDATE books SET seen_at = ? WHERE id = ?", (now, bid))
+                continue
+            meta, flist, embedded = describe(root, rel, files)
+            cover = None
+            fc = folder_cover(root, rel)
+            if fc is not None:
+                cover = "file:" + fc.relative_to(root).as_posix()
+            elif embedded:
+                (covers_dir() / f"{bid}.jpg").write_bytes(embedded)
+                cover = f"cache:{bid}.jpg"
+            total = sum(f["duration_s"] for f in flist)
+            with connect() as conn:
+                if row:
+                    conn.execute("UPDATE books SET file_meta = ?, duration_s = ?, cover = COALESCE(?, cover), updated_at = ?, "
+                                 "seen_at = ? WHERE id = ?", (json.dumps(meta), total, cover, now, now, bid))
+                    updated += 1
+                else:
+                    conn.execute("INSERT INTO books (id, store, relpath, file_meta, duration_s, cover, added_at, updated_at, "
+                                 "seen_at) VALUES (?,?,?,?,?,?,?,?,?)",
+                                 (bid, store, rel, json.dumps(meta), total, cover, now, now, now))
+                    added += 1
+                    new_ids.append(bid)
+                conn.execute("DELETE FROM book_files WHERE book_id = ?", (bid,))
+                conn.executemany("INSERT INTO book_files (book_id, idx, relpath, duration_s, start_s) VALUES (?,?,?,?,?)",
+                                 [(bid, i, f["path"].relative_to(root).as_posix(), f["duration_s"], f["start_s"])
+                                  for i, f in enumerate(flist)])
+        if only is None and root.is_dir() and found:
+            with connect() as conn:
+                gone = [r["id"] for r in conn.execute("SELECT id FROM books WHERE store = ? AND (seen_at IS NULL OR seen_at < ?)",
+                                                      (store, now))]
+                for bid in gone:
+                    conn.execute("DELETE FROM books WHERE id = ?", (bid,))
+                    conn.execute("DELETE FROM book_files WHERE book_id = ?", (bid,))
+                    conn.execute("DELETE FROM book_shelf WHERE book_id = ?", (bid,))
+                removed = len(gone)
+    if new_ids and only is None:  # found by a scan: on the shelf of the parent whose folder it is
+        shelve(new_ids, [owner_of(store)], by=None)
+    if added or updated or removed:
+        log.info("Books (%s): %d added, %d updated, %d removed", store, added, updated, removed)
+    return {"added": added, "updated": updated, "removed": removed, "new": new_ids}
+
+
+def stores() -> list[str]:
+    return sorted({p["store"] for p in people()}, key=str.casefold)
+
+
+# --- a book's details ---------------------------------------------------------------------------------------
+
+def row(bid: str) -> dict | None:
+    with connect() as conn:
+        r = conn.execute("SELECT * FROM books WHERE id = ?", (bid,)).fetchone()
+    return dict(r) if r else None
+
+
+def details(r: dict) -> dict:
+    """What a book is (its files' details, with a match / edits on top)."""
+    meta = json.loads(r.get("file_meta") or "{}")
+    chosen = json.loads(r.get("chosen") or "{}")
+    d = {**meta, **{k: v for k, v in chosen.items() if v not in (None, "", [])}}
+    for k in ("authors", "narrators", "genres", "series", "chapters"):
+        d.setdefault(k, [])
+    d["title"] = d.get("title") or "Untitled"
+    return d
+
+
+def files_of(bid: str) -> list[dict]:
+    with connect() as conn:
+        return [dict(r) for r in conn.execute("SELECT idx, relpath, duration_s, start_s FROM book_files WHERE book_id = ? "
+                                              "ORDER BY idx", (bid,))]
+
+
+def file_path(bid: str, idx: int) -> Path | None:
+    r = row(bid)
+    if r is None:
+        return None
+    with connect() as conn:
+        f = conn.execute("SELECT relpath FROM book_files WHERE book_id = ? AND idx = ?", (bid, idx)).fetchone()
+    if f is None:
+        return None
+    p = folder(r["store"]) / f["relpath"]
+    return p if p.is_file() else None
+
+
+def cover_path(r: dict) -> Path | None:
+    """The cover: a matched one (chosen), else a picture in the book's folder, else the one inside the file."""
+    picked = json.loads(r.get("chosen") or "{}").get("cover")
+    if picked and (covers_dir() / picked).is_file():
+        return covers_dir() / picked
+    c = r.get("cover") or ""
+    if c.startswith("cache:"):
+        p = covers_dir() / c[6:]
+    elif c.startswith("file:"):
+        p = folder(r["store"]) / c[5:]
+    else:
+        return None
+    return p if p.is_file() else None
+
+
+def set_chosen(bid: str, chosen: dict, state: str | None = None) -> None:
+    with connect() as conn:
+        if state:
+            conn.execute("UPDATE books SET chosen = ?, match_state = ?, matched_at = ? WHERE id = ?",
+                         (json.dumps(chosen), state, time.time(), bid))
+        else:
+            conn.execute("UPDATE books SET chosen = ? WHERE id = ?", (json.dumps(chosen), bid))
+
+
+def edit(bid: str, changes: dict) -> None:
+    """Hand edits (kept over the files' own details, like a match)."""
+    r = row(bid)
+    chosen = json.loads(r["chosen"] or "{}")
+    for k, v in changes.items():
+        if k in EDITABLE:
+            chosen[k] = v
+    set_chosen(bid, chosen)
+
+
+# --- who it's for, and your place -------------------------------------------------------------------------
+
+def shelve(ids: list[str], profiles: list[str], by: str | None) -> None:
+    now = time.time()
+    with connect() as conn:
+        conn.executemany("INSERT OR IGNORE INTO book_shelf (profile, book_id, added_at, added_by) VALUES (?,?,?,?)",
+                         [(p, b, now, by) for b in ids for p in profiles])
+
+
+def set_shelf(bid: str, profiles: list[str], by: str) -> None:
+    """Exactly these people have the book (who it's for)."""
+    with connect() as conn:
+        conn.execute("DELETE FROM book_shelf WHERE book_id = ?", (bid,))
+    shelve([bid], profiles, by)
+
+
+def shelf_of(bid: str) -> list[str]:
+    with connect() as conn:
+        return [r[0] for r in conn.execute("SELECT profile FROM book_shelf WHERE book_id = ? ORDER BY profile", (bid,))]
+
+
+def on_shelf(profile: str, bid: str) -> bool:
+    with connect() as conn:
+        return conn.execute("SELECT 1 FROM book_shelf WHERE profile = ? AND book_id = ?", (profile, bid)).fetchone() is not None
+
+
+def shelf(profile: str) -> list[dict]:
+    """A person's books, with their place in each."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT b.*, s.added_at AS shelved_at, p.position_s, p.finished, p.finished_at, p.updated_at AS listened_at "
+            "FROM book_shelf s JOIN books b ON b.id = s.book_id "
+            "LEFT JOIN book_progress p ON p.book_id = b.id AND p.profile = s.profile "
+            "WHERE s.profile = ?", (profile,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def progress(profile: str, ids: list[str]) -> dict[str, dict]:
+    if not ids:
+        return {}
+    with connect() as conn:
+        rows = conn.execute(f"SELECT book_id, position_s, finished, finished_at, updated_at FROM book_progress "
+                            f"WHERE profile = ? AND book_id IN ({','.join('?' * len(ids))})", (profile, *ids)).fetchall()
+    return {r["book_id"]: dict(r) for r in rows}
+
+
+def save_progress(profile: str, bid: str, position_s: float, finished: bool | None = None) -> dict:
+    r = row(bid)
+    total = (r or {}).get("duration_s") or 0
+    if finished is None:
+        finished = bool(total) and position_s >= total - min(FINISHED_LEFT_S, total * 0.02)
+        if finished:
+            position_s = 0.0
+    elif finished:
+        position_s = 0.0
+    now = time.time()
+    with connect() as conn:
+        conn.execute("INSERT INTO book_progress (profile, book_id, position_s, finished, finished_at, updated_at) "
+                     "VALUES (?,?,?,?,?,?) ON CONFLICT(profile, book_id) DO UPDATE SET position_s = excluded.position_s, "
+                     "finished = excluded.finished, finished_at = CASE WHEN excluded.finished = 1 THEN "
+                     "COALESCE(book_progress.finished_at, excluded.finished_at) ELSE NULL END, updated_at = excluded.updated_at",
+                     (profile, bid, max(0.0, position_s), int(bool(finished)), now if finished else None, now))
+    return {"position_s": max(0.0, position_s), "finished": bool(finished)}
+
+
+def forget_progress(profile: str, bid: str) -> None:
+    """Remove from Continue listening (the place is forgotten, not the book)."""
+    with connect() as conn:
+        conn.execute("DELETE FROM book_progress WHERE profile = ? AND book_id = ? AND finished = 0", (profile, bid))
+
+
+def series_key(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", name.casefold()).strip()
+
+
+def seq_value(seq) -> float:
+    try:
+        return float(seq)
+    except (TypeError, ValueError):
+        return 1e9
+
+
+# --- import (a parent's import: "Who is this for?"; a kid's: their own library) ---------------------------
+
+class BookError(Exception):
+    """Something wrong with an import; the message is for the person."""
+
+
+_imports: dict[str, dict] = {}
+_imports_lock = threading.Lock()
+IMPORT_MAX_BYTES = 8_000_000_000     # one import (a long book in many files)
+IMPORT_IDLE_S = 6 * 3600
+
+
+def staging(store: str, import_id: str) -> Path:
+    return folder(store) / STAGING / import_id
+
+
+def start_import(profile: str) -> str:
+    p = person(profile)
+    iid = hashlib.sha1(f"{profile}|{time.time_ns()}".encode(), usedforsecurity=False).hexdigest()[:12]
+    with _imports_lock:
+        for k, v in list(_imports.items()):
+            if time.time() - v["at"] > IMPORT_IDLE_S:
+                shutil.rmtree(staging(v["store"], k), ignore_errors=True)
+                _imports.pop(k, None)
+        _imports[iid] = {"profile": p["profile"], "store": p["store"], "at": time.time(), "bytes": 0, "files": []}
+    staging(p["store"], iid).mkdir(parents=True, exist_ok=True)
+    return iid
+
+
+def _clean_rel(rel: str) -> Path:
+    parts = [safe_name(x) for x in re.split(r"[\\/]+", rel or "") if x not in ("", ".", "..")]
+    if not parts:
+        raise BookError("A file needs a name")
+    return Path(*parts)
+
+
+def import_target(profile: str, iid: str, rel: str) -> tuple[Path, int]:
+    """Where one uploaded file goes (rel = its name, or its path inside a dropped folder), and how many bytes the
+    import may still take."""
+    imp = _imports.get(iid)
+    if imp is None or imp["profile"].casefold() != profile.casefold():
+        raise BookError("That import isn't going any more: start again")
+    relp = _clean_rel(rel)
+    ext = relp.suffix.lower()
+    if ext not in AUDIO and ext not in IMAGES and ext not in (".opf", ".txt", ".nfo", ".cue"):
+        raise BookError(f"{relp.name}: Dielify takes audio files ({', '.join(sorted(AUDIO))}), covers and .opf / .txt")
+    dest = staging(imp["store"], iid) / relp
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    return dest, IMPORT_MAX_BYTES - imp["bytes"]
+
+
+def import_received(iid: str, rel: str, nbytes: int) -> dict:
+    imp = _imports.get(iid)
+    if imp is not None:
+        imp["bytes"] += nbytes
+        imp["at"] = time.time()
+        imp["files"].append(rel)
+    return {"name": rel, "bytes": nbytes}
+
+
+def finish_import(profile: str, iid: str) -> list[str]:
+    """Group what was uploaded into books, move them into the audiobooks folder (Author/Title/), scan them.
+    Each top-level folder dropped = one book; loose files dropped together = one book (several .m4b files = one
+    book each). Returns the new book ids (shelved: a kid's on their own shelf; a parent's waits for "Who is it for?",
+    on their own shelf meanwhile)."""
+    imp = _imports.pop(iid, None)
+    if imp is None or imp["profile"].casefold() != profile.casefold():
+        raise BookError("That import isn't going any more: start again")
+    src = staging(imp["store"], iid)
+    root = folder(imp["store"])
+    groups: list[list[Path]] = []
+    loose = sorted((p for p in src.iterdir() if p.is_file()), key=lambda p: _natural(p.name))
+    loose_audio = [p for p in loose if p.suffix.lower() in AUDIO]
+    if loose_audio and all(p.suffix.lower() == ".m4b" for p in loose_audio) and len(loose_audio) > 1:
+        groups += [[p] for p in loose_audio]
+    elif loose_audio:
+        groups.append(loose)  # with any cover / txt dropped alongside
+    for d in sorted((p for p in src.iterdir() if p.is_dir()), key=lambda p: _natural(p.name)):
+        groups.append([d])
+    ids = []
+    for g in groups:
+        audio = [p for x in g for p in ([x] if x.is_file() else x.rglob("*")) if p.is_file() and p.suffix.lower() in AUDIO]
+        if not audio:
+            continue
+        try:
+            info = read_file(audio[0])
+        except Exception:  # noqa: BLE001
+            info = {}
+        single = len(g) == 1 and g[0].is_file()
+        title = (info.get("album") or (info.get("title") if single else None)
+                 or (g[0].name if g[0].is_dir() else g[0].stem))
+        author = split_names(info.get("albumartist") or info.get("artist"))
+        author_dir = safe_name(author[0]) if author else UNKNOWN
+        dest = root / author_dir / safe_name(title)[:120]
+        n = 2
+        while dest.exists():
+            dest = root / author_dir / f"{safe_name(title)[:110]} ({n})"
+            n += 1
+        dest.mkdir(parents=True)
+        for x in g:
+            if x.is_dir():
+                for p in sorted(x.iterdir()):
+                    shutil.move(str(p), dest / p.name)
+                x.rmdir()
+            else:
+                shutil.move(str(x), dest / x.name)
+        rel = dest.relative_to(root).as_posix()
+        scan(imp["store"], only=rel)
+        bid = book_id(imp["store"], rel)
+        if row(bid):
+            with connect() as conn:
+                conn.execute("UPDATE books SET imported_by = ? WHERE id = ?", (imp["profile"], bid))
+            shelve([bid], [imp["profile"]], by=imp["profile"])
+            ids.append(bid)
+    shutil.rmtree(src, ignore_errors=True)
+    if not ids:
+        raise BookError("No audiobook in there: Dielify takes " + ", ".join(sorted(AUDIO)))
+    return ids
+
+
+def remove_book(bid: str) -> None:
+    """Delete a book's files from the PC and forget it (parents; kids their own imports)."""
+    r = row(bid)
+    if r is None:
+        return
+    root = folder(r["store"])
+    p = root / r["relpath"]
+    try:
+        if p.is_dir():
+            shutil.rmtree(p)
+        else:
+            p.unlink(missing_ok=True)
+        parent = p.parent
+        while parent != root and parent.is_dir() and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+    except OSError as e:
+        raise BookError(f"Couldn't delete the files: {e}") from e
+    with connect() as conn:
+        for t in ("books", "book_files"):
+            conn.execute(f"DELETE FROM {t} WHERE {'id' if t == 'books' else 'book_id'} = ?", (bid,))
+        conn.execute("DELETE FROM book_shelf WHERE book_id = ?", (bid,))
+        conn.execute("DELETE FROM book_progress WHERE book_id = ?", (bid,))
+    (covers_dir() / f"{bid}.jpg").unlink(missing_ok=True)
+    (covers_dir() / f"{bid}-m.jpg").unlink(missing_ok=True)
+
+
+# --- the background job --------------------------------------------------------------------------------------
+
+class Worker:
+    """Scans every household's audiobooks folder at start and every 6 h (and on request), then matches new books."""
+
+    def __init__(self, matcher=None):
+        self.matcher = matcher
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="books", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._wake.set()
+
+    def kick(self) -> None:
+        self._wake.set()
+
+    def run_once(self) -> None:
+        for store in stores():
+            try:
+                scan(store)
+            except Exception:  # noqa: BLE001 - the next store, and again later
+                log.exception("Books: scan of %s failed", store)
+        if self.matcher is not None:
+            try:
+                self.matcher.match_pending()
+            except Exception:  # noqa: BLE001
+                log.exception("Books: matching failed")
+
+    def _run(self) -> None:
+        self._stop.wait(20)
+        while not self._stop.is_set():
+            self.run_once()
+            self._wake.wait(SCAN_EVERY_S)
+            self._wake.clear()

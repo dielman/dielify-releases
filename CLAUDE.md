@@ -82,6 +82,11 @@ src/dielify/
   podcasts.py     podcast shows / episodes / subscriptions (YouTube Music + RSS; two-way sync, kids local-only);
                   episodes download into their own folder, <podcasts folder>/<store>/<show>/ (never the music folder)
   podcast_api.py  /api/podcasts: search, your shows, show page, follow, episode download + stream
+  books.py        audiobooks (1.2): own folder (<audiobooks folder>/<store>/Author/Series/Book), scan (tags, OPF,
+                  desc.txt / reader.txt, folder names, chapters), shelves (who it's for), places, import
+  bookmatch.py    matching: Audible (AU, US) + Audnexus, iTunes, Open Library; scores (length 0.7); clear winner
+                  taken, else "needs a match" with a pick list; apply chosen fields; undo
+  book_api.py     /api/books: shelf, series, book page, import (PUT raw file), match, shelf (who for), progress
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
                   finder ahead of PyInstaller's), Deno first on PATH; 2 failed starts -> previous set
@@ -1019,7 +1024,26 @@ src/dielify/
   PC Settings > Music & YouTube > "Podcasts folder" (Change moves the episodes: podcasts.relocate; Open =
   Bridge.open_podcasts); refused inside the music folder or the other way round. Audiobooks plan uses the same rule.
 
-- **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
+- **Audiobooks step 1 (Josh, 30 Nov; built, not released, 300 tests, phone 11/11 flows):** books.py / bookmatch.py /
+  book_api.py (above). Tables books (file_meta + chosen JSON; chosen wins, clearing it = undo), book_files,
+  book_shelf, book_progress (position_s = seconds into the whole book). settings.books_root ("Dielify Audiobooks"
+  beside the music folder; Settings move refused inside the music folder). Import: POST /api/books/imports, PUT
+  .../files?path= (raw body, streamed to disk; 8 GB per import), POST .../finish -> Author/Title folder, scanned,
+  matched (clear winner taken). Parents: "Who is this for?" (PUT /api/books/{id}/shelf); kids' imports go on their
+  shelf only and they can edit / delete only those. Kids see only shelved books passing their filter (explicit =
+  the match's mark; books with no mark count as not explicit). Series: GET /api/books/series?name= (seq order, 2.5
+  between, unnumbered last; start_book = first unfinished). PC: Books in the side bar (badge = needs a match), Books /
+  book / series pages, drag-and-drop or Add a book / Add a folder, match screen (results side by side, length vs
+  yours, tick fields, search again / ASIN / ISBN / link, keep my file's details), Who is this for, Edit details.
+  Player: each book file is one item (kind "book", offset_s); place saved every 10 s / pause / change, finished at
+  the end; Next / Previous = chapters; Play series resumes a later book you'd started; never shuffled; sleep timer
+  "end of this chapter"; speed + skip 15/30 like podcasts; no thumbs / playlists / plays. Remote: songs may carry
+  book_id + part; phones show them (bk-<id>:<part>) and never report them as plays (books on phones = step 3).
+  Checked live: Audible AU found "Carl's Doomsday Scenario" (100%, German edition 0.3), cover + 28 chapters + series #2;
+  PC in the browser on the test copy (match screen, pick, series, Play series, import + Who is this for).
+  Found + fixed: shuffle reordered a book's files (books never shuffle); preloaded items skipped the place / speed.
+
+ garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
   redirected AppData). **Real Edge 530: Connect IQ apps can't open while a ride records**, so a separate controls
