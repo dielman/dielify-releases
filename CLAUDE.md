@@ -1258,12 +1258,13 @@ src/dielify/
 
 - Default audio quality/format (currently `auto`: best available, ~256k Opus with
   Premium)
-- Auto-download while streaming, or on demand only
-- Default cache size limit and eviction behaviour (setting exists, not enforced yet)
-- Wake-on-LAN wanted?
 
 ## Decisions log
 
+- 2026-12-01 (Josh): **plan for after 1.2** = docs/ROADMAP.md "After 1.2" (1.0.11 small gaps, 1.0.12 playlist
+  order, 1.0.13 phone stays reachable, 1.0.14 who can connect + device CLI + rate limits, then checks). Not doing:
+  audiobook editing off the PC, **Wake-on-LAN (never asked for it; don't raise it again)**, a PC cache limit (drop
+  the setting), two downloads at a time, Spotify past 100 songs.
 - 2026-12-01 (Josh): **the same five places on every device: Home · Music · Podcasts · Books · Search** (Discover is
   folded into Home; tools sit apart: ☰ on the phone, under your name on the PC). The phone's five buttons are always
   on screen. Car: Home, Music, Podcasts, Books (Android Auto allows 4; search is its own button).

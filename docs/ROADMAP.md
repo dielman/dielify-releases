@@ -479,6 +479,69 @@ Still to decide (asked when the step comes up):
 - Version numbers: 1.1.0 is waiting for Josh to try podcasts (1.0.2). Book steps go out as 1.1.x after that, then
   1.2.0.
 
+## After 1.2: finishing touches (Josh, 1 Dec; planned, not built)
+
+Everything left over from earlier plans, except editing audiobooks on the phone or TV (that stays PC only). One
+release at a time, as always. The version numbers carry on from 1.0.10 until 1.1.0 / 1.2.0 come out after the try-out
+(docs/TRYOUT-1.1-1.2.md).
+
+**1.0.11: small gaps**
+1. **Phone: choose how much to keep from streaming.** Settings > "Kept from streaming": 250 MB / 500 MB (as now) /
+   1 GB / 2 GB / 5 GB. The cache's size is fixed when the cache is set up, so a new size takes effect the next time
+   playback stops, or the next time the app starts. A smaller size drops the songs played longest ago. Songs kept on the phone
+   on purpose aren't affected.
+2. **TV: Stats page** with Music / Podcasts / Books, the same as the phone's (`/api/stats`, `/api/podcasts/stats`,
+   `/api/books/stats`), sized for the remote.
+3. **TV: Downloads page** with Now / Waiting / Finished, Move up, Cancel, Cancel all, Clear finished, and for parents
+   Allow / No on a kid's requests.
+4. **TV reconnects at once after signing in.** RemoteClient starts its wait again from 1 s when the sign-in changes
+   or the network comes back (it can be stuck at up to 60 s today).
+5. **Remove the unused "cache limit" setting from the PC** (Josh: drop it). It goes from settings, the API and the
+   screens. Older settings files that still have it load fine.
+
+**1.0.12: put a playlist in your own order**
+- Drag songs on a playlist page on the PC, and with a drag handle on the phone (like Up next). TV: no editing.
+- Server: move an entry before another one. Dielify-only playlists just change their order. On synced playlists the
+  move goes to YouTube Music too (ytmusicapi `edit_playlist(moveItem=...)`) and waits in playlist_ops when YouTube
+  can't be reached, like other edits. The next sync then keeps YouTube's order.
+- Read-only lists can't be reordered: smart playlists, Dielify mixes, Blend and Liked Music. On shared playlists
+  anyone in the household can move songs. Kids can reorder only their own lists.
+
+**1.0.13: phone stays reachable**
+- A phone setting, "Stay reachable for your other devices", keeps the remote-control connection open while the phone
+  isn't playing. Then the PC can start music on the phone at any time (today that works only while playing or soon after a pause).
+  It shows a small ongoing notification and asks for battery use to be Unrestricted. Off by default.
+- First check on your Pixel (Android 17) which kind of background service Android allows for this, and how long the
+  connection really lasts in Doze. Promise times only after that.
+
+**1.0.14: who can reach the PC**
+- PC Settings: **"Who can connect"** = Home network + Tailscale (as now) / Tailscale only / Home network only (the
+  `server_bind` setting exists; this adds the screen). It warns that TVs and your daughter's phone use the home network.
+- **Phone logins from the command line**: `dielify-cli server device list` / `revoke` (PC Settings already does
+  this; the command is for when the window won't open).
+- **Rate limits per device** on the heavy YouTube calls (search, instant play lookups, download requests), e.g. 60 a
+  minute, with a plain "Slow down" answer. Wrong passwords are already locked out (10 per 15 min).
+
+**Checks (no new features; fixes only if something turns up)**
+- **Fresh install on a clean PC** in Windows Sandbox. You turn Windows Sandbox on once: Windows Features, admin,
+  restart. I write a sandbox file that shows dist\ read-only; you install, go through the wizard and play.
+- **Android Auto**: Google's Desktop Head Unit on this PC, connected to your phone over USB (Android Auto developer
+  settings > Start head unit server). I check the four tabs, shuffle / repeat, thumbs, a book and an episode, then you
+  try it in the car.
+- **Cast to a speaker**: you cast one of your own songs and one YouTube song. If the YouTube song won't play, the
+  file type Dielify tells the speaker gets fixed.
+- **The old "DPAPI decrypt failed (error 13)" warning** is gone from your real server.log (read-only, from a
+  terminal tab).
+- **The try-out checklist**, then 1.1.0 + 1.2.0.
+
+**Housekeeping (with your OK)**: list the old copies of Dielify data hidden under
+`%LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\Dielify*` (Claude's shell left them there; the real app never
+used them) with their sizes, then delete them.
+
+**Not doing (Josh, 1 Dec):** editing audiobooks on the phone or TV, Wake-on-LAN, a PC cache limit (the music
+is permanent), two downloads at a time (one at a time stays), Spotify links past 100 songs (no Spotify developer
+app).
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,
