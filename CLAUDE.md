@@ -1074,6 +1074,9 @@ src/dielify/
   back 15 / forward 30 in the main row and the mini player, speed sheet 0.5-3x + skip silences, Notes, Go to the show.
   Screenshots: docs/design/phone/podcasts/. Not seen on Josh's phone.
 
+- **Published v1.0.4** (30 Nov; Josh: "publish, then continue with audiobooks"; 307 tests, phone 11/11 flows, release
+  checks clean; tag on 837ff8e; not yet tried by Josh): the phone Podcasts rebuild + audiobooks step 2 on the PC.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1159,6 +1162,9 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-11-30 (Josh, audiobooks step 3): **phone tabs = Library, Discover, Podcasts, Search, Books**: Books takes the
+  Downloads tab's place; Downloads moves into a ☰ menu with Settings and the other extras. **Android Auto tabs = Home, Music,
+  Books, Podcasts**, each with its own layout inside (Music = the old Library + Playlists).
 - 2026-11-30 (Josh): **audiobooks: everyone imports.** A parent's import ends with **"Who is this for?"** (tick boxes
   for each parent and kid in the household; the book goes on those shelves), after picking the right match. **Kids
   import into their own library only** (parents can see and remove it; kids' rules apply when listening).
