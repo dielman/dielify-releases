@@ -1,6 +1,6 @@
 ﻿"""Dielify — self-hosted YouTube Music player."""
 
-__version__ = "1.0.2"  # the one version number: app, installer and updater all read it
+__version__ = "1.0.3"  # the one version number: app, installer and updater all read it
 APP_NAME = "Dielify"
 
 # Newer yt-dlp / ytmusicapi / Deno that Dielify downloaded itself (deps.py) are used instead of
