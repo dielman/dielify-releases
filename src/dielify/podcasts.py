@@ -410,6 +410,31 @@ def new_episodes(profile: str, limit: int = 50) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def in_progress(profile: str, limit: int = 20) -> list[dict]:
+    """Episodes this person started and hasn't finished (any show), the last one listened to first."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT e.*, s.title AS show_title, s.author AS show_author, s.thumbnail AS show_thumbnail, "
+            "p.position_s, p.duration_s AS heard_duration, p.updated_at AS listened_at "
+            "FROM podcast_progress p JOIN podcast_episodes e ON e.id = p.episode_id "
+            "JOIN podcast_shows s ON s.id = e.show_id "
+            "WHERE p.profile = ? COLLATE NOCASE AND p.played = 0 AND p.position_s >= 5 "
+            "ORDER BY p.updated_at DESC LIMIT ?", (profile, limit)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def show_counts(profile: str) -> dict[str, dict]:
+    """For each show this person follows: how many new episodes (as in new_episodes) and when one was last seen."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT e.show_id, MAX(e.seen_at) AS latest, SUM(CASE WHEN e.seen_at > ? AND COALESCE(p.played, 0) = 0 "
+            "AND COALESCE(p.position_s, 0) < 5 THEN 1 ELSE 0 END) AS fresh "
+            "FROM podcast_episodes e JOIN podcast_subs sub ON sub.show_id = e.show_id AND sub.profile = ? COLLATE NOCASE "
+            "LEFT JOIN podcast_progress p ON p.episode_id = e.id AND p.profile = ? COLLATE NOCASE "
+            "GROUP BY e.show_id", (time.time() - NEW_FOR_S, profile, profile)).fetchall()
+    return {r["show_id"]: {"latest": r["latest"] or 0, "fresh": r["fresh"] or 0} for r in rows}
+
+
 def followers() -> dict[str, list[str]]:
     """show id -> the people who follow it."""
     with connect() as conn:

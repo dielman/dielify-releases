@@ -4214,6 +4214,33 @@
         ]
       }
     },
+    "/api/podcasts/home": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Podcast Home",
+        "description": "Everything the Podcasts tab opens with, in one call: carry on listening, new episodes, your shows.",
+        "operationId": "podcast_home_api_podcasts_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastHome"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/podcasts/search": {
       "get": {
         "tags": [
@@ -12421,6 +12448,41 @@
         ],
         "title": "PlaysRecorded"
       },
+      "PodcastHome": {
+        "properties": {
+          "continue_listening": {
+            "items": {
+              "$ref": "#/components/schemas/NewEpisode"
+            },
+            "type": "array",
+            "title": "Continue Listening",
+            "description": "Episodes you started, the last one heard first"
+          },
+          "new": {
+            "items": {
+              "$ref": "#/components/schemas/NewEpisode"
+            },
+            "type": "array",
+            "title": "New",
+            "description": "New episodes of your shows (as /new)"
+          },
+          "shows": {
+            "items": {
+              "$ref": "#/components/schemas/Show"
+            },
+            "type": "array",
+            "title": "Shows",
+            "description": "Your shows, the one with the newest episode first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "continue_listening",
+          "new",
+          "shows"
+        ],
+        "title": "PodcastHome"
+      },
       "PollIn": {
         "properties": {
           "secret": {
@@ -13581,6 +13643,24 @@
             "title": "Downloaded",
             "description": "Episodes of it on the PC",
             "default": 0
+          },
+          "new_count": {
+            "type": "integer",
+            "title": "New Count",
+            "description": "New episodes you haven't started (your shows only)",
+            "default": 0
+          },
+          "latest_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest At",
+            "description": "When Dielify last saw a new episode of it"
           }
         },
         "type": "object",

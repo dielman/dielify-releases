@@ -304,6 +304,7 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun podcastSearch(q: String): PodShowList = get("api/podcasts/search?q=${java.net.URLEncoder.encode(q, "UTF-8")}")
     suspend fun podcast(id: String): PodShowPage = get("api/podcasts/$id")
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
+    suspend fun podcastHome(): PodcastHome = get("api/podcasts/home")
     suspend fun followShow(id: String, on: Boolean): PodShow =
         json.decodeFromString(send("PUT", "api/podcasts/$id/subscription", json.encodeToString(PodSubscription.serializer(), PodSubscription(on))))
     /** Follow any podcast by its RSS feed link (1.1 step 6). */

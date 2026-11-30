@@ -34,6 +34,9 @@ object EpisodeStore {
     private val lock = Any()
     private val _kept = MutableStateFlow<Map<String, Kept>>(emptyMap())
     val kept: StateFlow<Map<String, Kept>> = _kept.asStateFlow()
+    private val _saving = MutableStateFlow<Map<String, Float>>(emptyMap())
+    /** Episodes being copied to the phone now: id -> how far (0..1; 0 while the size isn't known). */
+    val saving: StateFlow<Map<String, Float>> = _saving.asStateFlow()
 
     fun init(context: Context) {
         if (dir != null) return
@@ -50,10 +53,35 @@ object EpisodeStore {
         val d = dir ?: throw IOException("Not ready")
         val tmp = File(d, "${e.id}.part")
         val url = server.url(e.streamUrl) ?: throw IOException("Not signed in")
-        server.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (r.code == 401) throw ApiError("Sign-in refused", 401)
-            if (!r.isSuccessful) throw IOException("The PC answered HTTP ${r.code}")
-            tmp.outputStream().use { out -> r.body.byteStream().copyTo(out) }
+        if (_saving.value.containsKey(e.id)) return@withContext
+        _saving.value = _saving.value + (e.id to 0f)
+        try {
+            server.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+                if (r.code == 401) throw ApiError("Sign-in refused", 401)
+                if (!r.isSuccessful) throw IOException("The PC answered HTTP ${r.code}")
+                val total = r.body.contentLength()
+                tmp.outputStream().use { out ->
+                    val input = r.body.byteStream()
+                    val buf = ByteArray(1 shl 16)
+                    var done = 0L
+                    var shown = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        done += n
+                        if (total > 0 && done - shown > total / 100) {
+                            shown = done
+                            _saving.value = _saving.value + (e.id to (done.toFloat() / total).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        } finally {
+            _saving.value = _saving.value - e.id
         }
         val audio = File(d, "${e.id}.audio")
         if (!tmp.renameTo(audio)) throw IOException("Couldn't store the episode on the phone")

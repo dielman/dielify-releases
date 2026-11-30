@@ -295,12 +295,14 @@ def run() -> list[tuple[str, bool, str]]:
         def podcasts_on_phone():
             to_tabs()
             tap("Podcasts", last=True)
-            type_into("Search for a podcast", "tape")
-            tap("Search")
+            type_into("Search podcasts", "tape")
+            adb("shell", "input", "keyevent", "KEYCODE_ENTER")
             tap("Late Night Tape Talk")
             find("Episode 12: Drum machines", timeout=20)
             tap("Follow")
-            tap("Episode 12: Drum machines")
+            find("Following", timeout=20)
+            time.sleep(1)
+            tap("25 min")  # the episode's play button (tapping the card opens the episode's page)
             for _ in range(20):
                 if media_state() == "PLAYING":
                     break
@@ -355,8 +357,10 @@ def run() -> list[tuple[str, bool, str]]:
                 find("Playing on Test PC", timeout=30)
                 to_tabs()
                 tap("Podcasts", last=True)
-                tap("Late Night Tape Talk")
-                tap("Episode 12: Drum machines")
+                tap("Late Night Tape Talk")  # Continue listening opens the episode's page; Your shows the show's
+                find("Episode 12: Drum machines", timeout=20)
+                shown = {n["text"] or n["desc"] for n in screen()}
+                tap(next(b for b in ("Resume", "25 min left", "25 min", "Play") if b in shown))
                 cmd = fake.wait(lambda m: m.get("type") == "command" and m["command"].get("action") == "load")
                 if not cmd:
                     raise AssertionError("tapping an episode didn't send it to the active device")

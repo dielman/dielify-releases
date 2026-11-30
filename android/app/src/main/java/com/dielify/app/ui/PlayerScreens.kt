@@ -112,7 +112,7 @@ fun MiniPlayer(vm: AppViewModel) {
                     .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Cover(vm, coverPath(p.trackId), 44.dp, pixels = 150)
+                if (p.trackId == null && p.artUrl != null) Thumb(p.artUrl, 44.dp) else Cover(vm, coverPath(p.trackId), 44.dp, pixels = 150)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
@@ -123,8 +123,10 @@ fun MiniPlayer(vm: AppViewModel) {
                     )
                 }
                 DevicesButton(vm)
+                if (p.episode) SkipIcon(back = true, seconds = 15, size = 24.dp) { vm.skipBy(-15) }
                 PlayPauseIcon(vm, p)
-                IconButton(onClick = { vm.next() }, enabled = p.hasNext) { Icon(Icons.Filled.SkipNext, "Next") }
+                if (p.episode) SkipIcon(back = false, seconds = 30, size = 24.dp) { vm.skipBy(30) }
+                else IconButton(onClick = { vm.next() }, enabled = p.hasNext) { Icon(Icons.Filled.SkipNext, "Next") }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.18f))) {
                 Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Color.White))
@@ -204,7 +206,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                             ) { _, d -> dragX += d }
                         }
                         .shadow(32.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)),
-                ) { Cover(vm, coverPath(p.trackId), side, pixels = 900) }
+                ) { if (p.trackId == null && p.artUrl != null) Thumb(p.artUrl, side) else Cover(vm, coverPath(p.trackId), side, pixels = 900) }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -216,6 +218,8 @@ fun NowPlayingScreen(vm: AppViewModel) {
                     if (!p.episode) Row {
                         TextButton(onClick = { vm.goToPlaying(album = true) }) { Text("Go to album") }
                         TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to artist") }
+                    } else if (p.showId != null) Row {
+                        TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to the show") }
                     }
                 }
                 if (!p.episode) SongThumbs(vm)  // podcasts aren't music: no thumbs
@@ -245,10 +249,16 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (p.episode) {
+                    // podcasts and books: previous / back 15 / play / forward 30 / next, like every podcast app
+                    IconButton(onClick = { vm.previous() }) { Icon(Icons.Filled.SkipPrevious, "Previous", tint = Color.White.copy(alpha = 0.7f)) }
+                    SkipIcon(back = true, seconds = 15, size = 40.dp) { vm.skipBy(-15) }
+                } else {
                 IconButton(onClick = { vm.toggleShuffle() }) {
                     Icon(Icons.Filled.Shuffle, "Shuffle", tint = if (p.shuffle) hue else Color.White.copy(alpha = 0.7f))
                 }
                 IconButton(onClick = { vm.previous() }, Modifier.size(56.dp)) { Icon(Icons.Filled.SkipPrevious, "Previous", Modifier.size(40.dp)) }
+                }
                 FilledIconButton(
                     onClick = { vm.togglePlay() }, modifier = Modifier.size(76.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = Bg),
@@ -259,6 +269,10 @@ fun NowPlayingScreen(vm: AppViewModel) {
                         else -> Icon(Icons.Filled.PlayArrow, "Play", Modifier.size(42.dp))
                     }
                 }
+                if (p.episode) {
+                    SkipIcon(back = false, seconds = 30, size = 40.dp) { vm.skipBy(30) }
+                    IconButton(onClick = { vm.next() }, enabled = p.hasNext) { Icon(Icons.Filled.SkipNext, "Next", tint = Color.White.copy(alpha = 0.7f)) }
+                } else {
                 IconButton(onClick = { vm.next() }, enabled = p.hasNext, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Filled.SkipNext, "Next", Modifier.size(40.dp))
                 }
@@ -267,6 +281,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                         if (p.repeat == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat, "Repeat",
                         tint = if (p.repeat != Player.REPEAT_MODE_OFF) hue else Color.White.copy(alpha = 0.7f),
                     )
+                }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,

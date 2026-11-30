@@ -50,6 +50,9 @@ sealed interface Screen {
     data object JamPage : Screen
     data class PairTv(val code: String? = null) : Screen  // sign a TV in (0.9.10)
     data class PodcastPage(val id: String, val name: String) : Screen  // a podcast show (1.1)
+    data class EpisodePage(val id: String, val showId: String, val title: String) : Screen  // one episode + its notes
+    data object PodcastShows : Screen      // all your shows, as covers
+    data object PodcastOnPhone : Screen    // episodes kept on this phone
 }
 
 data class PlayerUi(
@@ -69,6 +72,9 @@ data class PlayerUi(
     val error: String? = null,
     val colorBg: String? = null,      // the cover's colours, when the PC knows them
     val colorAccent: String? = null,
+    val artUrl: String? = null,       // a podcast episode's own picture (songs use their cover)
+    val episodeId: String? = null,    // the podcast episode playing (its rows show it)
+    val showId: String? = null,
 )
 
 /** A song in Up next: [index] is its place in the player's list. */
@@ -191,6 +197,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             error = c.playerError?.let { "Can't play this song: ${it.errorCodeName}" },
             colorBg = m.extras?.getString(MediaItems.COLOR_BG),
             colorAccent = m.extras?.getString(MediaItems.COLOR_ACCENT),
+            artUrl = m.artworkUri?.toString()?.takeIf { it.startsWith("http") || it.startsWith("data:") },
+            episodeId = c.currentMediaItem?.mediaId?.takeIf { it.startsWith(MediaItems.EP_PREFIX) }?.removePrefix(MediaItems.EP_PREFIX),
+            showId = m.extras?.getString(MediaItems.SHOW_ID),
         )
     }
 
@@ -220,6 +229,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun goToPlaying(album: Boolean) = viewModelScope.launch {
+        val p = _player.value
+        if (p.episodeId != null && p.showId != null) {   // a podcast episode: its show (album) or its page
+            open(if (album) Screen.EpisodePage(p.episodeId, p.showId, p.title) else Screen.PodcastPage(p.showId, p.artist))
+            return@launch
+        }
         when (val place = placeOfPlaying(album)) {
             is Place.LibAlbum -> open(Screen.AlbumPage(place.id, place.name))
             is Place.LibArtist -> open(Screen.ArtistPage(place.id, place.name))

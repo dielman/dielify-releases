@@ -1063,6 +1063,17 @@ src/dielify/
   "Bookmark this place" (books only). Routes author:<name>, collection:<id>, bookstab:<tab>. Checked in the browser
   on the test copy (build/dev_design.py has sample sessions, bookmarks, a collection, an author bio + photo).
 
+- **Phone Podcasts tab rebuilt (Josh, 30 Nov: "half baked at best... do a fuck load better"; built, not released, phone 11/11
+  emulator flows):** GET /api/podcasts/home (continue_listening = started episodes of any show, new, your shows with
+  new_count + latest_at; podcasts.in_progress / show_counts). Phone (PodcastScreens.kt): search pill + topic chips when
+  you follow nothing, Continue listening cards, Your shows covers with new-episode badges (See all = grid, Latest / A to Z),
+  rich episode cards (show, date, title, notes, play pill with length / time left / playing bars, Up next, keep on phone
+  with a progress ring (EpisodeStore.saving), played tick, menu), show page (Follow pill, Play / Resume, More/Less about,
+  Newest / Oldest / Hide played, mark all played), episode page (notes with tappable links and time stamps that jump
+  there), On this phone page. Player: episode art in mini player + Now playing (PlayerUi.artUrl / episodeId / showId),
+  back 15 / forward 30 in the main row and the mini player, speed sheet 0.5-3x + skip silences, Notes, Go to the show.
+  Screenshots: docs/design/phone/podcasts/. Not seen on Josh's phone.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

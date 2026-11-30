@@ -147,6 +147,9 @@ fun App(vm: AppViewModel) {
             is Screen.JamPage -> JamScreen(vm)
             is Screen.PairTv -> PairTvScreen(vm, screen.code)
             is Screen.PodcastPage -> PodcastShowScreen(vm, screen)
+            is Screen.EpisodePage -> EpisodeScreen(vm, screen)
+            is Screen.PodcastShows -> PodcastShowsScreen(vm)
+            is Screen.PodcastOnPhone -> PodcastOnPhoneScreen(vm)
         } }
         }
     } }

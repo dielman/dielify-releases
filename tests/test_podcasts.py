@@ -436,3 +436,27 @@ def test_episodes_from_1_0_2_move_out_of_the_music_folder(monkeypatch):
         assert podcasts.file_of("ep000000002", "josh") == new / "josh" / "Talk Talk" / "Episode 2 [ep000000002].m4a"
         r = c.put("/api/desktop/settings", headers=d, json={"podcasts_root": str(Path(cfg.library_root) / "pods")})
         assert r.status_code == 400 and "separate" in r.json()["detail"]
+
+
+def test_the_podcasts_home_carries_on_new_and_your_shows(monkeypatch):
+    """The phone's Podcasts tab (Josh 30 Nov: "do a fuck load better"): one call with carry on listening, new episodes
+    and your shows (newest first, with how many new episodes each)."""
+    class Many(PodYT):
+        def podcast(self, pid, limit=100):
+            return {**BIG, "saved": True}
+    PodYT.saved, PodYT.calls = {}, []
+    monkeypatch.setattr(custom_api, "YTMusicAdapter", Many)
+    custom_api.youtube.reset()
+    with make_client() as c:
+        h = login(c)
+        c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
+        home = c.get("/api/podcasts/home", headers=h).json()
+        assert home["continue_listening"] == [] and len(home["new"]) == 3
+        assert [(x["id"], x["new_count"]) for x in home["shows"]] == [("PLshow1", 3)] and home["shows"][0]["latest_at"]
+        c.put("/api/podcasts/episodes/ep000000001/progress", headers=h, json={"position_s": 300, "duration_s": 1800})
+        c.put("/api/podcasts/episodes/ep000000005/progress", headers=h, json={"position_s": 60, "duration_s": 1800})
+        home = c.get("/api/podcasts/home", headers=h).json()
+        assert [x["episode"]["id"] for x in home["continue_listening"]] == ["ep000000005", "ep000000001"]
+        assert home["continue_listening"][0]["episode"]["position_s"] == 60
+        assert [x["episode"]["id"] for x in home["new"]] == ["ep000000000", "ep000000002"]  # started = not new
+        assert home["shows"][0]["new_count"] == 2

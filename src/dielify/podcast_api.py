@@ -24,6 +24,8 @@ class Show(BaseModel):
     thumbnail: str | None = None
     subscribed: bool = False
     downloaded: int = Field(0, description="Episodes of it on the PC")
+    new_count: int = Field(0, description="New episodes you haven't started (your shows only)")
+    latest_at: float | None = Field(None, description="When Dielify last saw a new episode of it")
 
 
 class ShowList(BaseModel):
@@ -139,6 +141,48 @@ def new_episodes(s: Session = Depends(session)) -> NewEpisodes:
         show=Show(id=r["show_id"], title=r["show_title"], author=r["show_author"], thumbnail=r["show_thumbnail"],
                   subscribed=True)) for r in rows]
     return NewEpisodes(episodes=out, count=len(out))
+
+
+class PodcastHome(BaseModel):
+    continue_listening: list[NewEpisode] = Field(description="Episodes you started, the last one heard first")
+    new: list[NewEpisode] = Field(description="New episodes of your shows (as /new)")
+    shows: list[Show] = Field(description="Your shows, the one with the newest episode first")
+
+
+def _ep(r: dict, have, position: float = 0) -> Episode:
+    return Episode(id=r["id"], show_id=r["show_id"], title=r["title"], description=r["description"], date=r["published"],
+                   duration_s=r["duration_s"] or (int(r["heard_duration"]) if r.get("heard_duration") else None),
+                   thumbnail=r["thumbnail"], downloaded=r["id"] in have, stream_url=_stream_url(r["id"]),
+                   position_s=position)
+
+
+def _ep_show(r: dict, subscribed: bool) -> Show:
+    return Show(id=r["show_id"], title=r["show_title"], author=r["show_author"], thumbnail=r["show_thumbnail"],
+                subscribed=subscribed)
+
+
+@router.get("/home", response_model=PodcastHome)
+def podcast_home(s: Session = Depends(session)) -> PodcastHome:
+    """Everything the Podcasts tab opens with, in one call: carry on listening, new episodes, your shows."""
+    try:
+        podcasts.sync(s.lib.profile, youtube.call)
+    except HTTPException:
+        pass
+    f = _filter(s)
+    ok = lambda r: _show_ok(f, r["show_title"], r["show_author"]) and _episode_ok(f, r["id"], r["title"], r["show_author"], r.get("explicit"))  # noqa: E731
+    started = [r for r in podcasts.in_progress(s.lib.profile) if ok(r)]
+    fresh = [r for r in podcasts.new_episodes(s.lib.profile) if ok(r)]
+    have = podcasts.downloaded([r["id"] for r in started + fresh], s.lib.store)
+    mine = {r["id"] for r in podcasts.subscribed(s.lib.profile)}
+    counts = podcasts.show_counts(s.lib.profile)
+    shows = [Show(id=r["id"], title=r["title"], author=r["author"], description=r["description"], thumbnail=r["thumbnail"],
+                  subscribed=True, downloaded=r["downloaded"], new_count=(counts.get(r["id"]) or {}).get("fresh", 0),
+                  latest_at=(counts.get(r["id"]) or {}).get("latest") or None)
+             for r in podcasts.subscribed(s.lib.profile) if _show_ok(f, r["title"], r["author"])]
+    shows.sort(key=lambda x: -(x.latest_at or 0))
+    return PodcastHome(
+        continue_listening=[NewEpisode(episode=_ep(r, have, r["position_s"]), show=_ep_show(r, r["show_id"] in mine)) for r in started],
+        new=[NewEpisode(episode=_ep(r, have), show=_ep_show(r, True)) for r in fresh], shows=shows)
 
 
 @router.get("/search", response_model=ShowList)

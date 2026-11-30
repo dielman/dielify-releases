@@ -14,6 +14,8 @@ data class PodShow(
     val thumbnail: String? = null,
     val subscribed: Boolean = false,
     val downloaded: Int = 0,
+    @SerialName("new_count") val newCount: Int = 0,
+    @SerialName("latest_at") val latestAt: Double? = null,
 )
 
 @Serializable data class PodShowList(val shows: List<PodShow>)
@@ -36,6 +38,12 @@ data class PodEpisode(
 @Serializable data class PodShowPage(val show: PodShow, val episodes: List<PodEpisode>)
 @Serializable data class PodNewEpisode(val episode: PodEpisode, val show: PodShow)
 @Serializable data class PodNewEpisodes(val episodes: List<PodNewEpisode>, val count: Int)
+/** The Podcasts tab in one call (GET /api/podcasts/home). */
+@Serializable data class PodcastHome(
+    @SerialName("continue_listening") val continueListening: List<PodNewEpisode>,
+    val new: List<PodNewEpisode>,
+    val shows: List<PodShow>,
+)
 @Serializable data class PodSubscription(val subscribed: Boolean)
 @Serializable data class PodRssLink(val url: String)
 @Serializable data class PodEpisodeDownload(@SerialName("show_id") val showId: String)
