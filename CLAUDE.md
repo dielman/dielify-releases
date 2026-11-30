@@ -146,7 +146,7 @@ src/dielify/
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
 | 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.19 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening, parity | **Done** 2026-11-30: **1.0.0 published** |
 | 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | All 6 built; published 1.0.1 (step 1) + **1.0.2** (steps 2-6). 1.1.0 once Josh has tried them |
-| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Planned |
+| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Step 1 published as **1.0.3** (30 Nov) |
 
 ## Current status
 
@@ -1024,7 +1024,7 @@ src/dielify/
   PC Settings > Music & YouTube > "Podcasts folder" (Change moves the episodes: podcasts.relocate; Open =
   Bridge.open_podcasts); refused inside the music folder or the other way round. Audiobooks plan uses the same rule.
 
-- **Audiobooks step 1 (Josh, 30 Nov; built, not released, 300 tests, phone 11/11 flows):** books.py / bookmatch.py /
+- **Audiobooks step 1 (Josh, 30 Nov; published as v1.0.3, 301 tests, phone 11/11 flows):** books.py / bookmatch.py /
   book_api.py (above). Tables books (file_meta + chosen JSON; chosen wins, clearing it = undo), book_files,
   book_shelf, book_progress (position_s = seconds into the whole book). settings.books_root ("Dielify Audiobooks"
   beside the music folder; Settings move refused inside the music folder). Import: POST /api/books/imports, PUT
@@ -1042,6 +1042,11 @@ src/dielify/
   Checked live: Audible AU found "Carl's Doomsday Scenario" (100%, German edition 0.3), cover + 28 chapters + series #2;
   PC in the browser on the test copy (match screen, pick, series, Play series, import + Who is this for).
   Found + fixed: shuffle reordered a book's files (books never shuffle); preloaded items skipped the place / speed.
+
+- **Published v1.0.3** (30 Nov; Josh: "Publish as 1.0.3"; 301 tests, release checks clean; installer 98 MB, APK 8.9 MB;
+  tag on 4a54c00; not yet tried by Josh): audiobooks step 1. The phone contract test caught book_api's Shelf / ProgressOut
+  clashing with custom_api / podcast_api models (FastAPI renamed both): now BookShelf / BookProgressOut, and
+  tests/test_contract.py fails on any new model name clash.
 
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

@@ -392,15 +392,15 @@ Planned, in steps (each one usable on its own):
 1. (**published as 1.0.1, 30 Nov**) **Shows and episodes on the PC**: search podcasts, show pages, subscribe, your shows synced with YouTube Music,
    play an episode at once (streamed through the PC), download episodes. Episodes kept apart from music:
    <music folder>/<person>/Podcasts/<show>/ ; never in music stats, mixes, recaps, Liked songs or discovery.
-2. (**built 30 Nov, not released**) **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
+2. (**published 30 Nov in 1.0.2**) **Listening that suits podcasts**: remembers where you stopped in every episode (on every device), played /
    new marks, speed (0.75x-2x), skip 15 s back / 30 s forward, sleep timer "end of episode", Up next mixes
    episodes and songs.
-3. (**built 30 Nov, not released**) **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
+3. (**published 30 Nov in 1.0.2**) **New episodes by themselves**: new episodes of your shows download automatically (how many: decision), old
    played ones are cleaned up (decision), a "New episodes" shelf and a notification.
-4. (**built 30 Nov, not released**) **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
+4. (**published 30 Nov in 1.0.2**) **Phone, TV, car**: Podcasts in the phone app (incl. keep on phone for offline, skip silence), a Podcasts row on
    the TV, a Podcasts tab in Android Auto, Subsonic podcast calls (Symfonium shows podcasts too).
-5. (**built 30 Nov, not released**) **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
-6. (**built 30 Nov, not released**) **Podcasts that aren't on YouTube Music**: add a show by its RSS link (PC
+5. (**published 30 Nov in 1.0.2**) **Kids and the household**: what kids accounts may hear (decision); a household's subscriptions stay per person.
+6. (**published 30 Nov in 1.0.2**) **Podcasts that aren't on YouTube Music**: add a show by its RSS link (PC
    Podcasts > RSS link, phone Podcasts > RSS button, Subsonic createPodcastChannel); episodes are the show's own
    audio files, streamed or downloaded straight from the show's host. RSS follows stay in Dielify (YouTube Music
    doesn't know them). The feed's explicit mark counts for kids accounts. Only public internet addresses.
@@ -428,7 +428,7 @@ Josh's decisions (30 Nov):
 - **Releases**: step by step, 1.2.0 when complete.
 
 Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs/AUDIOBOOKS-PARITY.md (30 Nov):
-1. (**built 30 Nov, not released**) **Books on the PC**:
+1. (**published 30 Nov as 1.0.3**) **Books on the PC**:
    - **Folder**: a folder of its own, never inside the music folder ("Dielify Audiobooks" beside it, changeable in
      Settings), laid out like Audiobookshelf's: Author/Series/Book or Author/Book. Folder names may carry the series
      number, year, {narrator} and [ASIN]; Disc / CD subfolders.
