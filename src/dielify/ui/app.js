@@ -1411,6 +1411,13 @@ async function viewSettings() {
           toast(`Scanned: ${r.added} added, ${r.removed} removed${r.kept_missing ? `, ${r.kept_missing} missing kept` : ""}`);
           viewSettings();
         } }, "Rescan")),
+      // Podcasts have a folder of their own, never inside the music folder (no bleed-over into music apps)
+      setting("Podcasts folder", s.podcasts_root,
+        app ? h("button", { onclick: async () => {
+          const dir = await app.pick_folder();
+          if (dir) saveSettings({ podcasts_root: dir }, "Podcasts folder changed: episodes moved there");
+        } }, "Change…") : null,
+        app ? h("button", { onclick: () => app.open_podcasts() }, "Open") : null),
       setting("Quality", "", select("quality", { auto: "Best available (Premium: ~256 kbps)", high: "High", standard: "Standard (up to ~160 kbps)" }, s.quality)),
       setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
 

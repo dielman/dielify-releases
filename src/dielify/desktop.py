@@ -81,6 +81,14 @@ class Bridge:
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(folder)  # a directory: Explorer opens it, nothing runs
 
+    def open_podcasts(self) -> None:
+        """Open this PC's podcasts folder in Explorer (the active profile's household)."""
+        from .library import library_for
+        cfg = settings_mod.load()
+        folder = cfg.podcasts_folder(library_for(cfg.active_profile, cfg).store)
+        folder.mkdir(parents=True, exist_ok=True)
+        os.startfile(folder)  # a directory: Explorer opens it, nothing runs
+
     def pick_backup(self) -> str | None:
         """The wizard's "Restore from a backup": choose a backup file."""
         from . import backup

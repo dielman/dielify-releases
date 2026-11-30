@@ -1,6 +1,7 @@
 """Podcasts step 1 (1.1, Josh 30 Nov 2026): YouTube Music shows and episodes on the PC, kept apart from music."""
 
 import time
+from pathlib import Path
 
 from dielify import custom_api, podcasts
 from dielify.library import connect, library_for
@@ -93,7 +94,12 @@ def test_episodes_download_apart_from_music_and_play_from_the_pc(monkeypatch):
                 break
             time.sleep(0.05)
         path = podcasts.file_of("ep000000002", "josh")
-        assert path and path.parent.name == "Talk Talk" and path.parent.parent.name == "Podcasts"
+        assert path and path.parent.name == "Talk Talk" and path.parent.parent.name == "josh"
+        # a folder of its own, never inside the music folder (Josh, 30 Nov: no bleed-over)
+        from dielify import settings as settings_mod
+        cfg = settings_mod.load()
+        music = Path(cfg.library_root).resolve()
+        assert music not in path.resolve().parents and path.parent.parent.parent.name == "Dielify Podcasts"
         page = c.get("/api/podcasts/PLshow1", headers=h).json()
         assert [e["downloaded"] for e in page["episodes"]] == [True, False]
         assert c.post("/api/podcasts/episodes/ep000000002/download", headers=h, json={"show_id": "PLshow1"}).json()["already"]
@@ -396,3 +402,37 @@ def test_episodes_never_become_music(monkeypatch):
         # discovery seeds leave episodes out
         from dielify import custom_api as ca
         assert ca._music_only(["ep000000002", "abc"]) == ["abc"]
+
+
+def test_episodes_from_1_0_2_move_out_of_the_music_folder(monkeypatch):
+    """1.0.1 / 1.0.2 kept episodes in <music folder>/<store>/Podcasts/. At start they move to the podcasts folder
+    (beside the music folder) and still play; the folder can be changed, never to inside the music folder."""
+    from dielify import settings as settings_mod
+    with client(monkeypatch) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)
+        cfg = settings_mod.load()
+        old = Path(cfg.library_root) / "josh" / "Podcasts" / "Talk Talk" / "Episode 2 [ep000000002].m4a"
+        old.parent.mkdir(parents=True)
+        old.write_bytes(b"old episode")
+        with connect() as conn:
+            conn.execute("UPDATE podcast_episodes SET store = 'josh', relpath = 'Podcasts/Talk Talk/Episode 2 [ep000000002].m4a' "
+                         "WHERE id = 'ep000000002'")
+        settings_mod.set_value("podcasts_root", "")  # as installs from before had it
+        root = podcasts.ensure_folder()
+        assert root == Path(cfg.library_root).parent / "Dielify Podcasts" and settings_mod.load().podcasts_root
+        assert not (Path(cfg.library_root) / "josh" / "Podcasts").exists()  # nothing left in the music folder
+        path = podcasts.file_of("ep000000002", "josh")
+        assert path == root / "josh" / "Talk Talk" / "Episode 2 [ep000000002].m4a" and path.read_bytes() == b"old episode"
+        assert c.get("/api/podcasts/episodes/ep000000002/stream", headers=h).content == b"old episode"
+        assert podcasts.ensure_folder() == root  # twice is fine
+        # Settings > Podcasts folder: moved along; never inside the music folder
+        from dielify import auth
+        d = {"Authorization": f"Bearer {auth.enable_desktop_token()}"}
+        new = Path(cfg.library_root).parent / "Elsewhere" / "Pods"
+        r = c.put("/api/desktop/settings", headers=d, json={"podcasts_root": str(new)})
+        assert r.status_code == 200, r.text
+        assert r.json()["podcasts_root"] == str(new)
+        assert podcasts.file_of("ep000000002", "josh") == new / "josh" / "Talk Talk" / "Episode 2 [ep000000002].m4a"
+        r = c.put("/api/desktop/settings", headers=d, json={"podcasts_root": str(Path(cfg.library_root) / "pods")})
+        assert r.status_code == 400 and "separate" in r.json()["detail"]

@@ -4,8 +4,10 @@
 - A person's YouTube Music subscriptions and Dielify's are the same list (two-way, like playlists): subscribing
   in Dielify adds the show to YouTube Music's library at once; a sync takes YouTube Music's list. A kids
   account's subscriptions stay in Dielify (its YouTube calls use the parent's sign-in).
-- Downloaded episodes live in <music folder>/<store>/Podcasts/<show>/ ; the library scan skips that folder, so
-  episodes never become songs (stats, mixes, recaps, Liked songs and discovery are music only).
+- Downloaded episodes live in a folder of their own, never inside the music folder (Josh, 30 Nov: no bleed-over):
+  <podcasts folder>/<store>/<show>/ (default "Dielify Podcasts" beside the music folder; Settings > Podcasts).
+  Episodes never become songs (stats, mixes, recaps, Liked songs and discovery are music only). 1.0.1 / 1.0.2 kept
+  them in <music folder>/<store>/Podcasts/; ensure_folder moves them out.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from .paths import safe_name
 
 log = logging.getLogger(__name__)
 
-FOLDER = "Podcasts"          # inside each store's folder; Library.scan skips it
+FOLDER = "Podcasts"          # where 1.0.1 / 1.0.2 kept episodes inside each store's music folder (moved out now)
 SYNC_EVERY_S = 15 * 60
 KEEP_NEWEST = 3              # step 3 (Josh 30 Nov): each followed show's newest 3 episodes download by themselves
 REMOVE_PLAYED_AFTER_S = 7 * 86400   # ... and played ones are removed 7 days later
@@ -107,13 +109,92 @@ def downloaded(episode_ids: list[str], store: str) -> dict[str, str]:
     return {r["id"]: r["relpath"] for r in rows}
 
 
+def folder(store: str, s=None) -> Path:
+    """A store's podcasts folder (outside the music folder)."""
+    from . import settings as settings_mod
+    return (s or settings_mod.load()).podcasts_folder(store)
+
+
 def file_of(episode_id: str, profile: str) -> Path | None:
+    """The episode's file on this PC, if it's in this person's household (store)."""
     e = episode_row(episode_id)
-    if not e or not e.get("relpath"):
+    if not e or not e.get("relpath") or not e.get("store"):
         return None
-    lib = library_for(profile)
-    path = lib.root / e["relpath"]
+    if store_of(profile).casefold() != e["store"].casefold():
+        return None
+    path = folder(e["store"]) / e["relpath"]
     return path if path.exists() else None
+
+
+def _move_tree(src: Path, dest: Path) -> int:
+    """Move every file under src to the same place under dest (merging), then remove src's empty folders."""
+    moved = 0
+    if not src.is_dir():
+        return 0
+    for f in sorted(src.rglob("*")):
+        if not f.is_file():
+            continue
+        target = dest / f.relative_to(src)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if target.exists():
+                if target.stat().st_size == f.stat().st_size:
+                    f.unlink()  # already there
+                    continue
+                target = target.with_name(f"{target.stem} (moved){target.suffix}")
+            shutil.move(str(f), target)
+            moved += 1
+        except OSError as e:  # e.g. open in a player: tried again next time
+            log.info("Podcasts: couldn't move %s: %s", f, e)
+    for d in sorted((d for d in src.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+    try:
+        src.rmdir()
+    except OSError:
+        pass
+    return moved
+
+
+def ensure_folder() -> Path:
+    """At start: the podcasts folder is chosen (default beside the music folder) and no episode is left inside
+    the music folder (1.0.1 / 1.0.2 kept them in <music folder>/<store>/Podcasts/). Returns the folder."""
+    from . import settings as settings_mod
+    s = settings_mod.load()
+    if not s.podcasts_root:
+        s = settings_mod.set_value("podcasts_root", str(s.default_podcasts_root()))
+    root = Path(s.podcasts_root)
+    music = Path(s.library_root)
+    moved = 0
+    if music.is_dir():
+        for store_dir in music.iterdir():
+            old = store_dir / FOLDER
+            if store_dir.is_dir() and old.is_dir():
+                moved += _move_tree(old, root / store_dir.name)
+    with connect() as conn:  # their places are now relative to <podcasts folder>/<store>/ (once the file is there)
+        for r in conn.execute("SELECT id, store, relpath FROM podcast_episodes WHERE relpath LIKE ?",
+                              (f"{FOLDER}/%",)).fetchall():
+            new_rel = r["relpath"][len(FOLDER) + 1:]
+            if (folder(r["store"] or "", s) / new_rel).exists():
+                conn.execute("UPDATE podcast_episodes SET relpath = ? WHERE id = ?", (new_rel, r["id"]))
+    if moved:
+        log.info("Podcasts: moved %d episode files out of the music folder into %s", moved, root)
+    return root
+
+
+def relocate(new_root: Path) -> int:
+    """Settings > Podcasts folder changed: move the episodes there (their places stay the same)."""
+    from . import settings as settings_mod
+    s = settings_mod.load()
+    old = Path(s.podcasts_root or s.default_podcasts_root())
+    if old.resolve() == new_root.resolve():
+        return 0
+    moved = _move_tree(old, new_root) if old.is_dir() else 0
+    settings_mod.set_value("podcasts_root", str(new_root))
+    log.info("Podcasts: moved %d episode files to %s", moved, new_root)
+    return moved
 
 
 # --- where you stopped (step 2) -----------------------------------------------------------------------
@@ -254,21 +335,24 @@ def sync(profile: str, call, force: bool = False) -> bool:
 
 # --- downloading an episode -----------------------------------------------------------------------------
 
-def episode_path(store_root: Path, e: dict, ext: str) -> Path:
+def episode_path(base: Path, e: dict, ext: str) -> Path:
+    """<podcasts folder>/<store>/<show>/<title> [<id>].<ext>"""
     show = safe_name(e.get("show_title") or "Podcast")
     title = safe_name(e.get("title") or e["id"])[:100]
-    return store_root / FOLDER / show / f"{title} [{e['id']}]{ext}"
+    return base / show / f"{title} [{e['id']}]{ext}"
 
 
 def download_episode(adapter, episode_id: str, profile: str, progress=None) -> Path:
-    """Fetch an episode's audio (no re-encoding), tag it, file it under Podcasts/<show>/."""
+    """Fetch an episode's audio (no re-encoding), tag it, file it in the podcasts folder (<store>/<show>/)."""
     e = episode_row(episode_id)
     if e is None:
         raise ValueError(f"Unknown episode {episode_id}: open its show first")
     from . import settings as settings_mod
     s = settings_mod.load()
     lib = library_for(profile, s)
-    tmp = Path(tempfile.mkdtemp(prefix=".dielify-dl-", dir=lib.root.parent if lib.root.parent.exists() else None))
+    base = folder(lib.store, s)
+    base.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=".dielify-dl-", dir=base.parent))
     try:
         if e.get("audio_url"):  # an RSS episode: the show's own file, straight from its host
             from . import rss
@@ -277,13 +361,13 @@ def download_episode(adapter, episode_id: str, profile: str, progress=None) -> P
                 rss.download(e["audio_url"], f)
         else:
             got = adapter.fetch_audio(episode_id, tmp, s.quality, s.preferred_format, progress)
-        dest = episode_path(lib.root, e, got.suffix)
+        dest = episode_path(base, e, got.suffix)
         dest.parent.mkdir(parents=True, exist_ok=True)
         _tag(got, e)
         shutil.move(str(got), dest)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    rel = dest.relative_to(lib.root).as_posix()
+    rel = dest.relative_to(base).as_posix()
     with connect() as conn:
         conn.execute("UPDATE podcast_episodes SET store = ?, relpath = ?, size = ?, downloaded_at = ? WHERE id = ?",
                      (lib.store, rel, dest.stat().st_size, time.time(), episode_id))
@@ -425,11 +509,7 @@ def remove_played(now: float | None = None) -> int:
                 continue
             if now - last < REMOVE_PLAYED_AFTER_S:
                 continue
-            try:
-                root = library_for(people[0] if people else next(iter(heard))).root
-            except Exception:  # noqa: BLE001
-                continue
-            path = root / r["relpath"]
+            path = folder(r["store"] or "") / r["relpath"]
             try:
                 path.unlink(missing_ok=True)
                 if path.parent.exists() and not any(path.parent.iterdir()):

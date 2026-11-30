@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   "paths": {
     "/api/auth/login": {
@@ -6837,6 +6837,17 @@
             ],
             "title": "Library Root"
           },
+          "podcasts_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Podcasts Root"
+          },
           "active_profile": {
             "anyOf": [
               {
@@ -6969,6 +6980,12 @@
           "library_root": {
             "type": "string",
             "title": "Library Root"
+          },
+          "podcasts_root": {
+            "type": "string",
+            "title": "Podcasts Root",
+            "description": "Podcast episodes' own folder (never inside the music folder)",
+            "default": ""
           },
           "quality": {
             "type": "string",

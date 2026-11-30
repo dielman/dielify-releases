@@ -76,6 +76,11 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     # podcasts: new episodes of followed shows download by themselves (podcasts.py, step 3)
     from .podcasts import Worker as PodcastWorker
     podcast_worker = PodcastWorker(youtube.background, queue)
+    try:  # podcasts live outside the music folder (moves 1.0.1 / 1.0.2's episodes out of it)
+        from .podcasts import ensure_folder
+        ensure_folder()
+    except Exception:  # noqa: BLE001 - never stops Dielify starting; tried again next start
+        logging.getLogger(__name__).exception("Couldn't set up the podcasts folder")
     from . import podcasts as podcasts_mod
     podcasts_mod.QUEUE, podcasts_mod.WORKER = queue, podcast_worker
 

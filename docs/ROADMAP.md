@@ -428,8 +428,9 @@ Josh's decisions (30 Nov):
 - **Releases**: step by step, 1.2.0 when complete.
 
 Planned, in steps (each usable on its own):
-1. **Books on the PC**: an Audiobooks folder in the music store (<music folder>/<person>/Audiobooks/<Author>/<Book>/),
-   found by a scan like music but never in the music library. A book = one .m4b / .m4a with chapters, an .mp3 with
+1. **Books on the PC**: a folder of their own, never inside the music folder (like podcasts since 30 Nov:
+   "Dielify Audiobooks" beside the music folder, <folder>/<person>/<Author>/<Book>/, changeable in Settings), found by
+   their own scan, never in the music library. A book = one .m4b / .m4a with chapters, an .mp3 with
    chapter marks, or a folder of files (each file a chapter). Title, author, narrator and cover from the tags or a
    cover image in the folder. Import: drag files or a folder onto the PC window, or "Add a book" to pick them;
    they're copied into the folder. Books in the side bar, a book page with its chapters; plays from your place

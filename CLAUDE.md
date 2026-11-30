@@ -79,8 +79,8 @@ src/dielify/
   desktop_api.py  /api/desktop/*: PC-only settings, profiles, phone logins
                   (desktop key only; phones get 403)
   remote.py       /api/remote WebSocket: devices of one profile see + control each other
-  podcasts.py     podcast shows / episodes / subscriptions (YouTube Music; two-way sync, kids local-only);
-                  episodes download into <store>/Podcasts/<show>/ (Library.scan skips it); never music
+  podcasts.py     podcast shows / episodes / subscriptions (YouTube Music + RSS; two-way sync, kids local-only);
+                  episodes download into their own folder, <podcasts folder>/<store>/<show>/ (never the music folder)
   podcast_api.py  /api/podcasts: search, your shows, show page, follow, episode download + stream
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
@@ -1011,6 +1011,14 @@ src/dielify/
 - **1.2 Audiobooks planned** (Josh, 30 Nov): docs/ROADMAP.md "1.2". Sources: own files + import (drag / pick);
   place + chapters, bookmarks, finished shelf + stats; kids = music rules; step by step. Not now: LibriVox, YouTube.
 
+- **Podcasts get their own folder (Josh, 30 Nov: "stop potential bleed over"; built, not released, 295 tests):**
+  settings.podcasts_root (default "Dielify Podcasts" beside the music folder, e.g. E:\Music\Dielify Podcasts next
+  to E:\Music\ymp), episodes at <podcasts folder>/<store>/<show>/, relpath relative to <podcasts folder>/<store>.
+  podcasts.ensure_folder() at server start: sets the folder once and moves 1.0.1 / 1.0.2's
+  <music folder>/<store>/Podcasts/ out (file by file; a row's relpath changes only once its file is there).
+  PC Settings > Music & YouTube > "Podcasts folder" (Change moves the episodes: podcasts.relocate; Open =
+  Bridge.open_podcasts); refused inside the music folder or the other way round. Audiobooks plan uses the same rule.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1095,6 +1103,9 @@ src/dielify/
 - Wake-on-LAN wanted?
 
 ## Decisions log
+
+- 2026-11-30 (Josh): **podcasts (and later audiobooks) live in a folder of their own**, never inside the music folder,
+  so nothing that reads the music folder sees them. Default beside the music folder; changeable in Settings.
 
 - 2026-11-30 (Josh): **1.2 = audiobooks** from his own files (no copy protection) plus an import (drag or pick files);
   place + chapters, bookmarks, finished shelf + stats; kids = music rules; step by step. LibriVox and YouTube Music
