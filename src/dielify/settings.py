@@ -47,6 +47,7 @@ class Settings:
     backup_chosen: bool = False
     deps_auto: bool = True         # Dielify updates yt-dlp / ytmusicapi / Deno itself (deps.py)
     setup_done: bool = False       # the first-start wizard was finished (or skipped)
+    books_rematch_v: int = 0       # bookmatch.rematch_once: books matched again once after the series fix (1 Dec)
 
     def __post_init__(self) -> None:
         if not self.library_root:

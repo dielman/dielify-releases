@@ -1164,6 +1164,20 @@ src/dielify/
   Edit chapters, Write the details into the files, Merge into one .m4b) and Books > All books > Edit several.
   Tests: test_home_nav.py, test_booktools.py; phone flows "Tabs: on every page", "Search: finds a book".
 
+- **Audiobook series fixed (Josh, 1 Dec: "imports aren't correctly matching into a series"; built, not released):** found
+  on his real folder (read-only, build/series_probe.py + series_probe_match.py): only 9 of 230 books got a series. Causes:
+  (1) series written in titles / file names never read; (2) all-digit ASINs (Podium, e.g. 1774241285) sent to Open
+  Library as ISBNs; (3) Audnexus AU often has no series (Audible's own catalogue does: response_groups=series);
+  (4) searches used the full "Title: Series, Book N" title; (5) series grouped by exact spelling; (6) matching ran
+  20 books per 6 h; (7) metadata.json (Audiobookshelf) not read; (8) folders like "DL" taken as authors. Now:
+  books.split_title_series / series_only / series_from_name ("Title: Series, Book N", "Book N of Series", Libation
+  '_' and the U+A789 colon, "Book One", "Author - Series 01 - Title" when an author leads), clean_title drops
+  (Unabridged), read_abs_metadata, NOT_AUTHORS; DESCRIBE_V = 2 re-reads every book once; bookmatch.lookup_id tries
+  Audnexus for any 10-character id first; audible_series fills a missing series; Matcher loops until nothing waits;
+  rematch_once (settings.books_rematch_v) re-matches Open Library matches of books with an ASIN and needs/nomatch
+  books; book_api.series_groups groups by books.series_key. On his folder: 124 series from files + 73 from Audible =
+  197 of 230 (the rest standalone / no ASIN). tests/test_book_series.py.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

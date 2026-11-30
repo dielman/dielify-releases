@@ -90,6 +90,105 @@ def split_names(text: str | None) -> list[str]:
     return [p for p in (x.strip() for x in parts) if p]
 
 
+DESCRIBE_V = 2   # bump when describe() reads more: every book is read again once (scan)
+
+_ABRIDGED = re.compile(r"\s*[\(\[]\s*(un)?abridged\s*[\)\]]\s*$", re.I)
+_NUM = r"(\d+(?:\.\d+)?)"
+# "Title: Book 3 of A Song of Ice and Fire", "Title_ Book 3 of ..." (Libation turns ':' into '_')
+_BOOK_OF = re.compile(r"^(?P<t>.+?)\s*(?:[:_꞉：]|\s-)\s+(?:book|volume|vol\.?|part)\s+" + _NUM.replace("(", "(?P<n>", 1) +
+                      r"\s+of\s+(?P<s>.+?)$", re.I)
+# "Title: Expeditionary Force, Book 8", "Title - Series, Book 4", "Title_ Series Book 2"
+_SERIES_BOOK = re.compile(r"^(?P<t>.+?)\s*(?:[:_꞉：]|\s-)\s+(?P<s>[^:_꞉：]+?),?\s+(?:book|volume|vol\.?|part|#)\s*" +
+                          _NUM.replace("(", "(?P<n>", 1) + r"$", re.I)
+# a subtitle that is only the series: "Expeditionary Force, Book 8" / "Book 3 of A Song of Ice and Fire"
+_ONLY_SERIES = re.compile(r"^(?:(?P<s1>.+?),?\s+(?:book|volume|vol\.?|#)\s*(?P<n1>\d+(?:\.\d+)?)|"
+                          r"(?:book|volume|vol\.?)\s+(?P<n2>\d+(?:\.\d+)?)\s+of\s+(?P<s2>.+))$", re.I)
+NOT_AUTHORS = {"dl", "downloads", "download", "new", "incoming", "import", "imports", "audiobooks", "audiobook", "books",
+               "unsorted", "misc", "other", "temp", "tmp", "to sort", "libation"}
+
+
+def clean_title(text: str | None) -> str | None:
+    """A title without "(Unabridged)" and the like."""
+    if not text:
+        return text
+    return _ABRIDGED.sub("", text).strip() or text
+
+
+def split_title_series(text: str | None) -> tuple[str | None, dict | None]:
+    """'Babylon's Ashes: The Expanse, Book 6 (Unabridged)' -> ("Babylon's Ashes", {name: The Expanse, seq: 6}).
+    Also "Book 3 of A Song of Ice and Fire" and Libation's file names ('_' for ':'). No series: (clean title, None)."""
+    if not text:
+        return text, None
+    t = clean_title(re.sub(r"\s*\[[A-Z0-9]{10}\]\s*", " ", text)).strip()
+    t = _WORD_NUM.sub(lambda m: f"{m.group(1)} {WORDS[m.group(2).casefold()]}", t)   # "Book One" -> "Book 1"
+    for pat in (_BOOK_OF, _SERIES_BOOK):
+        m = pat.match(t)
+        if m and m.group("t").strip() and m.group("s").strip():
+            name = m.group("s").strip(" ,-_")
+            if 1 < len(name) <= 120:
+                return m.group("t").strip(" -_:"), {"name": name, "seq": _seq(m.group("n"))}
+    return t.replace("꞉", ":").replace("：", ":"), None
+
+
+WORDS = {w: i + 1 for i, w in enumerate(("one two three four five six seven eight nine ten eleven twelve thirteen "
+                                          "fourteen fifteen sixteen seventeen eighteen nineteen twenty").split())}
+_WORD_NUM = re.compile(r"\b(book|volume|vol\.?|part)\s+(" + "|".join(WORDS) + r")\b", re.I)
+# file / folder names: "Author - Series 01 - Title", "Author-Series 3-Title", "Series 01 - Title"
+_NAME_SERIES = re.compile(r"^(?P<a>[^-]+?)\s*-\s*(?P<s>[^-\d][^-]*?)\s+(?P<n>\d{1,3}(?:\.\d)?)\s*-\s*(?P<t>[^-\s].*)$")
+
+
+def series_from_name(name: str | None) -> tuple[str | None, dict | None]:
+    """A file or folder name: the patterns titles use, then "Author - Series 01 - Title" (like Audiobookshelf)."""
+    title, ser = split_title_series(name)
+    if ser or not name:
+        return title, ser
+    m = _NAME_SERIES.match(re.sub(r"\s*\[[A-Z0-9]{10}\]\s*", " ", name).strip())
+    if m and len(m.group("s").strip()) > 1:
+        return m.group("t").strip(), {"name": m.group("s").strip(), "seq": _seq(m.group("n"))}
+    return title, None
+
+
+def series_only(text: str | None) -> dict | None:
+    """A subtitle tag that is just the series: 'Expeditionary Force, Book 8'."""
+    m = _ONLY_SERIES.match(clean_title(text or "").strip())
+    if not m:
+        return None
+    name, n = (m.group("s1"), m.group("n1")) if m.group("s1") else (m.group("s2"), m.group("n2"))
+    name = (name or "").strip(" ,-_")
+    return {"name": name, "seq": _seq(n)} if 1 < len(name) <= 120 else None
+
+
+def read_abs_metadata(path: Path) -> dict:
+    """Audiobookshelf's metadata.json beside a book: title, authors, narrators, series ("Bobiverse #2"), ..."""
+    try:
+        j = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(j, dict):
+        return {}
+    out: dict = {}
+    names = lambda v: [str(x).strip() for x in (v or []) if str(x).strip()] if isinstance(v, list) else split_names(v)  # noqa: E731
+    for k in ("title", "subtitle", "description", "publisher", "isbn", "asin", "language"):
+        if isinstance(j.get(k), str) and j[k].strip():
+            out[k] = j[k].strip()
+    if j.get("authors"):
+        out["authors"] = names(j["authors"])
+    if j.get("narrators"):
+        out["narrators"] = names(j["narrators"])
+    if j.get("genres"):
+        out["genres"] = names(j["genres"])[:4]
+    if j.get("publishedYear"):
+        out["year"] = str(j["publishedYear"])[:4]
+    ser = []
+    for x in j.get("series") or []:
+        x = str(x).strip()
+        m = re.match(r"^(.*?)\s*#\s*(\d+(?:\.\d+)?)\s*$", x)
+        ser.append({"name": m.group(1).strip(), "seq": _seq(m.group(2))} if m else {"name": x, "seq": None})
+    if ser:
+        out["series"] = [s for s in ser if s["name"]]
+    return out
+
+
 def parse_folder_name(name: str) -> dict:
     """Audiobookshelf's folder-name rules: '[ASIN]', '{Narrator}', '1 - ' / 'Vol 1 - ' / '1. ' (series number),
     '1994 - ' (year)."""
@@ -323,8 +422,8 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
     # 1. folder names
     name = Path(rel).stem if (single and Path(rel).suffix.lower() in AUDIO) else Path(rel).name
     meta: dict = parse_folder_name(name)
-    if len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold():
-        meta["authors"] = split_names(parts[0])
+    if len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold() and parts[0].strip().casefold() not in NOT_AUTHORS:
+        meta["authors"] = split_names(parts[0])   # Author/Book (a folder like "DL" or "Downloads" isn't an author)
     if len(parts) >= 3:
         meta["series"] = [{"name": parts[-2], "seq": meta.pop("series_seq", None)}]
     elif "series_seq" in meta:
@@ -345,6 +444,27 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
             meta[k] = v
     if t.get("series"):
         meta["series"] = [{"name": t["series"], "seq": _seq(t.get("series_part"))}]
+    # the series written into the title, the subtitle or the file name ("Title: Series, Book 6",
+    # "Title: Book 3 of Series", Libation's "Title_ Series, Book 8 [ASIN].m4b"), like every other audiobook app
+    title_now, from_title = split_title_series(meta.get("title"))
+    if not from_title and any((meta.get("title") or "").casefold().startswith(a.casefold()) for a in meta.get("authors") or []):
+        title_now, from_title = series_from_name(meta.get("title"))   # "Nathan Hystad - Link 01 - Ethos"
+    if title_now:
+        meta["title"] = title_now
+    from_sub = series_only(t.get("subtitle"))
+    if from_sub:
+        meta.pop("subtitle", None)
+    title_f, from_file = series_from_name(files[0].stem)
+    title_d, from_dir = series_from_name(Path(rel).name if not loose else "")
+    if from_file and (meta.get("title") or "") in (files[0].stem, clean_title(files[0].stem)):
+        meta["title"] = title_f   # the title was only the file's name: "Nathan Hystad - Link 01 - Ethos" -> "Ethos"
+    elif from_dir and (meta.get("title") or "") == Path(rel).name:
+        meta["title"] = title_d
+    found_series = from_title or from_sub or from_file or from_dir
+    if found_series and not t.get("series"):
+        old = (meta.get("series") or [{}])[0]
+        if not old.get("name") or len(parts) < 3:   # a Series folder (Author/Series/Book) still wins
+            meta["series"] = [{**found_series, "seq": found_series["seq"] or old.get("seq")}]
     # 3. desc.txt / reader.txt, 4. OPF
     if book_dir is not None:
         for fname, key in (("desc.txt", "description"), ("reader.txt", "narrators")):
@@ -353,6 +473,14 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
                 text = p.read_text(encoding="utf-8", errors="replace").strip()
                 if text:
                     meta[key] = split_names(text) if key == "narrators" else _cut(text)
+        absj = book_dir / "metadata.json"   # Audiobookshelf's
+        if absj.is_file():
+            a = read_abs_metadata(absj)
+            if a.get("title"):
+                a["title"], in_title = split_title_series(a["title"])
+                if in_title and not a.get("series"):
+                    a["series"] = [in_title]
+            meta.update(a)
         opf = next(iter(sorted(book_dir.glob("*.opf"))), None)
         if opf:
             o = read_opf(opf)
@@ -361,6 +489,8 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
             o.pop("series_seq", None)
             meta.update(o)
     meta.setdefault("title", name)
+    meta["title"] = clean_title(meta["title"])
+    meta["_v"] = DESCRIBE_V
     # chapters: the file's own, else one per file
     starts, at = [], 0.0
     for info in infos:
@@ -412,7 +542,7 @@ def scan(store: str, only: str | None = None) -> dict:
             bid = book_id(store, rel)
             newest = max((f.stat().st_mtime for f in files), default=0)
             row = known.get(bid)
-            if row and row["updated_at"] >= newest and row["file_meta"] != "{}":
+            if row and row["updated_at"] >= newest and row["file_meta"] != "{}" and f'"_v": {DESCRIBE_V}' in row["file_meta"]:
                 with connect() as conn:
                     conn.execute("UPDATE books SET seen_at = ? WHERE id = ?", (now, bid))
                 continue

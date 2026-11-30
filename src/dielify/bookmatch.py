@@ -79,7 +79,19 @@ def _from_audnexus(b: dict, region: str) -> dict | None:
 
 
 def audnexus_book(asin: str, region: str) -> dict | None:
-    return _from_audnexus(_get(f"https://api.audnex.us/books/{asin}", {"region": region}), region)
+    c = _from_audnexus(_get(f"https://api.audnex.us/books/{asin}", {"region": region}), region)
+    if c and not c["series"]:
+        try:   # Audnexus sometimes has no series where Audible's own catalogue does (Hitchhiker's Guide, The Witcher)
+            c["series"] = audible_series(asin, region)
+        except Exception as e:  # noqa: BLE001 - the match still counts, without a series
+            log.info("Books: Audible series lookup for %s failed: %s", asin, e)
+    return c
+
+
+def audible_series(asin: str, region: str) -> list[dict]:
+    tld = dict(AUDIBLE).get(region, ".com")
+    p = _get(f"https://api.audible{tld}/1.0/catalog/products/{asin}", {"response_groups": "series"}).get("product") or {}
+    return [{"name": x["title"], "seq": books._seq(x.get("sequence"))} for x in p.get("series") or [] if x.get("title")]
 
 
 def audible_search(title: str, author: str | None) -> list[dict]:
@@ -145,7 +157,10 @@ def openlibrary_search(title: str, author: str | None, isbn: str | None = None) 
 def lookup_id(text: str) -> list[dict]:
     """An ASIN, an Audible link or an ISBN typed / pasted by the person."""
     text = (text or "").strip()
-    m = re.search(r"\b(B0[A-Z0-9]{8})\b", text) or re.search(r"/([A-Z0-9]{10})(?:[/?]|$)", text)
+    # ASINs aren't always B0...: some publishers' are all digits (1774241285 = Expeditionary Force 8), the same shape
+    # as an ISBN-10, so Audible is asked first and Open Library only if Audible doesn't know it
+    m = (re.search(r"\b(B0[A-Z0-9]{8})\b", text) or re.search(r"/([A-Z0-9]{10})(?:[/?]|$)", text)
+         or re.fullmatch(r"\s*([0-9]{9}[0-9X]|[A-Z0-9]{10})\s*", text.upper()))
     if m:
         asin = m.group(1)
         regions = ["au", "us"]
@@ -157,7 +172,8 @@ def lookup_id(text: str) -> list[dict]:
             if c:
                 c["exact"] = True
                 return [c]
-        return []
+        if not re.fullmatch(r"[0-9]{9}[0-9X]", asin):
+            return []
     isbn = re.sub(r"[^0-9X]", "", text.upper())
     if len(isbn) in (10, 13):
         found = openlibrary_search("", None, isbn=isbn)
@@ -293,7 +309,10 @@ def find(bid: str, title: str | None = None, author: str | None = None, ident: s
             cands = lookup_id(d["asin"])
         else:
             cands = []
-        cands += search_providers(title or d.get("title") or "", author if author is not None else (d.get("authors") or [None])[0])
+        if not any(c.get("exact") and c.get("asin") for c in cands):
+            # "Carl's Doomsday Scenario: Dungeon Crawler Carl, Book 2" -> "Carl's Doomsday Scenario"
+            plain, _ = books.split_title_series(title or d.get("title") or "")
+            cands += search_providers(plain or "", author if author is not None else (d.get("authors") or [None])[0])
     found = score(cands, d, r["duration_s"])
     for c in found:
         c["fields"] = default_fields(r, books.details(r), c)
@@ -406,6 +425,38 @@ def match_pending(limit: int = 20) -> int:
     return done
 
 
+REMATCH_V = 2
+
+
+def rematch_once() -> int:
+    """Once after the series fix (1 Dec 2026): books matched through Open Library although they have an ASIN (all-digit
+    ASINs were taken for ISBNs) and books left as "needs a match" / "no match" are matched again. Hand edits, picks and
+    "keep my file's details" stay."""
+    from . import settings as settings_mod
+    s = settings_mod.load()
+    if int(getattr(s, "books_rematch_v", 0) or 0) >= REMATCH_V:
+        return 0
+    n = 0
+    with connect() as conn:
+        rows = [dict(x) for x in conn.execute("SELECT id, chosen, file_meta, match_state FROM books")]
+    for r in rows:
+        chosen = json.loads(r["chosen"] or "{}")
+        meta = json.loads(r["file_meta"] or "{}")
+        src = (chosen.get("matched") or {}).get("source") or ""
+        if r["match_state"] in ("needs", "nomatch") or (r["match_state"] == "auto" and meta.get("asin") and not src.startswith("Audible")):
+            keep = {k: v for k, v in chosen.items() if k in ("file_order", "files_off")}
+            if r["match_state"] == "auto":
+                (books.covers_dir() / f"{r['id']}-m.jpg").unlink(missing_ok=True)
+            else:
+                keep = {**chosen, **keep}
+            books.set_chosen(r["id"], keep, "none")
+            n += 1
+    settings_mod.set_value("books_rematch_v", REMATCH_V)
+    if n:
+        log.info("Books: matching %d books again after the series fix", n)
+    return n
+
+
 def notice_needs(store: str) -> None:
     from . import notices
     with connect() as conn:
@@ -423,4 +474,11 @@ class Matcher:
     """What books.Worker calls after a scan."""
 
     def match_pending(self) -> int:
-        return match_pending()
+        rematch_once()
+        total = 0
+        for _ in range(200):   # every book waiting, 20 at a time (was: 20 every 6 hours)
+            n = match_pending()
+            total += n
+            if n < 20:
+                break
+        return total

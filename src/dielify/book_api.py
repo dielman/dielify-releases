@@ -347,6 +347,30 @@ def _finished_at(r: dict, p: dict) -> float | None:
     return src.get("finished_at") if src.get("finished") else None
 
 
+def series_groups(sums: list[BookSummary]) -> list[tuple[str, list[BookSummary]]]:
+    """Books by series, in series order. "Confessions of A Trash Droid" and "Confessions of a Trash Droid" are one
+    series (books.series_key), shown with the spelling most of its books use."""
+    groups: dict[str, list[tuple[str, str | None, BookSummary]]] = {}
+    for b in sums:
+        for x in b.series:
+            k = books.series_key(x.name)
+            if k:
+                groups.setdefault(k, []).append((x.name, x.seq, b))
+    out = []
+    for items in groups.values():
+        names: dict[str, int] = {}
+        for name, _, _ in items:
+            names[name] = names.get(name, 0) + 1
+        shown = max(names, key=lambda n: (names[n], n != n.lower()))
+        seen, bs = set(), []
+        for _, seq, b in sorted(items, key=lambda x: (books.seq_value(x[1]), x[2].title.casefold())):
+            if b.id not in seen:
+                seen.add(b.id)
+                bs.append(b)
+        out.append((shown, bs))
+    return sorted(out, key=lambda kv: kv[0].casefold())
+
+
 def _can_edit(s: Session, r: dict) -> bool:
     if r["store"].casefold() != s.lib.store.casefold():
         return False
@@ -412,13 +436,8 @@ def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(sess
     ordered = sorted(sums, key=lambda b: ((b.authors or ["~"])[0].casefold(),
                                           (b.series[0].name.casefold() if b.series else b.title.casefold()),
                                           books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
-    series: dict[str, list[BookSummary]] = {}
-    for b in sums:
-        for x in b.series:
-            series.setdefault(x.name, []).append(b)
     ser, cser = [], []
-    for name, bs in sorted(series.items(), key=lambda kv: kv[0].casefold()):
-        bs = sorted(bs, key=lambda b: books.seq_value(next((x.seq for x in b.series if x.name == name), None)))
+    for name, bs in series_groups(sums):
         nxt = next((b for b in bs if not b.finished), None)
         sm = SeriesSummary(name=name, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
                            next_book=nxt.id if nxt else None)
@@ -473,13 +492,9 @@ def author_page(name: str = Query(min_length=1, max_length=300), s: Session = De
     real = next(a for a in mine[0].authors if bookauthors.key(a) == k)
     mine.sort(key=lambda b: ((b.series[0].name.casefold() if b.series else "~" + b.title.casefold()),
                              books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
-    ser: dict[str, list[BookSummary]] = {}
-    for b in mine:
-        for x in b.series:
-            ser.setdefault(x.name, []).append(b)
     series = [SeriesSummary(name=n, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
                             next_book=next((b.id for b in bs if not b.finished), None))
-              for n, bs in sorted(ser.items(), key=lambda kv: kv[0].casefold())]
+              for n, bs in series_groups(mine)]
     i = bookauthors.info(real)
     if i is None:
         bookauthors.refresh_soon([real])
