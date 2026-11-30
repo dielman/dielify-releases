@@ -50,6 +50,7 @@ const $ = (id) => document.getElementById(id);
 
 // --- icons (Material Symbols paths, drawn inline: no fonts or files to load) ------------------
 const ICONS = {
+  home: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
   explore: "M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z",
   library: "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z",
   groups: "M12 12.75c1.63 0 3.07.39 4.24.9 1.08.48 1.76 1.56 1.76 2.73V18H6v-1.61c0-1.18.68-2.26 1.76-2.73 1.17-.52 2.61-.91 4.24-.91zM4 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm1.13 1.1c-.37-.06-.74-.1-1.13-.1-.99 0-1.93.21-2.78.58C.48 14.9 0 15.62 0 16.43V18h4.5v-1.61c0-.83.23-1.61.63-2.29zM20 13c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm4 3.43c0-.81-.48-1.53-1.22-1.85-.85-.37-1.79-.58-2.78-.58-.39 0-.76.04-1.13.1.4.68.63 1.46.63 2.29V18H24v-1.57zM12 6c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3z",
@@ -80,6 +81,7 @@ const ICONS = {
   check: "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
   close: "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
   up: "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
+  down: "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z",
   remove: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
   repeat: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z",
   repeatOne: "M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4zm-4-2V9h-1l-2 1v1h1.5v4H13z",
@@ -205,7 +207,7 @@ async function paintSide() {
     const order = { user: 0, smart: 1, blend: 2, mix: 3 };
     playlists.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
     $("side-playlists").replaceChildren(...playlists.map((p) => h("button", { class: "side-item", "data-pl": p.id, onclick: () => {
-      document.querySelectorAll("#nav button").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.remove("active"));
       view = "library"; viewPlaylist(p.id);
     } }, h("img", { src: media(p.cover_url, 80), alt: "", loading: "lazy" }),
     h("div", {}, h("div", { class: "t" }, p.name), h("div", { class: "s" },
@@ -217,33 +219,36 @@ setInterval(paintSide, 120000);
 
 // --- state ---------------------------------------------------------------------------
 let status = null;          // /api/desktop/status
-let view = "discover";  // the app opens on Discover
+let view = "discover";  // the app opens on Home
 let libTab = "albums";
 
 async function refreshStatus() {
   status = await api("/api/desktop/status");
+  $("me-name").textContent = status.active_profile || "You";
   $("offline-pill").hidden = !status.offline;
   return status;
 }
 
 // --- navigation ------------------------------------------------------------------------
-document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => go(b.dataset.view)));
+document.querySelectorAll(".side button[data-view]").forEach((b) => b.addEventListener("click", () => { $("me-menu").hidden = true; go(b.dataset.view); }));
 function go(v, ...args) {
   view = v;
   backStack.length = 0;  // a new section: nothing to go back to
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-  $("search-input").placeholder = v === "discover" ? "Search YouTube Music" : v === "podcasts" ? "Search podcasts" : v === "books" ? "Search your books" : "Search your library";
-  ({ podcasts: viewPodcasts, books: viewBooks, library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices })[v](...args);
+  document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
+  $("btn-bell").classList.toggle("active", v === "notices");
+  ({ podcasts: viewPodcasts, books: viewBooks, library: viewLibrary, discover: viewDiscover, downloads: viewDownloads, stats: viewStats, settings: viewSettings, jam: viewJam, help: viewHelp, notices: viewNotices, search: viewSearch })[v](...args);
 }
+// One box finds everything: your music, YouTube Music, podcasts and your books (Josh, 1 Dec)
 $("search").addEventListener("submit", (e) => {
   e.preventDefault();
   const q = $("search-input").value.trim();
   if (!q) return;
-  if (view === "discover") viewYtSearch(q);
-  else if (view === "podcasts") viewPodcasts(q);
-  else if (view === "books") viewBooks(q);
-  else viewLibrarySearch(q);
+  if (view !== "search") go("search", q); else viewSearch(q);
 });
+$("btn-bell").addEventListener("click", () => go("notices"));
+$("btn-jam").addEventListener("click", () => go("jam"));
+$("me-btn").addEventListener("click", (e) => { e.stopPropagation(); $("me-menu").hidden = !$("me-menu").hidden; });
+document.addEventListener("mousedown", (e) => { if (!$("me-menu").contains(e.target) && !$("me-btn").contains(e.target)) $("me-menu").hidden = true; });
 
 // --- podcasts (1.1; PC screens rebuilt 30 Nov after Josh: "podcasts still looks shit on pc") ------------------------
 // Like the phone and the big podcast apps: carry on listening first, your shows as covers with new-episode badges,
@@ -294,6 +299,24 @@ async function keepEpisodeOnPc(e, sh) {
   } catch (err) { toast(err.message, 6000); }
 }
 // One episode as a card: (show ·) how old · length, title, the start of its notes; play / Up next / keep / played.
+// Episodes for later (1 Dec): the same list as YouTube Music's for parents
+let laterIds = new Set(), laterLoaded = false;
+async function refreshLater() {
+  try { const l = await api("/api/podcasts/later"); laterIds = new Set(l.map((x) => x.episode.id)); laterLoaded = true; return l; } catch { return []; }
+}
+function laterBtn(e, after) {
+  const on = laterIds.has(e.id);
+  return ib("bookmark", on ? "Saved for later (click: take it off)" : "Save for later", async (ev) => {
+    ev.stopPropagation();
+    const b = ev.currentTarget;
+    try {
+      await api(`/api/podcasts/episodes/${e.id}/later`, { method: "PUT", body: { later: !on } });
+      if (on) laterIds.delete(e.id); else laterIds.add(e.id);
+      toast(on ? "Taken off Episodes for later" : "Saved for later");
+      if (after) after(); else b.classList.toggle("lit", !on);
+    } catch (x) { toast(x.message, 6000); }
+  }, { class: on ? "ib lit" : "ib" });
+}
 function episodeCard(e, sh, { withShow = false, onPlay, after }) {
   const meta = [withShow ? null : null, episodeAge(e), e.downloaded ? "On the PC" : null].filter(Boolean).join(" · ");
   return h("div", { class: `ep-card${e.played ? " played" : ""}`, onclick: () => viewEpisode(e.id, sh.id) },
@@ -306,6 +329,7 @@ function episodeCard(e, sh, { withShow = false, onPlay, after }) {
         epPill(e, sh, onPlay), epProgress(e),
         h("span", { class: "grow" }),
         ib("queueAdd", "Play next / add to Up next", (ev) => { ev.stopPropagation(); queueMenu(ev.currentTarget, [episodeTrack(e, sh)]); }),
+        laterBtn(e),
         e.downloaded ? h("span", { class: "ok small", title: "Downloaded to the PC" }, "✓ On the PC")
           : ib("download", "Keep on the PC", (ev) => { ev.stopPropagation(); keepEpisodeOnPc(e, sh); }),
         ib("check", e.played ? "Played (click: not played)" : "Mark as played", (ev) => { ev.stopPropagation(); markEpisode(e, !e.played, after); },
@@ -358,10 +382,10 @@ async function viewPodcasts(q = null) {
       return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts for “${q}”`), podSearchBar(q),
         shows.length ? h("div", { class: "grid" }, shows.map(showTile)) : h("p", { class: "muted" }, "Nothing found. Try other words, or add the show by its RSS link."));
     }
-    const home = await api("/api/podcasts/home");
+    const [home, saved] = await Promise.all([api("/api/podcasts/home"), refreshLater()]);
     podBadge(home.new.length);
     const redraw = () => viewPodcasts();
-    if (!home.shows.length && !home.continue_listening.length) {
+    if (!home.shows.length && !home.continue_listening.length && !saved.length) {
       return show(h("h1", {}, "Podcasts"), podSearchBar(),
         h("div", { class: "pod-empty" }, h("div", { class: "pod-empty-ico" }, icon("podcasts", "ico")),
           h("h2", {}, "Find your next favourite show"),
@@ -371,6 +395,8 @@ async function viewPodcasts(q = null) {
     const list = home.new.map((x) => episodeTrack(x.episode, x.show));
     show(h("h1", {}, "Podcasts"), podSearchBar(),
       home.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "cont-row" }, home.continue_listening.map(continueCard))] : null,
+      saved.length ? [h("h2", {}, "Saved for later"), h("div", { class: "ep-cards" }, saved.slice(0, 10).map((x, i) =>
+        episodeCard(x.episode, x.show, { withShow: true, onPlay: () => playList(saved.map((y) => episodeTrack(y.episode, y.show)), i), after: redraw })))] : null,
       home.shows.length ? [h("h2", {}, "Your shows"), h("div", { class: "grid shows" }, home.shows.map(showTile))] : null,
       h("div", { class: "row section-head" }, h("h2", {}, "New episodes"),
         home.new.length > 1 ? h("button", { onclick: () => playList(list, 0) }, icon("play", "ico lead"), "Play all") : null),
@@ -495,6 +521,7 @@ async function viewEpisode(id, showId) {
   show(skeleton("list"));
   try {
     const { show: sh, episodes } = await api(`/api/podcasts/${encodeURIComponent(showId)}`);
+    if (!laterLoaded) await refreshLater();
     const e = episodes.find((x) => x.id === id);
     if (!e) return show(backButton("Podcast", () => viewShow(showId)), h("p", { class: "muted" }, "This episode isn't listed by the show any more."));
     const here = nowEpisode(e);
@@ -531,6 +558,7 @@ async function viewEpisode(id, showId) {
               icon(here && !audio.paused ? "pause" : "play", "ico lead"),
               here && !audio.paused ? "Pause" : here ? "Carry on" : e.played ? "Play again" : epStarted(e) ? "Resume" : "Play"),
             ib("queueAdd", "Play next / add to Up next", (ev) => queueMenu(ev.currentTarget, [episodeTrack(e, sh)])),
+            laterBtn(e),
             e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : ib("download", "Keep on the PC", () => keepEpisodeOnPc(e, sh)),
             ib("check", e.played ? "Played (click: not played)" : "Mark as played", () => markEpisode(e, !e.played, () => viewEpisode(id, showId)), { class: e.played ? "ib lit" : "ib" })))),
       h("h2", {}, "Episode notes"),
@@ -639,7 +667,9 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
     if (tab === "all") {
       const box = h("div", {});
       const redraw = () => { const list = filteredBooks(s.books); box.replaceChildren(bookFilters(s.books, redraw),
-        h("p", { class: "muted small" }, plural(list.length, "book")), list.length ? h("div", { class: "grid" }, list.map(bookCard)) : empty); };
+        h("div", { class: "row" }, h("p", { class: "muted small" }, plural(list.length, "book")), h("span", { class: "grow" }),
+          list.length > 1 ? h("button", { onclick: () => editManyDialog(list) }, icon("edit", "ico lead"), "Edit several") : null),
+        list.length ? h("div", { class: "grid" }, list.map(bookCard)) : empty); };
       redraw();
       return show(...head, box);
     }
@@ -860,6 +890,24 @@ async function bookStatsBody() {
   ];
 }
 
+async function podcastStatsBody() {
+  const st = await api("/api/podcasts/stats");
+  if (!st.total_s) return h("p", { class: "muted" }, "No podcast listening yet. Your time with podcasts shows here (it's kept apart from your music stats).");
+  const tile = (label, value) => h("div", { class: "stat-tile" }, h("div", { class: "muted small" }, label), h("div", { class: "stat-big" }, value));
+  const max = Math.max(1, ...st.days.map((d) => d.seconds));
+  return [
+    h("div", { class: "stat-tiles" }, tile("Last 7 days", hrsMin(st.week_s)), tile("Last 30 days", hrsMin(st.month_s)),
+      tile("All time", hrsMin(st.total_s)), tile("Episodes finished", String(st.finished))),
+    h("h2", {}, "The last 30 days"),
+    h("div", { class: "book-bars", role: "img", "aria-label": "Podcast listening each day" }, st.days.map((d) => h("div", { class: "book-bar",
+      title: `${new Date(`${d.day}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" })}: ${hrsMin(d.seconds)}` },
+    h("span", { style: `height:${Math.round(100 * d.seconds / max)}%` }), h("small", {}, "")))),
+    st.shows.length ? [h("h2", {}, "Your most listened shows"), h("div", { class: "episodes" }, st.shows.map((x) => h("div", { class: "episode", onclick: () => viewShow(x.id) },
+      art(x.thumbnail, "🎙", "ep-art"), h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, x.title)),
+      h("span", { class: "muted small" }, hrsMin(x.seconds)))))] : null,
+  ];
+}
+
 function bookBadge(n) { const b = $("book-badge"); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); }
 async function refreshBookBadge() { try { bookBadge((await api("/api/books")).needs_match); } catch { /* fine */ } }
 setTimeout(refreshBookBadge, 3500);
@@ -912,6 +960,10 @@ async function viewBook(id, note = null) {
             moreButton([
               ["add", "Add to a collection", () => addToCollection(p)],
               p.can_edit ? ["edit", "Edit details", () => editBook(p)] : null,
+              p.can_edit ? ["bookmark", "Edit chapters", () => chaptersDialog(p)] : null,
+              p.can_edit ? ["queueMusic", "The book's files", () => bookFilesDialog(p)] : null,
+              p.can_edit ? ["upload", "Write the details into the files", () => writeBookFiles(p)] : null,
+              p.can_edit && p.files.length > 1 ? ["book", "Merge into one .m4b", () => mergeBook(p)] : null,
               p.can_edit && parent && p.shared_with.length ? ["person", "Who is this for?", () => whoForDialog(p)] : null,
               p.matched_from && p.can_edit ? ["undo", "Use my file's details again", async () => {
                 try { await api(`/api/books/${id}/match`, { method: "DELETE" }); toast("Back to your file's details"); viewBook(id); } catch (e) { toast(e.message, 6000); }
@@ -944,6 +996,112 @@ async function viewBook(id, note = null) {
         h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, c.title || `Chapter ${i + 1}`)),
         h("span", { class: "muted small" }, clock(c.start_s))))));
   } catch (e) { failed(e); }
+}
+
+// --- audiobook tools (Josh, 1 Dec): files, chapters, write into the files, merge, edit many ------------------------
+const parseClock = (t) => { const n = String(t).trim().split(":").map(Number); return n.some(isNaN) ? null : n.reduce((a, x) => a * 60 + x, 0); };
+function modal(title, ...body) {
+  const box = h("div", { class: "modal", onclick: (e) => { if (e.target === box) box.remove(); } }, h("div", { class: "panel wide-panel" }, h("h2", {}, title), ...body));
+  document.body.append(box);
+  return box;
+}
+async function bookFilesDialog(p) {
+  let files;
+  try { files = await api(`/api/books/${p.book.id}/files`); } catch (e) { return toast(e.message, 6000); }
+  const list = h("div", { class: "file-list" });
+  const paint = () => list.replaceChildren(...files.map((f, i) => h("div", { class: `file-row${f.on ? "" : " off"}` },
+    h("input", { type: "checkbox", checked: f.on, title: "Plays", onchange: (e) => { f.on = e.target.checked; paint(); } }),
+    h("span", { class: "grow" }, f.name), h("span", { class: "muted small" }, clock(f.duration_s)),
+    ib("up", "Earlier", () => { if (i) { [files[i - 1], files[i]] = [files[i], files[i - 1]]; paint(); } }),
+    ib("down", "Later", () => { if (i < files.length - 1) { [files[i + 1], files[i]] = [files[i], files[i + 1]]; paint(); } }))));
+  paint();
+  const box = modal("The book's files",
+    h("p", { class: "muted small" }, "The order they play in, and which ones play. Your files aren't touched."), list,
+    h("div", { class: "row", style: "margin-top:10px" },
+      h("button", { class: "primary", onclick: async () => {
+        try {
+          await api(`/api/books/${p.book.id}/files`, { method: "PUT", body: { order: files.map((f) => f.relpath), off: files.filter((f) => !f.on).map((f) => f.relpath) } });
+          box.remove(); toast("Saved"); viewBook(p.book.id);
+        } catch (e) { toast(e.message, 6000); }
+      } }, "Save"),
+      h("button", { onclick: async () => {
+        try { await api(`/api/books/${p.book.id}/files`, { method: "PUT", body: { order: [], off: [] } }); box.remove(); toast("Back to the files' own order"); viewBook(p.book.id); } catch (e) { toast(e.message, 6000); }
+      } }, "Back to the files' own order"),
+      h("button", { onclick: () => box.remove() }, "Cancel")));
+}
+function chaptersDialog(p) {
+  const rows = p.chapters.map((c) => ({ title: c.title, start: clock(c.start_s) }));
+  const list = h("div", { class: "file-list" });
+  const paint = () => list.replaceChildren(...rows.map((c, i) => h("div", { class: "file-row" },
+    h("input", { type: "text", value: c.start, class: "time-in", title: "Starts at (h:mm:ss)", oninput: (e) => { c.start = e.target.value; } }),
+    h("input", { type: "text", value: c.title, class: "grow", oninput: (e) => { c.title = e.target.value; } }),
+    ib("remove", "Remove this chapter", () => { rows.splice(i, 1); paint(); }))));
+  paint();
+  const box = modal("Chapters",
+    h("p", { class: "muted small" }, "Change names and start times (h:mm:ss). Saved in Dielify; to put them into the file too, use “Write the details into the files”."),
+    list,
+    h("div", { class: "row", style: "margin-top:10px" },
+      h("button", { onclick: () => { rows.push({ title: `Chapter ${rows.length + 1}`, start: player.current && player.current.book_id === p.book.id ? clock(bookPos()) : "0:00" }); paint(); } }, icon("add", "ico lead"), "Add a chapter"),
+      h("span", { class: "grow" }),
+      h("button", { class: "primary", onclick: async () => {
+        const chapters = rows.map((c) => ({ title: c.title, start_s: parseClock(c.start) }));
+        if (chapters.some((c) => c.start_s === null)) return toast("A start time isn't a time (use h:mm:ss)", 5000);
+        try { await api(`/api/books/${p.book.id}/chapters`, { method: "PUT", body: { chapters } }); box.remove(); toast("Chapters saved"); viewBook(p.book.id); } catch (e) { toast(e.message, 6000); }
+      } }, "Save"),
+      h("button", { onclick: async () => {
+        try { await api(`/api/books/${p.book.id}/chapters`, { method: "PUT", body: { chapters: null } }); box.remove(); toast("Back to the file's chapters"); viewBook(p.book.id); } catch (e) { toast(e.message, 6000); }
+      } }, "Use the file's chapters"),
+      h("button", { onclick: () => box.remove() }, "Cancel")));
+}
+async function writeBookFiles(p) {
+  if (!confirm(`Write Dielify's details for “${p.book.title}” into its files?\n\nTitle, authors, narrators, series and the cover go into the audio files themselves${p.files.length === 1 ? ", and the chapters into the .m4b" : ""}. Other apps (and this book's own app, e.g. Libation) then see them too. The audio isn't changed.`)) return;
+  toast("Writing…");
+  try {
+    const r = await api(`/api/books/${p.book.id}/write-files`, { method: "POST" });
+    toast(`Written into ${r.files} file${r.files === 1 ? "" : "s"}${r.chapters ? ", with the chapters" : ""}`); viewBook(p.book.id);
+  } catch (e) { toast(e.message, 8000); }
+}
+async function mergeBook(p) {
+  let st;
+  try { st = await api(`/api/books/${p.book.id}/merge`); } catch (e) { return toast(e.message, 6000); }
+  if (!st.can) return toast(st.why_not, 6000);
+  if (!confirm(`Merge the ${p.files.length} files of “${p.book.title}” into one .m4b with chapters?\n\nOnce the new file checks out, the separate files are deleted. Your place, bookmarks and the book stay the same. MP3 files are turned into AAC (128 kbps); this can take a few minutes.`)) return;
+  try { await api(`/api/books/${p.book.id}/merge`, { method: "POST" }); } catch (e) { return toast(e.message, 6000); }
+  toast("Merging… (you can carry on meanwhile)", 5000);
+  const poll = async () => {
+    const s = await api(`/api/books/${p.book.id}/merge`).catch(() => null);
+    if (!s || s.state === "running") return setTimeout(poll, 3000);
+    toast(s.message, s.state === "failed" ? 9000 : 4000);
+    if (view === "books") viewBook(p.book.id);
+  };
+  setTimeout(poll, 3000);
+}
+function editManyDialog(list) {
+  const picked = new Set();
+  const field = (label, key) => { const i = h("input", { type: "text", placeholder: "Leave empty: not changed" }); i.dataset.key = key; return h("label", { class: "edit-row" }, h("span", {}, label), i); };
+  const fields = [field("Authors (comma between)", "authors"), field("Narrators", "narrators"), field("Series", "series"), field("Genres", "genres")];
+  const count = h("span", { class: "muted small" }, "None picked");
+  const rows = h("div", { class: "file-list tall" }, list.map((b) => h("label", { class: "file-row" },
+    h("input", { type: "checkbox", onchange: (e) => { e.target.checked ? picked.add(b.id) : picked.delete(b.id); count.textContent = `${picked.size} picked`; } }),
+    h("span", { class: "grow" }, b.title), h("span", { class: "muted small" }, b.authors.join(", ")))));
+  const box = modal("Edit several books", h("p", { class: "muted small" }, "Tick the books, fill in what should be the same for all of them."),
+    rows, ...fields,
+    h("div", { class: "row", style: "margin-top:10px" }, count, h("span", { class: "grow" }),
+      h("button", { class: "primary", onclick: async () => {
+        const v = Object.fromEntries(fields.map((r) => { const i = r.querySelector("input"); return [i.dataset.key, i.value.trim()]; }));
+        const split = (x) => x.split(",").map((s) => s.trim()).filter(Boolean);
+        const changes = {};
+        if (v.authors) changes.authors = split(v.authors);
+        if (v.narrators) changes.narrators = split(v.narrators);
+        if (v.genres) changes.genres = split(v.genres);
+        if (v.series) changes.series = [{ name: v.series }];
+        if (!picked.size || !Object.keys(changes).length) return toast("Tick some books and fill in at least one thing", 5000);
+        try {
+          const r = await api("/api/books/edit-many", { method: "POST", body: { ids: [...picked], changes } });
+          box.remove(); toast(`Changed ${r.changed} book${r.changed === 1 ? "" : "s"}${r.skipped ? ` (${r.skipped} you can't change)` : ""}`); viewBooks(null, "all");
+        } catch (e) { toast(e.message, 6000); }
+      } }, "Change them"), h("button", { onclick: () => box.remove() }, "Cancel")));
+  void box;
 }
 
 async function editBook(p) {
@@ -1526,12 +1684,33 @@ function needsSignIn() {
   return !(p && p.youtube_signed_in);
 }
 
+// Home (was Discover, Josh 1 Dec): carry on with an album, an episode or a book first, then what's made for you and
+// YouTube Music's own shelves.
+function carryCard(x) {
+  if (x.episode) return continueCard(x.episode);
+  const card = (cover, kind, title, sub, extra, open, play) => h("div", { class: "cont-card", onclick: open },
+    cover, h("div", { class: "cont-body" }, h("div", { class: "muted small one" }, kind), h("div", { class: "cont-title" }, title),
+      h("div", { class: "muted small one" }, sub), extra),
+    h("button", { class: "round-play", title: "Play", onclick: (ev) => { ev.stopPropagation(); play(); } }, icon("play")));
+  if (x.album) {
+    const a = x.album;
+    return card(art(media(a.cover_url, 200), "♪", "cont-art"), "Album", a.name, a.artist, null, () => viewAlbum(a.id),
+      async () => { try { playList((await api(`/api/library/albums/${a.id}`)).tracks, 0); } catch (e) { toast(e.message); } });
+  }
+  const b = x.book;
+  const pct = b.duration_s ? Math.min(100, Math.round(100 * b.position_s / b.duration_s)) : 0;
+  return card(art(b.cover_url ? media(b.cover_url) : null, "📖", "cont-art"), "Audiobook", b.title, b.authors.join(", "),
+    h("span", { class: "ep-bar wide" }, h("span", { style: `width:${pct}%` })), () => viewBook(b.id),
+    async () => { try { playBook(await api(`/api/books/${b.id}`)); } catch (e) { toast(e.message); } });
+}
 async function viewDiscover() {
-  enter("discover", "Discover", viewDiscover);
+  enter("discover", "Home", viewDiscover);
   try {
     await refreshStatus();
-    if (status.offline) return show(h("h1", {}, "Discover"), offlineNotice());
-    if (needsSignIn()) return show(h("h1", {}, "Discover"), welcome());
+    const cont = await api("/api/home/continue").catch(() => null);
+    const carry = cont && cont.items.length ? [h("h2", {}, "Continue listening"), h("div", { class: "cont-row" }, cont.items.map(carryCard))] : null;
+    if (status.offline) return show(h("h1", {}, "Home"), carry, offlineNotice());
+    if (needsSignIn()) return show(h("h1", {}, "Home"), carry, welcome());
     show(skeleton());
     const [home, charts, forYou, mixStatus, fresh] = await Promise.all([api("/api/discover/home?shelves=8"),
       api("/api/discover/charts").catch(() => null), api("/api/discover/for-you").catch(() => null),
@@ -1559,7 +1738,7 @@ async function viewDiscover() {
     const endless = h("div", { class: "row", style: "margin:4px 0 8px" },
       h("button", { onclick: () => startEndless() }, icon("shuffle", "ico lead"), "Never-ending discovery"),
       h("span", { class: "muted small" }, "New songs like yours. Thumbs down removes one."));
-    if (view === "discover") show(discoverHero(forYou, fresh), endless, forYou && forYou.now_mix ? null : nowMix, newShelf, madeForYou, mine, shelves, chartShelf);
+    if (view === "discover") show(discoverHero(forYou, fresh), carry, endless, forYou && forYou.now_mix ? null : nowMix, newShelf, madeForYou, mine, shelves, chartShelf);
   } catch (e) { failed(e); }
 }
 
@@ -1582,7 +1761,36 @@ function discoverHero(forYou, fresh) {
         h("div", { class: "row" }, h("button", { class: "primary", onclick: () => viewCollection("album", r.id) }, icon("play", "ico lead"), "Open"))),
       r.thumbnail ? h("div", { class: "covers", style: "grid-template-columns:200px" }, h("img", { src: r.thumbnail, alt: "", style: "width:200px;height:200px" })) : null);
   }
-  return h("h1", {}, "Discover");
+  return h("h1", {}, "Home");
+}
+
+// --- Search: one box for your music, YouTube Music, podcasts and your books (Josh, 1 Dec) -------------------------
+async function viewSearch(q = "") {
+  q = (q || $("search-input").value || "").trim();
+  enter(`search:${q}`, q ? `“${q}”` : "Search", () => viewSearch(q));
+  if (!q) {
+    $("search-input").focus();
+    return show(h("h1", {}, "Search"), h("p", { class: "muted" },
+      "Type in the box at the top. Dielify looks through your music, YouTube Music, podcasts and your audiobooks at once."));
+  }
+  show(h("h1", {}, `“${q}”`), skeleton());
+  try {
+    const r = await api(`/api/home/search?q=${encodeURIComponent(q)}`);
+    if (view !== "search") return;
+    const sec = (title, more, body) => [h("h2", {}, title, more ? h("button", { class: "link small", style: "margin-left:12px", onclick: more }, "See all") : null), body];
+    const lib = r.library;
+    const parts = [
+      lib.tracks.length || lib.albums.length ? sec("Your music", () => viewLibrarySearch(q), [
+        lib.tracks.length ? trackTable(lib.tracks.slice(0, 5), true) : null,
+        lib.albums.length ? h("div", { class: "shelf" }, lib.albums.map(albumCard)) : null]) : null,
+      r.books.length ? sec("Your audiobooks", () => go("books", q), h("div", { class: "shelf" }, r.books.map(bookCard))) : null,
+      r.shows.length ? sec("Podcasts", () => go("podcasts", q), h("div", { class: "shelf" }, r.shows.map(showTile))) : null,
+      r.songs.length ? sec("Songs on YouTube Music", () => viewYtSearch(q), h("div", { class: "shelf" }, r.songs.map(ytCard))) : null,
+      r.albums.length ? sec("Albums on YouTube Music", () => viewYtSearch(q, "album"), h("div", { class: "shelf" }, r.albums.map(ytCard))) : null,
+      r.artists.length ? sec("Artists", () => viewYtSearch(q, "artist"), h("div", { class: "shelf" }, r.artists.map(ytCard))) : null,
+    ].filter(Boolean);
+    show(h("h1", {}, `“${q}”`), parts.length ? parts : h("p", { class: "muted" }, "Nothing found. Try fewer or different words."));
+  } catch (e) { failed(e); }
 }
 
 function ytCard(item, from, list) {  // also used as .map(ytCard): (item, index, array)
@@ -1858,7 +2066,7 @@ async function pollJam() {
 setInterval(pollJam, 5000);
 setTimeout(pollJam, 1500);
 function paintJamNav() {
-  const b = document.querySelector('#nav button[data-view="jam"]');
+  const b = $("btn-jam");
   const j = jamState.jam;
   b.classList.toggle("jam-on", !!j);
   $("jam-badge").hidden = !j;
@@ -1895,7 +2103,7 @@ async function addToJam(tracks) {
 }
 async function viewJam() {
   view = "jam";
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "jam"));
+  document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "jam"));
   enter("jam", "Jam", viewJam);
   const j = jamState.jam;
   if (!j) {
@@ -2147,9 +2355,23 @@ async function viewPlaylist(id) {
 
 // --- stats -------------------------------------------------------------------------------------
 let statsPeriod = "month";
-async function viewStats(period = statsPeriod, who = null) {
+// One Stats page (Josh, 1 Dec): Music, Podcasts and Books, each kept apart.
+let statsKind = "music";
+function statsKinds(who, kind) {
+  if (who) return null;
+  return h("div", { class: "tabs kinds" }, [["music", "Music"], ["podcasts", "Podcasts"], ["books", "Books"]].map(([k, l]) =>
+    h("button", { class: k === kind ? "active" : "", onclick: () => viewStats(statsPeriod, null, k) }, l)));
+}
+async function viewStats(period = statsPeriod, who = null, kind = who ? "music" : statsKind) {
   statsPeriod = period;
-  enter(`stats:${who || ""}:${period}`, who ? `${who}'s stats` : "Stats", () => viewStats(period, who));
+  if (!who) statsKind = kind;
+  enter(`stats:${who || ""}:${period}:${kind}`, who ? `${who}'s stats` : "Stats", () => viewStats(period, who, kind));
+  if (kind === "books") {
+    try { return show(h("h1", {}, "Your stats"), statsKinds(who, kind), await bookStatsBody()); } catch (e) { return failed(e); }
+  }
+  if (kind === "podcasts") {
+    try { return show(h("h1", {}, "Your stats"), statsKinds(who, kind), await podcastStatsBody()); } catch (e) { return failed(e); }
+  }
   try {
     const st = await api(who ? `/api/desktop/people/${encodeURIComponent(who)}/stats?period=${period}&limit=25`
       : `/api/stats?period=${period}&limit=25`);
@@ -2164,7 +2386,7 @@ async function viewStats(period = statsPeriod, who = null) {
       h("table", { class: "tracks" }, h("tbody", {}, kb.books.map((b, i) => h("tr", {},
         h("td", { class: "n" }, i + 1), h("td", {}, b.title), h("td", { class: "d" }, hrsMin(b.seconds))))))] : null;
     if (!st.plays) {
-      return show(h("h1", {}, title), tabs, h("p", { class: "muted" }, st.history_starts
+      return show(h("h1", {}, title), statsKinds(who, kind), tabs, h("p", { class: "muted" }, st.history_starts
         ? "Nothing played in this period." : "No plays recorded yet. Your history starts with the next song you play."), kidBooks);
     }
     const time = st.minutes < 120 ? `${st.minutes} min` : `${Math.round(st.minutes / 60)} hours`;
@@ -2177,7 +2399,7 @@ async function viewStats(period = statsPeriod, who = null) {
       h("td", { class: "n" }, i + 1), h("td", { style: "width:52px" }, img),
       h("td", {}, title, h("div", { class: "muted small" }, sub)), h("td", { class: "d" }, count));
     const pic = (cover, thumb) => cover ? art(media(cover, 96), "♪", "mini") : thumb ? art(thumb, "♪", "mini") : art(null, "♪", "mini");
-    show(h("h1", {}, title), tabs,
+    show(h("h1", {}, title), statsKinds(who, kind), tabs,
       h("div", { class: "stat-cards" }, [[time, "listened"], [st.plays, "plays"], [st.songs, "songs"], [st.artists, "artists"]]
         .map(([v, l]) => h("div", { class: "panel stat" }, h("div", { class: "big" }, String(v)), h("div", { class: "muted small" }, l)))),
       h("h2", {}, "When you listen"), chart,
@@ -3038,7 +3260,7 @@ function playingSong() {
 // Show the Library tab as the current one without drawing the Library list over the page we open.
 function inLibraryTab() {
   view = "library";
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "library"));
+  document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "library"));
 }
 async function libraryIds(song) {
   if (song.album_id || !song.id) return song;
@@ -3971,12 +4193,12 @@ function openRoute(r) {
   if (PLAYING) demoPlay().catch(() => {});
   const [what, arg] = r.split(":");
   const id = Number(arg);
-  const inLibrary = () => { view = "library"; document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "library")); };
+  const inLibrary = () => { view = "library"; document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "library")); };
   if (what === "album") { inLibrary(); return viewAlbum(id); }
   if (what === "artist") { inLibrary(); return viewArtist(id); }
   if (what === "playlist") { inLibrary(); return viewPlaylist(id); }
   if (what === "library") return go("library", arg || undefined);
-  if (what === "recap") { view = "stats"; document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "stats")); return viewRecap(); }
+  if (what === "recap") { view = "stats"; document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "stats")); return viewRecap(); }
   if (what === "jam") return viewJam();
   if (what === "books") return go("books");
   if (what === "book") { go("books"); return viewBook(arg); }
@@ -4212,7 +4434,7 @@ function viewHelp(topic, fromSetup = false) {
     return setupShell(step, h("h1", {}, t.title), h("div", { class: "help" }, t.blocks.map(draw)), setupNav(() => setupStep(step), () => setupStep(step), "Back to setup"));
   }
   view = "help";
-  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.view === "help"));
+  document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "help"));
   if (!t) {
     enter("help", "Help", () => viewHelp());
     return show(h("h1", {}, "Help"),

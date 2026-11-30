@@ -37,6 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -210,9 +212,13 @@ fun PodcastsScreen(vm: AppViewModel) {
                 return@LazyColumn
             }
             item(key = "home:$version") {
-                Loaded(vm, "podhome:$version", { vm.server.podcastHome() }, cacheMs = 60_000) { home ->
+                Loaded(vm, "podhome:$version", {
+                    val later = runCatching { vm.server.podcastLater() }.getOrDefault(emptyList())
+                    vm.laterIds.value = later.map { it.episode.id }.toSet()
+                    vm.server.podcastHome() to later
+                }, cacheMs = 60_000) { (home, later) ->
                     Column {
-                        if (home.shows.isEmpty() && home.continueListening.isEmpty()) {
+                        if (home.shows.isEmpty() && home.continueListening.isEmpty() && later.isEmpty()) {
                             EmptyPodcasts(search)
                             return@Column
                         }
@@ -220,6 +226,14 @@ fun PodcastsScreen(vm: AppViewModel) {
                             SectionTitle("Continue listening")
                             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(home.continueListening, key = { "c" + it.episode.id }) { x -> ContinueCard(vm, x) }
+                            }
+                        }
+                        val laterNow by vm.laterIds.collectAsStateWithLifecycle()
+                        val shown = later.filter { it.episode.id in laterNow }
+                        if (shown.isNotEmpty()) {   // Episodes for later (the same list as YouTube Music's)
+                            SectionTitle("Saved for later")
+                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(shown, key = { "l" + it.episode.id }) { x -> ContinueCard(vm, x) }
                             }
                         }
                         if (home.shows.isNotEmpty()) {
@@ -281,7 +295,7 @@ private fun Quiet(text: String, modifier: Modifier = Modifier, lines: Int = 3) =
 
 /** A started episode: cover, show, title, how far, and a play button. */
 @Composable
-private fun ContinueCard(vm: AppViewModel, x: PodNewEpisode) {
+internal fun ContinueCard(vm: AppViewModel, x: PodNewEpisode) {
     val e = x.episode
     val p by vm.player.collectAsStateWithLifecycle()
     val now = p.episodeId == e.id
@@ -501,6 +515,11 @@ private fun EpisodeMenu(vm: AppViewModel, e: PodEpisode, show: PodShow, withShow
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null) },
                 onClick = { menu = false; vm.queueEpisode(e, show, true) })
+            val later by vm.laterIds.collectAsStateWithLifecycle()
+            val saved = e.id in later
+            DropdownMenuItem(text = { Text(if (saved) "Take off Episodes for later" else "Save for later") },
+                leadingIcon = { Icon(if (saved) Icons.Filled.BookmarkRemove else Icons.Filled.BookmarkAdd, null) },
+                onClick = { menu = false; vm.setLater(e, !saved) })
             if (withShow) DropdownMenuItem(text = { Text("Go to the show") }, leadingIcon = { Icon(Icons.Filled.Podcasts, null) },
                 onClick = { menu = false; vm.open(Screen.PodcastPage(show.id, show.title)) })
             if (!e.downloaded) DropdownMenuItem(text = { Text("Keep on the PC") }, leadingIcon = { Icon(Icons.Filled.Computer, null) }, onClick = {

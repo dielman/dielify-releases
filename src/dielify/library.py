@@ -116,6 +116,22 @@ CREATE TABLE IF NOT EXISTS podcast_progress (
     updated_at REAL NOT NULL,
     PRIMARY KEY (profile, episode_id)
 );
+-- Episodes for later (1 Dec 2026): per person; for parents YouTube Music's own list ("SE") is the master copy
+CREATE TABLE IF NOT EXISTS podcast_later (
+    profile       TEXT NOT NULL COLLATE NOCASE,
+    episode_id    TEXT NOT NULL,
+    set_video_id  TEXT,                 -- YouTube's id for the entry (needed to take it off again)
+    added_at      REAL NOT NULL,
+    PRIMARY KEY (profile, episode_id)
+);
+-- podcast listening per person per day (stats, 1 Dec 2026): how far each saved place moved on
+CREATE TABLE IF NOT EXISTS podcast_listens (
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    day        TEXT NOT NULL,            -- YYYY-MM-DD, local time
+    episode_id TEXT NOT NULL,
+    seconds    REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (profile, day, episode_id)
+);
 
 -- Songs a person cancelled: playlist sync doesn't queue them again (Josh, 29 Nov: cancelling the
 -- 766 songs sync had queued was pointless, sync put them back 20 minutes later). Asking for the song

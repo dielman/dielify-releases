@@ -297,7 +297,7 @@ private fun Color.compositeOverBg(): Color = Color(red * alpha + Bg.red * (1 - a
 
 /** A book's cover, with how far you are along the bottom and a tick when finished. */
 @Composable
-private fun BookCover(b: BookSummary, size: Dp?) {
+internal fun BookCover(b: BookSummary, size: Dp?) {
     Box(if (size != null) Modifier.size(size) else Modifier.fillMaxWidth().aspectRatio(1f)) {
         BookArt(cover(b), b.title, b.authors.firstOrNull(), size, modifier = if (size == null) Modifier.fillMaxSize() else Modifier)
         if (b.started) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(6.dp).height(4.dp)
@@ -341,7 +341,7 @@ private fun CollectionTile(vm: AppViewModel, c: CollectionSummary, all: List<Boo
 }
 
 @Composable
-private fun ContinueBook(vm: AppViewModel, b: BookSummary) {
+internal fun ContinueBook(vm: AppViewModel, b: BookSummary) {
     val p by vm.player.collectAsStateWithLifecycle()
     val now = p.bookId == b.id
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(16.dp),
@@ -632,7 +632,7 @@ private fun CollectionDialog(vm: AppViewModel, bp: BookPage, close: () -> Unit) 
 // --- a series, an author, a collection -----------------------------------------------------------------------
 
 @Composable
-private fun BookRow(vm: AppViewModel, b: BookSummary, lead: String? = null) {
+internal fun BookRow(vm: AppViewModel, b: BookSummary, lead: String? = null) {
     val p by vm.player.collectAsStateWithLifecycle()
     val now = p.bookId == b.id
     Row(Modifier.fillMaxWidth().clickable { vm.open(Screen.BookPage(b.id, b.title)) }.padding(16.dp, 8.dp, 8.dp, 8.dp),

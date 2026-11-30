@@ -690,6 +690,123 @@ def book_page(book_id: str, s: Session = Depends(session)) -> BookPage:
     return _page(s, _book(s, book_id))
 
 
+# --- tools (Josh, 1 Dec 2026): files, chapters, many at once, write into the files, merge ---------------------------
+
+class BookFileRow(BaseModel):
+    relpath: str
+    name: str
+    duration_s: float
+    on: bool = Field(description="Plays (off = left out of the book)")
+
+
+class FilesIn(BaseModel):
+    order: list[str] = Field(max_length=2000, description="Relpaths in play order ([] = the files' own order)")
+    off: list[str] = Field([], max_length=2000, description="Relpaths left out")
+
+
+class ChapterIn(BaseModel):
+    title: str = Field(max_length=300)
+    start_s: float = Field(ge=0, le=500_000)
+
+
+class ChaptersIn(BaseModel):
+    chapters: list[ChapterIn] | None = Field(None, max_length=2000, description="null = back to the file's own")
+
+
+class EditManyIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+    changes: EditIn
+
+
+class ToolState(BaseModel):
+    state: str = Field(description="running | done | failed | none")
+    message: str = ""
+    can: bool = Field(True, description="Whether it can be started")
+    why_not: str | None = None
+
+
+def _editable(s: Session, book_id: str) -> dict:
+    r = _book(s, book_id)
+    if not _can_edit(s, r):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can change this book")
+    return r
+
+
+@router.get("/{book_id}/files", response_model=list[BookFileRow])
+def book_files(book_id: str, s: Session = Depends(session)) -> list[BookFileRow]:
+    _book(s, book_id)
+    from . import booktools
+    return [BookFileRow(**f) for f in booktools.all_files(book_id)]
+
+
+@router.put("/{book_id}/files", response_model=list[BookFileRow])
+def set_book_files(book_id: str, body: FilesIn, s: Session = Depends(session)) -> list[BookFileRow]:
+    """Play the files in another order, or leave some out. Your files aren't touched."""
+    _editable(s, book_id)
+    from . import booktools
+    booktools.set_files(book_id, body.order, body.off)
+    return [BookFileRow(**f) for f in booktools.all_files(book_id)]
+
+
+@router.put("/{book_id}/chapters", response_model=BookPage)
+def set_book_chapters(book_id: str, body: ChaptersIn, s: Session = Depends(session)) -> BookPage:
+    """Your own chapter names and times (null = back to the file's own)."""
+    _editable(s, book_id)
+    from . import booktools
+    booktools.set_chapters(book_id, [c.model_dump() for c in body.chapters] if body.chapters else None)
+    return _page(s, books.row(book_id))
+
+
+@router.post("/edit-many")
+def edit_many(body: EditManyIn, s: Session = Depends(session)) -> dict:
+    """The same change on several books (books you can't change are skipped)."""
+    from . import booktools
+    def ok(b: str) -> bool:
+        try:
+            return _can_edit(s, _book(s, b))
+        except HTTPException:
+            return False
+    ids = [b for b in body.ids if ok(b)]
+    changes = body.changes.model_dump(exclude_none=True)
+    if "series" in changes:
+        changes["series"] = [{"name": x["name"], "seq": books._seq(x.get("seq"))} for x in changes["series"]]
+    return {"changed": booktools.edit_many(ids, changes), "skipped": len(body.ids) - len(ids)}
+
+
+@router.post("/{book_id}/write-files")
+def write_book_files(book_id: str, s: Session = Depends(session)) -> dict:
+    """Write Dielify's details (title, authors, narrators, series, cover; chapters into a single .m4b) into the
+    book's files. Changes your files, so the apps ask first."""
+    _editable(s, book_id)
+    from . import booktools
+    try:
+        return booktools.write_into_files(book_id)
+    except books.BookError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+
+
+@router.get("/{book_id}/merge", response_model=ToolState)
+def merge_state(book_id: str, s: Session = Depends(session)) -> ToolState:
+    _book(s, book_id)
+    from . import booktools
+    st = booktools.merge_state(book_id) or {"state": "none", "message": ""}
+    why = booktools.can_merge(book_id)
+    return ToolState(state=st["state"], message=st["message"], can=why is None, why_not=why)
+
+
+@router.post("/{book_id}/merge", response_model=ToolState, status_code=202)
+def merge_book(book_id: str, s: Session = Depends(session)) -> ToolState:
+    """Merge a book's files into one .m4b with chapters (in the background; the separate files are deleted once the
+    merged one checks out). Your place, bookmarks and the book's id stay."""
+    _editable(s, book_id)
+    from . import booktools
+    try:
+        booktools.start_merge(book_id)
+    except books.BookError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
+    return ToolState(state="running", message="Merging…")
+
+
 @router.put("/{book_id}", response_model=BookPage)
 def edit_book(book_id: str, body: EditIn, s: Session = Depends(session)) -> BookPage:
     r = _book(s, book_id)

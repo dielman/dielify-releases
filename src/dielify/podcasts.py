@@ -220,15 +220,138 @@ def save_progress(profile: str, episode_id: str, position_s: float, duration_s: 
     position_s = max(0.0, float(position_s or 0))
     if played is None:
         played = bool(duration_s and duration_s > 60 and position_s >= duration_s - PLAYED_LEFT_S)
+    heard_to = position_s
     if played:
         position_s = 0.0
     with connect() as conn:
+        _note_listening(conn, profile, episode_id, heard_to, duration_s, played)
         conn.execute("INSERT INTO podcast_progress (profile, episode_id, position_s, duration_s, played, updated_at) "
                      "VALUES (?,?,?,?,?,?) ON CONFLICT(profile, episode_id) DO UPDATE SET position_s=excluded.position_s, "
                      "duration_s=COALESCE(excluded.duration_s, duration_s), played=excluded.played, "
                      "updated_at=excluded.updated_at",
                      (profile, episode_id, position_s, duration_s, int(played), time.time()))
     return progress(profile, [episode_id]).get(episode_id) or {}
+
+
+MAX_STEP_S = 900   # a save more than 15 min of episode on from the last one is a jump, not listening
+
+
+def _note_listening(conn, profile: str, episode_id: str, heard_to: float, duration_s: float | None, played: bool) -> None:
+    """Stats: count how far the place moved on since the last save (any device, any app version)."""
+    old = conn.execute("SELECT position_s, played FROM podcast_progress WHERE profile = ? AND episode_id = ?",
+                       (profile, episode_id)).fetchone()
+    before = float(old["position_s"]) if old and not old["played"] else 0.0
+    if played and duration_s and heard_to < before:   # marked played at the end: up to the end
+        heard_to = float(duration_s)
+    step = heard_to - before
+    if not (0 < step <= MAX_STEP_S):
+        return
+    day = time.strftime("%Y-%m-%d")
+    conn.execute("INSERT INTO podcast_listens (profile, day, episode_id, seconds) VALUES (?,?,?,?) "
+                 "ON CONFLICT(profile, day, episode_id) DO UPDATE SET seconds = seconds + excluded.seconds",
+                 (profile, day, episode_id, step))
+
+
+def listening_stats(profile: str, shows_ok=None, days: int = 30) -> dict:
+    """Your podcast listening: total, last 7 / 30 days, each of the last `days` days, by show, episodes finished.
+    shows_ok(show title, author) -> bool hides shows a kid may not see (their time still counts, unnamed)."""
+    import datetime as dt
+    with connect() as conn:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT l.day, l.seconds, e.show_id, s.title AS show, s.author, s.thumbnail FROM podcast_listens l "
+            "LEFT JOIN podcast_episodes e ON e.id = l.episode_id LEFT JOIN podcast_shows s ON s.id = e.show_id "
+            "WHERE l.profile = ?", (profile,))]
+        finished = conn.execute("SELECT COUNT(*) FROM podcast_progress WHERE profile = ? AND played = 1",
+                                (profile,)).fetchone()[0]
+    today = dt.date.today()
+    span = [(today - dt.timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+    per_day = {d: 0.0 for d in span}
+    shows: dict[str, dict] = {}
+    for r in rows:
+        if r["day"] in per_day:
+            per_day[r["day"]] += r["seconds"]
+        if r["show_id"] and (shows_ok is None or shows_ok(r["show"] or "", r["author"] or "")):
+            x = shows.setdefault(r["show_id"], {"id": r["show_id"], "title": r["show"] or "", "thumbnail": r["thumbnail"], "seconds": 0.0})
+            x["seconds"] += r["seconds"]
+    week = set(span[-7:])
+    return {
+        "total_s": round(sum(r["seconds"] for r in rows)),
+        "week_s": round(sum(r["seconds"] for r in rows if r["day"] in week)),
+        "month_s": round(sum(per_day.values())),
+        "days": [{"day": d, "seconds": round(per_day[d])} for d in span],
+        "shows": sorted(({**x, "seconds": round(x["seconds"])} for x in shows.values()), key=lambda x: -x["seconds"])[:15],
+        "finished": finished,
+    }
+
+
+# --- Episodes for later (1 Dec 2026) ----------------------------------------------------------------------------
+LATER_FRESH_S = 600
+_later_synced: dict[str, float] = {}
+
+
+def later(profile: str) -> list[dict]:
+    """This person's Episodes for later, the newest saved first (episode rows with their show)."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT e.*, s.title AS show_title, s.author AS show_author, s.thumbnail AS show_thumbnail, l.added_at "
+            "FROM podcast_later l JOIN podcast_episodes e ON e.id = l.episode_id "
+            "LEFT JOIN podcast_shows s ON s.id = e.show_id WHERE l.profile = ? ORDER BY l.added_at DESC", (profile,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def later_ids(profile: str) -> set[str]:
+    with connect() as conn:
+        return {r[0] for r in conn.execute("SELECT episode_id FROM podcast_later WHERE profile = ?", (profile,))}
+
+
+def sync_later(profile: str, call, force: bool = False) -> bool:
+    """Take YouTube Music's Episodes for later as this person's list (parents with a sign-in; RSS episodes stay).
+    At most every LATER_FRESH_S unless forced. Episodes Dielify hasn't seen are looked up once."""
+    if is_child(profile) or (not force and time.time() - _later_synced.get(profile.casefold(), 0) < LATER_FRESH_S):
+        return False
+    saved = call(profile, "saved_episodes")
+    _later_synced[profile.casefold()] = time.time()
+    known = episode_ids([x["video_id"] for x in saved])
+    for x in saved:
+        if x["video_id"] not in known:
+            try:
+                remember_show(call(profile, "episode_show", x["video_id"]))
+            except Exception:  # noqa: BLE001 - this one is left out until it can be looked up
+                log.warning("Couldn't look up the saved episode %s", x["video_id"])
+    have = episode_ids([x["video_id"] for x in saved])
+    now = time.time()
+    with connect() as conn:
+        conn.execute("DELETE FROM podcast_later WHERE profile = ? AND episode_id NOT LIKE 'rss-%'", (profile,))
+        for n, x in enumerate(saved):   # YouTube lists the newest saved first
+            if x["video_id"] in have:
+                conn.execute("INSERT OR REPLACE INTO podcast_later (profile, episode_id, set_video_id, added_at) VALUES (?,?,?,?)",
+                             (profile, x["video_id"], x["set_video_id"], now - n))
+    return True
+
+
+def set_later(profile: str, episode_id: str, on: bool, call) -> None:
+    """Save an episode for later / take it off. YouTube episodes of parents also change on YouTube Music."""
+    on_youtube = not is_child(profile) and not episode_id.startswith("rss-")
+    with connect() as conn:
+        r = conn.execute("SELECT set_video_id FROM podcast_later WHERE profile = ? AND episode_id = ?",
+                         (profile, episode_id)).fetchone()
+    if on_youtube and on and r is None:
+        call(profile, "save_episode_for_later", episode_id, True)
+        _later_synced.pop(profile.casefold(), None)   # the next look picks up YouTube's id for the entry
+    elif on_youtube and not on and r is not None:
+        set_id = r["set_video_id"]
+        if not set_id:   # saved from Dielify a moment ago: ask YouTube for its id first
+            for x in call(profile, "saved_episodes"):
+                if x["video_id"] == episode_id:
+                    set_id = x["set_video_id"]
+        if set_id:
+            call(profile, "save_episode_for_later", episode_id, False, set_id)
+    with connect() as conn:
+        if on:
+            conn.execute("INSERT OR IGNORE INTO podcast_later (profile, episode_id, added_at) VALUES (?,?,?)",
+                         (profile, episode_id, time.time()))
+        else:
+            conn.execute("DELETE FROM podcast_later WHERE profile = ? AND episode_id = ?", (profile, episode_id))
 
 
 def progress(profile: str, episode_ids: list[str]) -> dict[str, dict]:

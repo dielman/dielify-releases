@@ -305,6 +305,14 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun podcast(id: String): PodShowPage = get("api/podcasts/$id")
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
     suspend fun podcastHome(): PodcastHome = get("api/podcasts/home")
+    suspend fun homeContinue(): ContinueList = get("api/home/continue")
+    suspend fun podcastLater(): List<PodNewEpisode> = get("api/podcasts/later")
+    suspend fun setLater(id: String, on: Boolean) {
+        send("PUT", "api/podcasts/episodes/$id/later", json.encodeToString(LaterIn.serializer(), LaterIn(on)))
+    }
+    suspend fun podcastStats(): PodcastStats = get("api/podcasts/stats")
+    suspend fun bookStats(): BookStats = get("api/books/stats")
+    suspend fun searchAll(q: String): SearchAll = get("api/home/search?q=" + Uri.encode(q))
 
     // --- audiobooks (1.2) ---
     suspend fun books(): BookShelf = get("api/books")

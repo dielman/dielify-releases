@@ -43,8 +43,16 @@ private val periods = listOf("week" to "This week", "month" to "This month", "ye
 @Composable
 fun StatsScreen(vm: AppViewModel) {
     var period by rememberSaveable { mutableStateOf("month") }
+    var kind by rememberSaveable { mutableStateOf("music") }   // one Stats page: Music, Podcasts, Books (1 Dec)
     Page(vm, "Your stats") { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            androidx.compose.material3.PrimaryTabRow(selectedTabIndex = listOf("music", "podcasts", "books").indexOf(kind)) {
+                listOf("music" to "Music", "podcasts" to "Podcasts", "books" to "Books").forEach { (k, label) ->
+                    androidx.compose.material3.Tab(selected = kind == k, onClick = { kind = k }, text = { Text(label) })
+                }
+            }
+            if (kind == "podcasts") { PodcastStatsBody(vm); return@Column }
+            if (kind == "books") { BookStatsBody(vm); return@Column }
             Row(
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -593,3 +593,36 @@ button.chip .ico { width: 16px; height: 16px; }
 .hero .row button.primary.big-pill .ico.lead { width: 22px; height: 22px; }
 .hero .row button.pill-btn { background: transparent; }
 .hero .row button.pill-btn.white { background: #fff; color: #111; }
+
+.tabs.kinds { margin-bottom: 6px; }
+/* audiobook tools */
+.panel.wide-panel { width: min(720px, 92vw); max-height: 86vh; overflow-y: auto; }
+.file-list { display: grid; gap: 4px; max-height: 46vh; overflow-y: auto; margin: 8px 0; }
+.file-list.tall { max-height: 38vh; }
+.file-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface); }
+.file-row.off { opacity: .5; }
+.file-row .grow, .row .grow { flex: 1; min-width: 0; }
+.file-row input[type=text] { background: var(--surface-2); border: 1px solid var(--line); color: var(--text); border-radius: var(--r-sm); padding: 6px 8px; }
+.file-row .time-in { width: 86px; font-variant-numeric: tabular-nums; }
+.tabs.kinds button { font-weight: 700; }
+/* side bar: the five places, your playlists, then Downloads and your name (Stats, Settings, Help) (Josh, 1 Dec) */
+.side-foot { border-top: 1px solid var(--line); padding: 8px 0 12px; display: grid; gap: 2px; position: relative; }
+.side-tool { display: flex; align-items: center; gap: 14px; background: none; color: var(--muted); text-align: left;
+  padding: 9px 12px; border-radius: var(--r-md); font-size: var(--fs-md); width: 100%; }
+.side-tool:hover { color: var(--text); background: var(--surface); }
+.side-tool.active { color: var(--text); background: var(--surface-2); }
+.side-tool.active .nav-ico { color: var(--accent); }
+.side-tool .badge { margin-left: auto; }
+#me-btn .more-ico { margin-left: auto; opacity: .7; }
+.me-menu { position: absolute; left: 8px; right: 8px; bottom: 58px; display: grid; }
+.me-menu button { display: flex; align-items: center; gap: 12px; }
+.me-menu .nav-ico, .me-menu .nav-ico .ico { width: 20px; height: 20px; }
+/* the bell next to the search box, Jam in the player bar */
+.bell { position: relative; background: none; color: var(--muted); width: 40px; height: 40px; border-radius: var(--r-full);
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.bell:hover, .bell.active { color: var(--text); background: var(--surface-2); }
+.badge.dot { position: absolute; top: 2px; right: 0; padding: 0 5px; min-width: 16px; font-size: 10px; line-height: 16px;
+  background: var(--accent); color: #fff; }
+#btn-jam { position: relative; }
+#btn-jam.jam-on { color: var(--accent); }
+#btn-jam .nav-ico, #btn-jam .nav-ico .ico { width: 22px; height: 22px; }

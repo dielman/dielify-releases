@@ -32,7 +32,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // Josh 30 Nov: Books took the Downloads tab's place; Downloads lives in the menu (Screen.DownloadsPage) with Settings
-enum class Tab(val label: String) { Library("Library"), Discover("Discover"), Podcasts("Podcasts"), Search("Search"), Books("Books") }
+/** The same five places on every device (Josh, 1 Dec 2026). */
+enum class Tab(val label: String) { Home("Home"), Music("Music"), Podcasts("Podcasts"), Books("Books"), Search("Search") }
 
 sealed interface Screen {
     data object Library : Screen    // the tabs (Library / Discover / Search / Downloads)
@@ -108,7 +109,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _player = MutableStateFlow(PlayerUi())
     val player: StateFlow<PlayerUi> = _player.asStateFlow()
 
-    private val _tab = MutableStateFlow(Tab.Discover)  // the app opens on Discover
+    /** Episodes for later (1 Dec 2026): ids, filled when the Podcasts tab loads. */
+    val laterIds = MutableStateFlow<Set<String>>(emptySet())
+
+    fun setLater(e: com.dielify.app.net.PodEpisode, on: Boolean) = viewModelScope.launch {
+        runCatching { server.setLater(e.id, on) }
+            .onSuccess {
+                laterIds.value = if (on) laterIds.value + e.id else laterIds.value - e.id
+                messages.tryEmit(if (on) "Saved for later" else "Taken off Episodes for later")
+            }
+            .onFailure { messages.tryEmit(it.message ?: "Couldn't do that") }
+    }
+
+    private val _tab = MutableStateFlow(Tab.Home)  // the app opens on Home
     val tab: StateFlow<Tab> = _tab.asStateFlow()
 
     /** Results already loaded (searches, albums, Discover), so going back shows them at once. */

@@ -82,14 +82,14 @@ fun RootScreen(vm: AppViewModel) {
     val link by vm.server.link.collectAsStateWithLifecycle()
     val savedCount = vm.savedSongs.collectAsStateWithLifecycle().value.size
     LaunchedEffect(link is com.dielify.app.net.Link.Down) {
-        if (link is com.dielify.app.net.Link.Down && savedCount > 0 && tab == Tab.Discover) vm.selectTab(Tab.Library)
+        if (link is com.dielify.app.net.Link.Down && savedCount > 0 && tab == Tab.Home) vm.selectTab(Tab.Music)
     }
     // each tab keeps its state while you're on another one (e.g. the search)
     val tabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     tabs.SaveableStateProvider(tab.name) {
         when (tab) {
-            Tab.Library -> LibraryScreen(vm)
-            Tab.Discover -> DiscoverScreen(vm)
+            Tab.Music -> LibraryScreen(vm)
+            Tab.Home -> DiscoverScreen(vm)
             Tab.Podcasts -> PodcastsScreen(vm)
             Tab.Search -> YtSearchScreen(vm)
             Tab.Books -> BooksScreen(vm)
@@ -309,11 +309,12 @@ private data class DiscoverData(
     val mixes: List<com.dielify.app.net.PlaylistSummary>,
     val me: com.dielify.app.net.Me? = null,
     val fresh: com.dielify.app.net.NewReleases? = null,
+    val carryOn: List<com.dielify.app.net.ContinueItem> = emptyList(),
 )
 
 @Composable
 fun DiscoverScreen(vm: AppViewModel) {
-    Page(vm, "Discover", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
+    Page(vm, "Home", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
         Box(Modifier.padding(pad)) {
             Loaded(vm, "discover", cacheMs = 3 * 60_000, load = {
                 val home = vm.server.home()
@@ -322,12 +323,14 @@ fun DiscoverScreen(vm: AppViewModel) {
                 val mixes = runCatching { vm.server.mixes().mixes }.getOrDefault(emptyList())
                 val me = runCatching { vm.server.me() }.getOrNull()
                 val fresh = runCatching { vm.server.newReleases() }.getOrNull()
-                DiscoverData(home, charts, forYou, mixes, me, fresh)
-            }) { (home, charts, forYou, mixes, me, fresh) ->
+                val carryOn = runCatching { vm.server.homeContinue().items }.getOrDefault(emptyList())
+                DiscoverData(home, charts, forYou, mixes, me, fresh, carryOn)
+            }) { (home, charts, forYou, mixes, me, fresh, carryOn) ->
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
                     me?.notice?.let { notice ->  // e.g. quiet hours a parent set
                         item(key = "notice") { Notice(notice) }
                     }
+                    if (carryOn.isNotEmpty()) item(key = "continue") { ContinueRow(vm, carryOn) }
                     if (me?.discoveryPlay != false) item(key = "endless") {
                         androidx.compose.material3.FilledTonalButton(onClick = { vm.startEndless() },
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -369,24 +372,25 @@ fun DiscoverScreen(vm: AppViewModel) {
 
 // --- YouTube search -----------------------------------------------------------------------------
 
-private val searchTypes = listOf("song" to "Songs", "album" to "Albums", "playlist" to "Playlists",
-    "artist" to "Artists", "video" to "Videos")
+// "all" = one search for everything (Josh, 1 Dec 2026): your music, YouTube Music, podcasts, your audiobooks
+private val searchTypes = listOf("all" to "Everything", "song" to "Songs", "album" to "Albums", "artist" to "Artists",
+    "playlist" to "Playlists", "video" to "Videos", "podcast" to "Podcasts", "book" to "Books")
 
 @Composable
 fun YtSearchScreen(vm: AppViewModel) {
     var text by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
-    var type by rememberSaveable { mutableStateOf("song") }
+    var type by rememberSaveable { mutableStateOf("all") }
     val requested by vm.searchRequest.collectAsStateWithLifecycle()
     LaunchedEffect(requested) {
-        requested?.let { text = it; query = it; type = "song"; vm.searchRequest.value = null }
+        requested?.let { text = it; query = it; type = "all"; vm.searchRequest.value = null }
     }
-    Page(vm, "Search YouTube Music", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
+    Page(vm, "Search", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             OutlinedTextField(
                 text, { text = it },
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Songs, albums, artists") }, singleLine = true,
+                placeholder = { Text("Music, podcasts, books") }, singleLine = true,
                 trailingIcon = {
                     if (text.isNotEmpty()) IconButton(onClick = { text = ""; query = "" }) {
                         Icon(Icons.Filled.Close, "Clear")
@@ -406,9 +410,11 @@ fun YtSearchScreen(vm: AppViewModel) {
             }
             if (query.isBlank()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-                    Text("Search YouTube Music, then tap a song to play it. Your PC keeps a copy.",
+                    Text("Search your music, YouTube Music, podcasts and your audiobooks. Tap a song to play it; your PC keeps a copy.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            } else if (type in setOf("all", "podcast", "book")) {
+                SearchEverything(vm, query, type) { type = it }
             } else {
                 Loaded(vm, "search:$type:$query", { vm.server.ytSearch(query, type) }, cacheMs = 10 * 60_000) { items ->
                     if (items.isEmpty()) Box(Modifier.fillMaxSize(), Alignment.Center) { Text("No results") }

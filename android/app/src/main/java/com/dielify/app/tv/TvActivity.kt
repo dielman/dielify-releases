@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Podcasts
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
@@ -88,7 +90,9 @@ class TvActivity : ComponentActivity() {
 /** Where the TV is: one of the menu's places, or a page opened from one. */
 sealed interface TvPage {
     data object Home : TvPage
-    data object Library : TvPage
+    data object Library : TvPage   // "Music"
+    data object Podcasts : TvPage
+    data object Books : TvPage
     data object Search : TvPage
     data object Settings : TvPage
     data object NowPlaying : TvPage
@@ -188,10 +192,14 @@ private fun TvMenu(nav: TvNav, playing: Boolean) {
             Text("Dielify", style = MaterialTheme.typography.titleLarge)
         }
         MenuItem("Home", Icons.Filled.Home, root == TvPage.Home, Modifier.focusRequester(first)) { nav.place(TvPage.Home) }
-        MenuItem("Library", Icons.Filled.LibraryMusic, root == TvPage.Library) { nav.place(TvPage.Library) }
+        // the same five places on every device (Josh, 1 Dec 2026), then what's playing and Jam
+        MenuItem("Music", Icons.Filled.LibraryMusic, root == TvPage.Library) { nav.place(TvPage.Library) }
+        MenuItem("Podcasts", Icons.Filled.Podcasts, root == TvPage.Podcasts) { nav.place(TvPage.Podcasts) }
+        MenuItem("Books", Icons.AutoMirrored.Filled.MenuBook, root == TvPage.Books) { nav.place(TvPage.Books) }
         MenuItem("Search", Icons.Filled.Search, root == TvPage.Search) { nav.place(TvPage.Search) }
-        MenuItem("Jam", Icons.Filled.Groups, root == TvPage.Jam) { nav.place(TvPage.Jam) }
+        Spacer(Modifier.height(14.dp))
         if (playing) MenuItem("Now playing", Icons.Filled.GraphicEq, false) { nav.open(TvPage.NowPlaying) }
+        MenuItem("Jam", Icons.Filled.Groups, root == TvPage.Jam) { nav.place(TvPage.Jam) }
         Spacer(Modifier.weight(1f))
         MenuItem("Settings", Icons.Filled.Settings, root == TvPage.Settings) { nav.place(TvPage.Settings) }
     }
@@ -219,6 +227,8 @@ private fun TvPageContent(vm: AppViewModel, nav: TvNav) {
     when (val p = nav.top) {
         TvPage.Home -> TvHome(vm, nav)
         TvPage.Library -> TvLibrary(vm, nav)
+        TvPage.Podcasts -> TvPodcasts(vm, nav)
+        TvPage.Books -> TvBooks(vm, nav)
         TvPage.Search -> TvSearch(vm, nav)
         TvPage.Settings -> TvSettings(vm)
         TvPage.Jam -> TvJam(vm)

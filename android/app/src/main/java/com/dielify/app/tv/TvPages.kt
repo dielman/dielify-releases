@@ -117,6 +117,7 @@ private class HomeData(
     val newEpisodes: List<com.dielify.app.net.PodNewEpisode> = emptyList(),
     val shows: List<com.dielify.app.net.PodShow> = emptyList(),
     val books: com.dielify.app.net.BookShelf? = null,
+    val carryOn: List<com.dielify.app.net.ContinueItem> = emptyList(),
 )
 
 @Composable
@@ -132,8 +133,9 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             val episodes = async { runCatching { vm.server.newEpisodes().episodes }.getOrDefault(emptyList()) }
             val shows = async { runCatching { vm.server.podcasts().shows }.getOrDefault(emptyList()) }
             val books = async { runCatching { vm.server.books() }.getOrNull() }
+            val carryOn = async { runCatching { vm.server.homeContinue().items }.getOrDefault(emptyList()) }
             HomeData(forYou.await(), mixes.await(), newFor.await(), recent.await(),
-                lists.await().filter { it.kind == "user" }, yt.await(), episodes.await(), shows.await(), books.await())
+                lists.await().filter { it.kind == "user" }, yt.await(), episodes.await(), shows.await(), books.await(), carryOn.await())
         }
     }) { d ->
         LazyColumn(contentPadding = PaddingValues(top = TvPadV, bottom = TvPadV * 2)) {
@@ -166,28 +168,15 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
                     }
                 }
             }
+            item { ContinueShelf(vm, nav, d.carryOn) }
             item { TvShelf("Made for you", d.mixes, { it.id }) { PlaylistCard(vm, nav, it) } }
             item { TvShelf("New for you", d.newFor, { it.id }) { ItemCard(nav, vm, it) } }
             item { TvShelf("Recently added", d.recent, { it.id }) { AlbumCard(vm, nav, it) } }
             item { TvShelf("More like your top songs", d.forYou?.moreLike.orEmpty(), { it.id }) { ItemCard(nav, vm, it) } }
             item { TvShelf("Your playlists", d.playlists, { it.id }) { PlaylistCard(vm, nav, it) } }
-            // audiobooks (1.2 step 3): carry on, then the next in your series, then every book
-            d.books?.let { s ->
-                item { TvShelf("Continue listening", s.continueListening, { "b" + it.id }) { b -> BookCard(nav, b) } }
-                item { TvShelf("Next in your series", s.continueSeries.map { it.book }, { "n" + it.id }) { b -> BookCard(nav, b) } }
-                item { TvShelf("Your audiobooks", s.books, { "a" + it.id }) { b -> BookCard(nav, b) } }
-            }
-            // podcasts (1.1): your new episodes, then your shows
-            item { TvShelf("New episodes", d.newEpisodes, { it.episode.id }) { n ->
-                TvCard(n.episode.title, n.show.title, onClick = { nav.playAnd { vm.playEpisodes(listOf(n.episode to n.show), 0) } }) {
-                    Thumb(n.episode.thumbnail ?: n.show.thumbnail, null, modifier = Modifier.fillMaxSize())
-                }
-            } }
-            item { TvShelf("Your podcasts", d.shows, { it.id }) { sh ->
-                TvCard(sh.title, sh.author, onClick = { nav.open(TvPage.Podcast(sh.id, sh.title)) }) {
-                    Thumb(sh.thumbnail, null, modifier = Modifier.fillMaxSize())
-                }
-            } }
+            // what's new for you in podcasts and books (all of them: the Podcasts and Books pages)
+            item { TvShelf("New episodes", d.newEpisodes, { it.episode.id }) { n -> EpisodeCard(vm, nav, n) } }
+            d.books?.let { s -> item { TvShelf("Next in your series", s.continueSeries.map { it.book }, { "n" + it.id }) { b -> BookCard(nav, b) } } }
             d.youtube.forEach { shelf ->
                 val noSongs = shelf.items.filter { !it.isSong }
                 item { TvShelf(shelf.title, noSongs, { it.id }) { ItemCard(nav, vm, it) } }
@@ -432,26 +421,26 @@ fun TvSearch(vm: AppViewModel, nav: TvNav) {
     LaunchedEffect(q) { delay(500); query = q.trim() }
     Column(Modifier.fillMaxSize().padding(top = TvPadV)) {
         val field = remember { FocusRequester() }
-        OutlinedTextField(q, { q = it }, singleLine = true, label = { Text("Search your library and YouTube Music") },
+        OutlinedTextField(q, { q = it }, singleLine = true, label = { Text("Search music, podcasts and books") },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { query = q.trim() }),
             modifier = Modifier.padding(horizontal = TvPadH).width(460.dp).focusRequester(field).leaveWithArrows())
         LaunchedEffect(Unit) { if (q.isEmpty()) runCatching { field.requestFocus() } }
-        if (query.length < 2) { TvMessage("Type an artist, album or song."); return@Column }
-        TvLoaded(query, {
-            coroutineScope {
-                val lib = async { vm.server.search(query) }
-                val songs = async { runCatching { vm.server.ytSearch(query, "song") }.getOrDefault(emptyList()) }
-                val albums = async { runCatching { vm.server.ytSearch(query, "album") }.getOrDefault(emptyList()) }
-                val artists = async { runCatching { vm.server.ytSearch(query, "artist") }.getOrDefault(emptyList()) }
-                listOf(lib.await(), songs.await(), albums.await(), artists.await())
-            }
-        }) { found ->
-            @Suppress("UNCHECKED_CAST") val lib = found[0] as com.dielify.app.net.LibrarySearch
-            @Suppress("UNCHECKED_CAST") val songs = found[1] as List<Item>
-            @Suppress("UNCHECKED_CAST") val albums = found[2] as List<Item>
-            @Suppress("UNCHECKED_CAST") val artists = found[3] as List<Item>
+        if (query.length < 2) { TvMessage("Type an artist, album, song, podcast or book."); return@Column }
+        TvLoaded(query, { searchEverything(vm, query) }) { found ->
+            val lib = found.library
+            val songs = found.songs
+            val albums = found.albums
+            val artists = found.artists
             LazyColumn(contentPadding = PaddingValues(top = 20.dp, bottom = TvPadV * 2)) {
+                item {
+                    TvShelf("Podcasts", found.shows, { "p" + it.id }) { sh ->
+                        TvCard(sh.title, sh.author, onClick = { nav.open(TvPage.Podcast(sh.id, sh.title)) }) {
+                            Thumb(sh.thumbnail, null, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                item { TvShelf("Your audiobooks", found.books, { "b" + it.id }) { BookCard(nav, it) } }
                 item { TvShelf("Your albums", lib.albums, { it.id }) { AlbumCard(vm, nav, it) } }
                 item {
                     TvShelf("Your artists", lib.artists, { it.id }) { a ->
@@ -503,7 +492,7 @@ private fun Line(label: String, value: String) {
 
 
 @Composable
-private fun BookCard(nav: TvNav, b: com.dielify.app.net.BookSummary) {
+internal fun BookCard(nav: TvNav, b: com.dielify.app.net.BookSummary) {
     val left = when { b.finished -> "Finished"; b.started -> com.dielify.app.ui.minutesLong(maxOf(60.0, b.leftS)) + " left"; else -> null }
     TvCard(b.title, listOfNotNull(b.authors.firstOrNull(), left).joinToString(" · "), onClick = { nav.open(TvPage.Book(b.id, b.title)) }) {
         Thumb(if (b.coverUrl != null) com.dielify.app.playback.ArtProvider.bookArt(b.id).toString() else null, null, modifier = Modifier.fillMaxSize())

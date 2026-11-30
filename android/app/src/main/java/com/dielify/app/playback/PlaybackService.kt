@@ -945,12 +945,13 @@ class PlaybackService : MediaLibraryService() {
         val saved = dielify.saved
         fun <T> safe(block: suspend () -> T): suspend () -> T? = { runCatching { block() }.getOrNull() }
         return when {
-            // Android Auto shows at most 4 tabs (Josh 30 Nov: Home, Music, Books, Podcasts; each its own layout inside)
+            // Android Auto shows at most 4 tabs: the same order as every other screen (Josh 1 Dec: Home, Music,
+            // Podcasts, Books; Search is the car's own search button and voice)
             parentId == ROOT -> listOf(
                 folder(HOME, "Home"),
                 folder(LIBRARY, "Music", children = list),
-                folder(BOOKS, "Books"),
                 folder(PODCASTS, "Podcasts", children = list),
+                folder(BOOKS, "Books"),
             )
             parentId == BOOKS -> runCatching {
                 val s = server.books()
@@ -989,7 +990,15 @@ class PlaybackService : MediaLibraryService() {
                 val mixes = async { safe { server.mixes().mixes }() }
                 val fresh = async { safe { server.newReleases().items }() }
                 val recent = async { safe { server.recentAlbums().take(12) }() }
+                val carryOn = async { safe { server.homeContinue().items }() }
                 buildList {
+                    carryOn.await()?.forEach { x ->   // an album, an episode or a book, the last one heard first
+                        when {
+                            x.album != null -> add(albumItem(x.album, "Continue listening"))
+                            x.episode != null -> add(episodeNode(x.episode.episode, x.episode.show, "Continue listening"))
+                            x.book != null -> add(bookNode(x.book, "Continue listening"))
+                        }
+                    }
                     forYou.await()?.nowMix?.takeIf { it.tracks.isNotEmpty() }?.let { m ->
                         add(playAllItem(NOW_MIX, m.title, m.description, songs(m.tracks), "Made for right now"))
                     }
@@ -1047,6 +1056,7 @@ class PlaybackService : MediaLibraryService() {
         val server = dielify.server
         val lib = async { runCatching { server.search(query) }.getOrNull() }
         val yt = async { runCatching { server.ytSearch(query, "song") }.getOrDefault(emptyList()) }
+        val all = async { runCatching { server.searchAll(query) }.getOrNull() }   // podcasts + your books (1 Dec)
         val l = lib.await()
         buildList {
             if (l != null) {
@@ -1054,6 +1064,12 @@ class PlaybackService : MediaLibraryService() {
                 l.albums.take(10).forEach { add(albumItem(it, "Your albums")) }
             }
             addAll(remember(yt.await().filter { it.isSong }.take(20).map(MediaItems::fromItem), "On YouTube Music"))
+            all.await()?.let { a ->
+                a.books.take(10).forEach { add(bookNode(it, "Your audiobooks")) }
+                a.shows.take(10).forEach { sh ->
+                    add(folder(POD_SHOW + sh.id, sh.title, children = list, art = sh.thumbnail?.let(Uri::parse), group = "Podcasts"))
+                }
+            }
         }
     }
 

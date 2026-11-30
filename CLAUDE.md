@@ -89,6 +89,9 @@ src/dielify/
   book_api.py     /api/books: shelf, series, book page, import (PUT raw file), match, shelf (who for), progress
   booklog.py      bookmarks, listening sessions + stats (apart from music), collections; bookauthors.py: Audnexus bios
   subsonic_books.py  audiobooks as Subsonic music folder 2 (ba-/bk-/bf- ids), place via Subsonic bookmarks
+  home_api.py     /api/home/continue (Continue listening: albums, episodes, books) + /api/home/search (everything at once)
+  booktools.py    audiobook tools: file order / files off (books.chosen, applied after every scan), chapter editor,
+                  edit many, write details into the files (mutagen; chapters into a single .m4b via FFmpeg), merge to .m4b
   watch.py        live folder watching (watchdog): music + audiobooks folders; scan after QUIET_S (5 s) of no changes;
                   MUSIC_LOCK / BOOKS_LOCK held by scans and by Dielify's own moves (download, re-tag, delete, import)
   folders.py      no household subfolders: flatten() moves 1.0.6's <folder>/<household>/ up at start (safe to stop)
@@ -1146,6 +1149,19 @@ src/dielify/
   books scan + import move+scan hold BOOKS_LOCK (a kid's download / import is never scanned onto the parent's
   shelf). Tests switch it off (conftest watch.ENABLED); tests/test_watch.py runs real watchers.
 
+- **Same five places everywhere + the 1.1/1.2 gaps (Josh, 1 Dec: "yes build it, but also build in the not built stuff";
+  built, not released):** Home · Music · Podcasts · Books · Search on phone (bottom bar now on EVERY page except Now
+  playing; Discover became Home with Continue listening; Notifications only as the top-bar bell), PC (side bar: the five,
+  your playlists, Downloads, your name -> Stats / Settings / Help; bell next to the search box; Jam in the player bar;
+  the search box always searches everything, view "search"), TV (menu Music / Podcasts / Books / Search, then Now playing,
+  Jam; new TvPodcasts + TvBooks pages, Home has Continue listening) and car (Home, Music, Podcasts, Books; car Home has
+  Continue listening; car search also lists books + podcasts). Also built: one Stats page (Music / Podcasts / Books;
+  podcast listening counted from how far saved places move on, podcast_listens table, max 15 min per save,
+  GET /api/podcasts/stats), Episodes for later (podcast_later; for parents YouTube Music's "SE" list is the master copy,
+  synced at most every 10 min; kids + RSS local), audiobook tools on the PC book page's More menu (The book's files,
+  Edit chapters, Write the details into the files, Merge into one .m4b) and Books > All books > Edit several.
+  Tests: test_home_nav.py, test_booktools.py; phone flows "Tabs: on every page", "Search: finds a book".
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1231,6 +1247,9 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-12-01 (Josh): **the same five places on every device: Home · Music · Podcasts · Books · Search** (Discover is
+  folded into Home; tools sit apart: ☰ on the phone, under your name on the PC). The phone's five buttons are always
+  on screen. Car: Home, Music, Podcasts, Books (Android Auto allows 4; search is its own button).
 - 2026-11-30 (Josh): **no household / user subfolders** in the music, podcasts or audiobooks folders ("libraries
   are database managed, we don't want multiple copies of files because of user sub folders"). One copy of each file per
   PC; each person's library is the database. Audiobook files are never moved by Dielify (they may be another app's,

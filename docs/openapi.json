@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.5"
+    "version": "1.0.8"
   },
   "paths": {
     "/api/auth/login": {
@@ -4241,6 +4241,115 @@
         ]
       }
     },
+    "/api/podcasts/later": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Episodes For Later",
+        "description": "Your Episodes for later (for parents the same list as on YouTube Music).",
+        "operationId": "episodes_for_later_api_podcasts_later_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NewEpisode"
+                  },
+                  "type": "array",
+                  "title": "Response Episodes For Later Api Podcasts Later Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/podcasts/episodes/{episode_id}/later": {
+      "put": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Save For Later",
+        "description": "Save an episode for later, or take it off the list.",
+        "operationId": "save_for_later_api_podcasts_episodes__episode_id__later_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "episode_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Episode Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaterIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/podcasts/stats": {
+      "get": {
+        "tags": [
+          "podcasts"
+        ],
+        "summary": "Podcast Stats",
+        "description": "Your podcast listening (kept apart from music stats, like audiobooks).",
+        "operationId": "podcast_stats_api_podcasts_stats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastStats"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/podcasts/search": {
       "get": {
         "tags": [
@@ -5558,6 +5667,367 @@
         }
       }
     },
+    "/api/books/{book_id}/files": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Book Files",
+        "operationId": "book_files_api_books__book_id__files_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookFileRow"
+                  },
+                  "title": "Response Book Files Api Books  Book Id  Files Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Set Book Files",
+        "description": "Play the files in another order, or leave some out. Your files aren't touched.",
+        "operationId": "set_book_files_api_books__book_id__files_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FilesIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BookFileRow"
+                  },
+                  "title": "Response Set Book Files Api Books  Book Id  Files Put"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/chapters": {
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Set Book Chapters",
+        "description": "Your own chapter names and times (null = back to the file's own).",
+        "operationId": "set_book_chapters_api_books__book_id__chapters_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChaptersIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/edit-many": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Edit Many",
+        "description": "The same change on several books (books you can't change are skipped).",
+        "operationId": "edit_many_api_books_edit_many_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditManyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Edit Many Api Books Edit Many Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/{book_id}/write-files": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Write Book Files",
+        "description": "Write Dielify's details (title, authors, narrators, series, cover; chapters into a single .m4b) into the\nbook's files. Changes your files, so the apps ask first.",
+        "operationId": "write_book_files_api_books__book_id__write_files_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Write Book Files Api Books  Book Id  Write Files Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/merge": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Merge State",
+        "operationId": "merge_state_api_books__book_id__merge_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Merge Book",
+        "description": "Merge a book's files into one .m4b with chapters (in the background; the separate files are deleted once the\nmerged one checks out). Your place, bookmarks and the book's id stay.",
+        "operationId": "merge_book_api_books__book_id__merge_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/books/{book_id}/mine": {
       "put": {
         "tags": [
@@ -6263,6 +6733,83 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Candidates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/continue": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Continue Listening",
+        "description": "Continue listening: albums you played lately, episodes you started, books you're part way through.",
+        "operationId": "continue_listening_api_home_continue_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContinueList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/home/search": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "Search All",
+        "description": "Your music, YouTube Music, podcasts and your books at once (each with its own rules, e.g. a kid's). A part\nthat fails (YouTube busy, offline) comes back empty instead of failing the rest.",
+        "operationId": "search_all_api_home_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchAll"
                 }
               }
             }
@@ -8497,6 +9044,35 @@
         ],
         "title": "BookFile"
       },
+      "BookFileRow": {
+        "properties": {
+          "relpath": {
+            "type": "string",
+            "title": "Relpath"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On",
+            "description": "Plays (off = left out of the book)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "relpath",
+          "name",
+          "duration_s",
+          "on"
+        ],
+        "title": "BookFileRow"
+      },
       "BookPage": {
         "properties": {
           "book": {
@@ -9360,6 +9936,49 @@
         ],
         "title": "Chapter"
       },
+      "ChapterIn": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Title"
+          },
+          "start_s": {
+            "type": "number",
+            "maximum": 500000.0,
+            "minimum": 0.0,
+            "title": "Start S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "start_s"
+        ],
+        "title": "ChapterIn"
+      },
+      "ChaptersIn": {
+        "properties": {
+          "chapters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChapterIn"
+                },
+                "type": "array",
+                "maxItems": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapters",
+            "description": "null = back to the file's own"
+          }
+        },
+        "type": "object",
+        "title": "ChaptersIn"
+      },
       "Charts": {
         "properties": {
           "country": {
@@ -9604,6 +10223,76 @@
         ],
         "title": "CollectionSummary"
       },
+      "ContinueItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "album",
+              "episode",
+              "book"
+            ],
+            "title": "Kind"
+          },
+          "at": {
+            "type": "number",
+            "title": "At",
+            "description": "When you last listened (unix time)"
+          },
+          "album": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Album"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "episode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewEpisode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "book": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BookSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "at"
+        ],
+        "title": "ContinueItem"
+      },
+      "ContinueList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContinueItem"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ContinueList"
+      },
       "ContinueSeries": {
         "properties": {
           "series": {
@@ -9620,6 +10309,24 @@
           "book"
         ],
         "title": "ContinueSeries"
+      },
+      "DayListening": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "seconds"
+        ],
+        "title": "DayListening"
       },
       "DayTime": {
         "properties": {
@@ -10512,6 +11219,28 @@
         "type": "object",
         "title": "EditIn"
       },
+      "EditManyIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/EditIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids",
+          "changes"
+        ],
+        "title": "EditManyIn"
+      },
       "EndlessIn": {
         "properties": {
           "seeds": {
@@ -10660,6 +11389,34 @@
           "show_id"
         ],
         "title": "EpisodeDownload"
+      },
+      "FilesIn": {
+        "properties": {
+          "order": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Order",
+            "description": "Relpaths in play order ([] = the files' own order)"
+          },
+          "off": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2000,
+            "title": "Off",
+            "description": "Relpaths left out",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "order"
+        ],
+        "title": "FilesIn"
       },
       "Follow": {
         "properties": {
@@ -11393,6 +12150,19 @@
         },
         "type": "object",
         "title": "KidControls"
+      },
+      "LaterIn": {
+        "properties": {
+          "later": {
+            "type": "boolean",
+            "title": "Later"
+          }
+        },
+        "type": "object",
+        "required": [
+          "later"
+        ],
+        "title": "LaterIn"
       },
       "LibrarySearch": {
         "properties": {
@@ -12756,6 +13526,54 @@
         ],
         "title": "PodcastHome"
       },
+      "PodcastStats": {
+        "properties": {
+          "total_s": {
+            "type": "integer",
+            "title": "Total S"
+          },
+          "week_s": {
+            "type": "integer",
+            "title": "Week S",
+            "description": "The last 7 days"
+          },
+          "month_s": {
+            "type": "integer",
+            "title": "Month S",
+            "description": "The last 30 days"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayListening"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "shows": {
+            "items": {
+              "$ref": "#/components/schemas/ShowListening"
+            },
+            "type": "array",
+            "title": "Shows",
+            "description": "Shows you listened to most"
+          },
+          "finished": {
+            "type": "integer",
+            "title": "Finished",
+            "description": "Episodes you've finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_s",
+          "week_s",
+          "month_s",
+          "days",
+          "shows",
+          "finished"
+        ],
+        "title": "PodcastStats"
+      },
       "PollIn": {
         "properties": {
           "secret": {
@@ -13563,6 +14381,64 @@
         ],
         "title": "ScanResult"
       },
+      "SearchAll": {
+        "properties": {
+          "library": {
+            "$ref": "#/components/schemas/LibrarySearch",
+            "description": "Your music: artists, albums, songs"
+          },
+          "songs": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Songs",
+            "description": "YouTube Music songs"
+          },
+          "albums": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Albums",
+            "description": "YouTube Music albums"
+          },
+          "artists": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Artists",
+            "description": "YouTube Music artists"
+          },
+          "shows": {
+            "items": {
+              "$ref": "#/components/schemas/Show"
+            },
+            "type": "array",
+            "title": "Shows",
+            "description": "Podcasts"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Books",
+            "description": "Your audiobooks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "library",
+          "songs",
+          "albums",
+          "artists",
+          "shows",
+          "books"
+        ],
+        "title": "SearchAll"
+      },
       "SearchIn": {
         "properties": {
           "title": {
@@ -13958,6 +14834,40 @@
           "shows"
         ],
         "title": "ShowList"
+      },
+      "ShowListening": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "thumbnail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thumbnail"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "seconds"
+        ],
+        "title": "ShowListening"
       },
       "ShowPage": {
         "properties": {
@@ -14549,6 +15459,42 @@
           "name"
         ],
         "title": "TasteOut"
+      },
+      "ToolState": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "title": "State",
+            "description": "running | done | failed | none"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          },
+          "can": {
+            "type": "boolean",
+            "title": "Can",
+            "description": "Whether it can be started",
+            "default": true
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "title": "ToolState"
       },
       "Track": {
         "properties": {

@@ -12,28 +12,34 @@
   <aside class="side">
     <div class="brand"><img class="brand-mark" src="logo.svg" alt="">Dielify</div>
     <nav id="nav">
-      <button data-view="discover"><span class="nav-ico" data-icon="explore"></span><span>Discover</span></button>
-      <button data-view="library"><span class="nav-ico" data-icon="library"></span><span>Library</span></button>
+      <!-- the same five places on every device (Josh, 1 Dec 2026) -->
+      <button data-view="discover"><span class="nav-ico" data-icon="home"></span><span>Home</span></button>
+      <button data-view="library"><span class="nav-ico" data-icon="library"></span><span>Music</span></button>
       <button data-view="podcasts"><span class="nav-ico" data-icon="podcasts"></span><span>Podcasts</span><span id="pod-badge" class="badge" hidden></span></button>
       <button data-view="books"><span class="nav-ico" data-icon="book"></span><span>Books</span><span id="book-badge" class="badge" hidden></span></button>
-      <button data-view="jam"><span class="nav-ico" data-icon="groups"></span><span>Jam</span><span id="jam-badge" class="badge" hidden></span></button>
-      <button data-view="downloads"><span class="nav-ico" data-icon="download"></span><span>Downloads</span><span id="dl-badge" class="badge" hidden></span></button>
-      <button data-view="notices"><span class="nav-ico" data-icon="notifications"></span><span>Notifications</span><span id="note-badge" class="badge" hidden></span></button>
-      <button data-view="stats"><span class="nav-ico" data-icon="insights"></span><span>Stats</span></button>
-      <button data-view="settings"><span class="nav-ico" data-icon="settings"></span><span>Settings</span></button>
-      <button data-view="help"><span class="nav-ico" data-icon="help"></span><span>Help</span></button>
+      <button data-view="search"><span class="nav-ico" data-icon="search"></span><span>Search</span></button>
     </nav>
     <div class="side-head"><span>Your playlists</span><button id="side-new" class="ib" title="New playlist" aria-label="New playlist"></button></div>
     <div id="side-playlists" class="side-list"></div>
+    <div class="side-foot">
+      <button data-view="downloads" class="side-tool"><span class="nav-ico" data-icon="download"></span><span>Downloads</span><span id="dl-badge" class="badge" hidden></span></button>
+      <button id="me-btn" class="side-tool"><span class="nav-ico" data-icon="person"></span><span id="me-name">You</span><span class="nav-ico more-ico" data-icon="more"></span></button>
+      <div id="me-menu" class="menu me-menu" hidden>
+        <button data-view="stats"><span class="nav-ico" data-icon="insights"></span>Your stats</button>
+        <button data-view="settings"><span class="nav-ico" data-icon="settings"></span>Settings</button>
+        <button data-view="help"><span class="nav-ico" data-icon="help"></span>Help</button>
+      </div>
+    </div>
   </aside>
 
   <div class="mainwrap">
     <header class="top">
       <form id="search" autocomplete="off">
         <span class="search-ico" aria-hidden="true"></span>
-        <input id="search-input" type="search" placeholder="Search your library">
+        <input id="search-input" type="search" placeholder="Search music, podcasts and books">
       </form>
       <div class="spacer"></div>
+      <button id="btn-bell" class="bell" title="Notifications" aria-label="Notifications"><span class="nav-ico" data-icon="notifications"></span><span id="note-badge" class="badge dot" hidden></span></button>
       <button id="update-pill" class="pill update" hidden title="A new version of Dielify is ready">Update</button>
       <div id="offline-pill" class="pill" hidden title="Dielify isn't contacting YouTube">Offline</div>
     </header>
@@ -70,6 +76,7 @@
     </div>
     <div class="tools">
       <button id="btn-queue" class="devices-btn" title="Up next" aria-label="Up next"></button>
+      <button id="btn-jam" class="devices-btn" title="Jam: listen together" aria-label="Jam"><span class="nav-ico" data-icon="groups"></span><span id="jam-badge" class="badge dot" hidden></span></button>
       <button id="btn-devices" class="devices-btn" title="Play on another device" aria-label="Devices"></button>
       <button id="btn-more" class="devices-btn" title="More" aria-label="More"></button>
       <div class="vol"><span class="vol-ico" aria-hidden="true"></span><input id="volume" type="range" min="0" max="100" value="80" title="Volume" aria-label="Volume"></div>

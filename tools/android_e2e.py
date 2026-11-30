@@ -106,6 +106,17 @@ def tap(label: str, **kw) -> None:
     adb("shell", "input", "tap", str(n["x"]), str(n["y"]))
 
 
+def scroll_to(label: str, tries: int = 6) -> dict:
+    """Swipe up until `label` is on the screen (the tab bar is on every page since 1 Dec, so less fits)."""
+    for _ in range(tries):
+        try:
+            return find(label, timeout=3)
+        except AssertionError:
+            adb("shell", "input", "swipe", "540", "1500", "540", "900", "400")
+            time.sleep(0.8)
+    return find(label, timeout=3)
+
+
 def type_into(label: str, text: str) -> None:
     tap(label)
     time.sleep(0.3)
@@ -113,9 +124,9 @@ def type_into(label: str, text: str) -> None:
 
 
 def to_tabs() -> None:
-    """Back until the bottom tabs show (pages like an album hide them)."""
+    """Back until a tab's start page (the one with the ☰ menu)."""
     for _ in range(6):
-        if any(n["text"] == "Books" or n["desc"] == "Books" for n in screen()):  # the tab bar (Books since 1.2)
+        if any(n["desc"] == "Menu" for n in screen()):  # a tab's start page (☰); the tab bar is on every page since 1 Dec
             return
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(0.8)
@@ -224,10 +235,10 @@ def run() -> list[tuple[str, bool, str]]:
             type_into("Password", "sesame")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")  # close the keyboard
             tap("Sign in", last=True)
-            find("Library", timeout=30)
+            find("Music", timeout=30)
         step("Sign in", sign_in)
         def library():
-            tap("Library", last=True)  # the bottom tab (the app opens on Discover)
+            tap("Music", last=True)  # the bottom tab (the app opens on Home)
             find("Afterglow Avenue", timeout=30)
         step("Library shows the albums", library)
 
@@ -249,6 +260,33 @@ def run() -> list[tuple[str, bool, str]]:
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
             adb("shell", "input", "keyevent", "KEYCODE_BACK")
         step("Now playing: Go to album", go_to_album)
+
+        def tabs_everywhere():
+            """The five tabs stay on every page (Josh, 1 Dec: "always be seen")."""
+            to_tabs()
+            tap("Music", last=True)
+            tap("Afterglow Avenue")
+            find("Paper Satellites", timeout=20)
+            shown = {n["text"] for n in screen()}
+            missing = [t for t in ("Home", "Music", "Podcasts", "Books", "Search") if t not in shown]
+            if missing:
+                raise AssertionError(f"tabs missing on the album page: {missing}")
+            tap("Books", last=True)       # a tab from a page goes to that tab
+            find("Menu", timeout=10)
+            return "(all five on an album page)"
+        step("Tabs: on every page", tabs_everywhere)
+
+        def search_everything():
+            """One search box: your music, YouTube Music, podcasts and your books."""
+            to_tabs()
+            tap("Search", last=True)
+            type_into("Music, podcasts, books", "Hail")
+            adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+            find("Your audiobooks", timeout=30)
+            find("Project Hail Mary", timeout=5)
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            return "(found the audiobook)"
+        step("Search: finds a book", search_everything)
 
         def car_thumbs():
             out = adb("shell", "dumpsys", "media_session")
@@ -287,7 +325,7 @@ def run() -> list[tuple[str, bool, str]]:
 
         def smart_playlist():
             to_tabs()
-            tap("Library", last=True)
+            tap("Music", last=True)
             tap("Playlists")
             tap("Smart")
             find("Smart playlist")
@@ -308,6 +346,7 @@ def run() -> list[tuple[str, bool, str]]:
             tap("Follow")
             find("Following", timeout=20)
             time.sleep(1)
+            scroll_to("25 min")
             tap("25 min")  # the episode's play button (tapping the card opens the episode's page)
             for _ in range(20):
                 if media_state() == "PLAYING":
@@ -414,7 +453,7 @@ def run() -> list[tuple[str, bool, str]]:
                 adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
                 time.sleep(0.8)
             tap("Project Hail Mary")
-            find("Chapters", timeout=20)
+            find("Mark finished", timeout=20)   # the book page (its chapter list is further down)
             shown = {n["text"] or n["desc"] for n in screen()}
             tap(next(b for b in ("Resume", "Play", "Listen again") if b in shown))
             for _ in range(20):

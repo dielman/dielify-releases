@@ -1,6 +1,7 @@
 package com.dielify.app.ui
 
 import androidx.compose.ui.layout.layout
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material3.FilledTonalIconButton
@@ -145,7 +146,7 @@ fun Page(
         bottomBar = {
             Column {
                 if (mini) MiniPlayer(vm)
-                if (tabs) TabBar(vm) else Spacer(Modifier.navigationBarsPadding())
+                TabBar(vm)  // on every page (Josh, 1 Dec): tapping a tab goes to its start page
             }
         },
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
@@ -169,7 +170,6 @@ private fun MenuButton(vm: AppViewModel, open: () -> Unit) {
 @Composable
 private fun MenuDrawer(vm: AppViewModel, close: () -> Unit) {
     val active by vm.activeDownloads.collectAsStateWithLifecycle()
-    val unread by vm.unreadNotices.collectAsStateWithLifecycle()
     val account by vm.account.collectAsStateWithLifecycle()
     androidx.compose.material3.ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(24.dp, 28.dp, 24.dp, 16.dp)) {
@@ -185,7 +185,6 @@ private fun MenuDrawer(vm: AppViewModel, close: () -> Unit) {
             )
         item(Icons.Filled.Download, "Downloads", active) { vm.open(Screen.DownloadsPage) }
         item(Icons.Filled.Insights, "Your stats") { vm.open(Screen.StatsPage) }
-        item(Icons.Filled.Notifications, "Notifications", unread) { vm.open(Screen.NotificationsPage) }
         item(Icons.Filled.Groups, "Jam") { vm.open(Screen.JamPage) }
         androidx.compose.material3.HorizontalDivider(Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
         item(Icons.Filled.Settings, "Settings") { vm.open(Screen.Settings) }
@@ -206,8 +205,8 @@ private fun TabBar(vm: AppViewModel) {
                 label = { Text(t.label) },
                 icon = {
                     val icon = when (t) {
-                        Tab.Library -> Icons.Filled.LibraryMusic
-                        Tab.Discover -> Icons.Filled.Explore
+                        Tab.Home -> Icons.Filled.Home
+                        Tab.Music -> Icons.Filled.LibraryMusic
                         Tab.Podcasts -> Icons.Filled.Podcasts
                         Tab.Search -> Icons.Filled.Search
                         Tab.Books -> Icons.AutoMirrored.Filled.MenuBook
@@ -247,7 +246,7 @@ fun LibraryScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    Page(vm, "Library", back = false, tabs = true, actions = {
+    Page(vm, "Music", back = false, tabs = true, actions = {
         IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
             Icon(if (searching) Icons.Filled.Close else Icons.Filled.Search, "Search your library")
         }

@@ -831,6 +831,27 @@ class YTMusicAdapter:
                               subtitle=ch.get("name")))
         return out
 
+    def saved_episodes(self, limit: int = 200) -> list[dict]:
+        """YouTube Music's Episodes for later (the "SE" list): [{video_id, set_video_id, title, thumbnail}]."""
+        _, entries = self.playlist_entries("SE", limit)
+        return [{"video_id": it.id, "set_video_id": sv, "title": it.title, "thumbnail": it.thumbnail} for it, sv in entries]
+
+    def episode_show(self, video_id: str) -> dict:
+        """Which show an episode belongs to, with that one episode (for an episode Dielify hasn't seen before)."""
+        raw = self._call("Loading the episode", self._yt.get_episode, video_id)
+        author = raw.get("author") if isinstance(raw.get("author"), dict) else {}
+        pid = podcast_id(author.get("id") or raw.get("playlistId") or "")
+        return {"id": pid, "title": author.get("name") or "", "author": author.get("name"),
+                "episodes": [{"video_id": video_id, "title": raw.get("title") or "", "date": raw.get("date"),
+                              "duration_s": duration_words(raw.get("duration")),
+                              "thumbnail": _best_thumb(raw.get("thumbnails"))}]}
+
+    def save_episode_for_later(self, video_id: str, saved: bool, set_video_id: str | None = None) -> None:
+        if saved:
+            self.add_to_playlist("SE", [video_id])
+        elif set_video_id:
+            self.remove_from_playlist("SE", [(video_id, set_video_id)])
+
     def set_podcast_saved(self, pid: str, saved: bool) -> None:
         """Subscribe / unsubscribe on YouTube Music (the show in / out of the library)."""
         self._call("Subscribing" if saved else "Unsubscribing", self._yt.rate_playlist, podcast_id(pid),

@@ -66,6 +66,27 @@ class Progress(BaseModel):
     played: bool | None = Field(None, description="Mark played / not played by hand (otherwise worked out)")
 
 
+class ShowListening(BaseModel):
+    id: str
+    title: str
+    thumbnail: str | None = None
+    seconds: int
+
+
+class DayListening(BaseModel):
+    day: str
+    seconds: int
+
+
+class PodcastStats(BaseModel):
+    total_s: int
+    week_s: int = Field(description="The last 7 days")
+    month_s: int = Field(description="The last 30 days")
+    days: list[DayListening]
+    shows: list[ShowListening] = Field(description="Shows you listened to most")
+    finished: int = Field(description="Episodes you've finished")
+
+
 class RssLink(BaseModel):
     url: str = Field(min_length=4, max_length=2000, description="The podcast's RSS feed address")
 
@@ -184,6 +205,43 @@ def podcast_home(s: Session = Depends(session)) -> PodcastHome:
     return PodcastHome(
         continue_listening=[NewEpisode(episode=_ep(r, have, r["position_s"]), show=_ep_show(r, r["show_id"] in mine)) for r in started],
         new=[NewEpisode(episode=_ep(r, have), show=_ep_show(r, True)) for r in fresh], shows=shows)
+
+
+class LaterIn(BaseModel):
+    later: bool
+
+
+@router.get("/later", response_model=list[NewEpisode])
+def episodes_for_later(s: Session = Depends(session)) -> list[NewEpisode]:
+    """Your Episodes for later (for parents the same list as on YouTube Music)."""
+    try:
+        podcasts.sync_later(s.lib.profile, youtube.call)
+    except Exception:  # noqa: BLE001 - YouTube busy / signed out: the list Dielify has
+        pass
+    f = _filter(s)
+    rows = [r for r in podcasts.later(s.lib.profile)
+            if _show_ok(f, r["show_title"] or "", r["show_author"]) and _episode_ok(f, r["id"], r["title"], r["show_author"], r.get("explicit"))]
+    have = podcasts.downloaded([r["id"] for r in rows], s.lib.store)
+    pos = podcasts.progress(s.lib.profile, [r["id"] for r in rows])
+    mine = {r["id"] for r in podcasts.subscribed(s.lib.profile)}
+    return [NewEpisode(episode=_ep(r, have, (pos.get(r["id"]) or {}).get("position_s", 0)), show=_ep_show(r, r["show_id"] in mine))
+            for r in rows]
+
+
+@router.put("/episodes/{episode_id}/later", status_code=204)
+def save_for_later(episode_id: str, body: LaterIn, s: Session = Depends(session)) -> Response:
+    """Save an episode for later, or take it off the list."""
+    if podcasts.episode_row(episode_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Dielify doesn't know that episode")
+    podcasts.set_later(s.lib.profile, episode_id, body.later, youtube.call)
+    return Response(status_code=204)
+
+
+@router.get("/stats", response_model=PodcastStats)
+def podcast_stats(s: Session = Depends(session)) -> PodcastStats:
+    """Your podcast listening (kept apart from music stats, like audiobooks)."""
+    f = _filter(s)
+    return PodcastStats(**podcasts.listening_stats(s.lib.profile, lambda title, author: _show_ok(f, title, author)))
 
 
 @router.get("/search", response_model=ShowList)

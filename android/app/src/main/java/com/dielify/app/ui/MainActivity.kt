@@ -92,8 +92,8 @@ fun App(vm: AppViewModel) {
     }
     val stack by vm.stack.collectAsStateWithLifecycle()
     val tab by vm.tab.collectAsStateWithLifecycle()
-    BackHandler(enabled = stack.size > 1 || tab != Tab.Discover) {
-        if (!vm.back()) vm.selectTab(Tab.Discover)
+    BackHandler(enabled = stack.size > 1 || tab != Tab.Home) {
+        if (!vm.back()) vm.selectTab(Tab.Home)
     }
     // Every screen in the back stack keeps its state (search words, results, tab, scroll
     // position), so Back returns to it exactly as it was.

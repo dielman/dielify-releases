@@ -372,6 +372,8 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
     else:
         meta["chapters"] = [{"title": (info.get("title") if not single else None) or (files[i].stem if not single else meta["title"]),
                              "start_s": round(starts[i], 3)} for i, info in enumerate(infos)]
+    meta["chapters_per_file"] = not (single and t["chapters"])
+    meta["files"] = [{"relpath": f.relative_to(root).as_posix(), "duration_s": i["duration_s"]} for f, i in zip(files, infos)]
     cover = next((i["cover"] for i in infos if i.get("cover")), None)
     flist = [{"path": f, "duration_s": i["duration_s"], "start_s": starts[n]} for n, (f, i) in enumerate(zip(files, infos))]
     return meta, flist, cover
@@ -438,6 +440,8 @@ def scan(store: str, only: str | None = None) -> dict:
                 conn.executemany("INSERT INTO book_files (book_id, idx, relpath, duration_s, start_s) VALUES (?,?,?,?,?)",
                                  [(bid, i, f["path"].relative_to(root).as_posix(), f["duration_s"], f["start_s"])
                                   for i, f in enumerate(flist)])
+                from .booktools import apply_files
+                apply_files(conn, bid)   # your order / files turned off (booktools)
         if only is None and root.is_dir() and found:
             with connect() as conn:
                 gone = [r["id"] for r in conn.execute("SELECT id FROM books WHERE store = ? AND (seen_at IS NULL OR seen_at < ?)",

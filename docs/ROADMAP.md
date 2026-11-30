@@ -459,7 +459,11 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
    place, bookmarks and finished shelf.
 Built after 1.0.7 (Josh, 1 Dec): **live folder watching** (songs and books put in their folders show up within
 seconds; music also scanned at start).
-Later (not 1.2): reorder / turn off a book's files, edit many books at once, write details
+Built 1 Dec (Josh: "build in the not built stuff"): reorder / turn off a book's files, a chapter editor, edit many
+books at once, write details into the files, merge into one .m4b (PC); TV Podcasts and Books pages; search everywhere
+finds podcasts and books; one Stats page (Music / Podcasts / Books); Episodes for later. Also the same five places on
+every device (Home · Music · Podcasts · Books · Search).
+Was later (not 1.2): reorder / turn off a book's files, edit many books at once, write details
 into the files, merge into one .m4b, a chapter editor.
 Not doing: e-books / comics, RSS feeds and public share links (Dielify is never on the internet), Google Books (needs
 a key), several libraries.
