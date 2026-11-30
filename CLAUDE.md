@@ -1164,7 +1164,8 @@ src/dielify/
   Edit chapters, Write the details into the files, Merge into one .m4b) and Books > All books > Edit several.
   Tests: test_home_nav.py, test_booktools.py; phone flows "Tabs: on every page", "Search: finds a book".
 
-- **Audiobook series fixed (Josh, 1 Dec: "imports aren't correctly matching into a series"; built, not released):** found
+- **Audiobook series fixed (Josh, 1 Dec: "imports aren't correctly matching into a series"; published as v1.0.10,
+  1 Dec; 349 tests; tag on 3005a79; not yet seen on Josh's PC):** found
   on his real folder (read-only, build/series_probe.py + series_probe_match.py): only 9 of 230 books got a series. Causes:
   (1) series written in titles / file names never read; (2) all-digit ASINs (Podium, e.g. 1774241285) sent to Open
   Library as ISBNs; (3) Audnexus AU often has no series (Audible's own catalogue does: response_groups=series);
