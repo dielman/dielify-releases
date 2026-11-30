@@ -33,7 +33,24 @@ data class PodEpisode(
     @SerialName("stream_url") val streamUrl: String,
     @SerialName("position_s") val positionS: Double = 0.0,
     val played: Boolean = false,
-)
+    @SerialName("published_at") val publishedAt: Double? = null,
+) {
+    /** How old it is: "Today", "Yesterday", "3 days ago", "Nov 9", "Nov 9, 2024" (falls back to the PC's words). */
+    val age: String? get() = publishedAt?.let { ageWords(it) } ?: date?.takeIf { !it.contains("view", true) }
+}
+
+fun ageWords(unix: Double, now: Long = System.currentTimeMillis()): String {
+    val then = java.time.Instant.ofEpochMilli((unix * 1000).toLong()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    val days = java.time.temporal.ChronoUnit.DAYS.between(then, today)
+    return when {
+        days <= 0 -> "Today"
+        days == 1L -> "Yesterday"
+        days < 7 -> "$days days ago"
+        then.year == today.year -> then.format(java.time.format.DateTimeFormatter.ofPattern("MMM d"))
+        else -> then.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))
+    }
+}
 
 @Serializable data class PodShowPage(val show: PodShow, val episodes: List<PodEpisode>)
 @Serializable data class PodNewEpisode(val episode: PodEpisode, val show: PodShow)

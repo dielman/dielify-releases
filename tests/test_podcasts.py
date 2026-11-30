@@ -460,3 +460,43 @@ def test_the_podcasts_home_carries_on_new_and_your_shows(monkeypatch):
         assert home["continue_listening"][0]["episode"]["position_s"] == 60
         assert [x["episode"]["id"] for x in home["new"]] == ["ep000000000", "ep000000002"]  # started = not new
         assert home["shows"][0]["new_count"] == 2
+
+
+def test_episode_dates_are_read_from_the_right_place():
+    """Josh, 30 Nov: podcasts gave "no idea how old they are". YouTube Music's episode line is "172K views • 3d ago"
+    and ytmusicapi took the views as the date, so Dielify had none. Release times are worked out once and kept."""
+    import datetime as dt
+    from dielify.yt_adapter import _episode, _episode_date, episode_time, patch_episode_dates
+    now = dt.datetime(2026, 11, 30, 18).timestamp()
+    day = lambda t: dt.date.fromtimestamp(t).isoformat()  # noqa: E731
+    assert day(episode_time("3d ago", now)) == "2026-11-27" and day(episode_time("2 weeks ago", now)) == "2026-11-16"
+    assert day(episode_time("Yesterday", now)) == "2026-11-29" and day(episode_time("Nov 9", now)) == "2026-11-09"
+    assert day(episode_time("Dec 30", now)) == "2025-12-30"            # not in the future: last year
+    assert day(episode_time("Nov 9, 2024", now)) == "2024-11-09" and day(episode_time("9 Nov 2024", now)) == "2024-11-09"
+    assert episode_time("172K views", now) is None and episode_time(None) is None
+    runs = [{"text": "172K views"}, {"text": " • "}, {"text": "3d ago"}]
+    assert _episode_date(runs, "172K views") == "3d ago"
+    assert _episode_date([{"text": "1.2M views"}], "1.2M views") is None
+    # the patched ytmusicapi parser (the real one, with YouTube's Nov 2026 layout)
+    patch_episode_dates()
+    from ytmusicapi.mixins import podcasts as mp
+    item = {"title": {"runs": [{"text": "Ep"}]}, "subtitle": {"runs": runs},
+            "onTap": {"watchEndpoint": {"videoId": "abcdefghijk"}}}
+    parsed = mp.parse_episode(item)
+    assert parsed["date"] == "3d ago" and _episode(parsed)["published_at"] is not None
+    patch_episode_dates()   # twice is fine (after a ytmusicapi update)
+    assert mp.parse_episode(item)["date"] == "3d ago"
+
+
+def test_release_times_are_kept_and_shown(monkeypatch):
+    with client(monkeypatch) as c:
+        h = login(c)
+        eps = c.get("/api/podcasts/PLshow1", headers=h).json()["episodes"]
+        first = eps[0]["published_at"]
+        assert first and eps[1]["published_at"] is None   # "Nov 28, 2026" -> a time; no date -> none
+        page = c.get("/api/podcasts/PLshow1", headers=h).json()["episodes"]
+        assert page[0]["published_at"] == first           # stays put
+        sub = {"u": "josh", "p": "sesame", "c": "test", "v": "1.16.1", "f": "json"}
+        c.put("/api/podcasts/PLshow1/subscription", headers=h, json={"subscribed": True})
+        ch = c.get("/rest/getPodcasts", params=sub).json()["subsonic-response"]["podcasts"]["channel"][0]
+        assert ch["episode"][0]["publishDate"].startswith("2026-11-28")

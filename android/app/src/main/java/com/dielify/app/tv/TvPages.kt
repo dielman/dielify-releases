@@ -573,7 +573,7 @@ fun TvPodcast(vm: AppViewModel, nav: TvNav, p: TvPage.Podcast) {
             }
             itemsIndexed(d.episodes, key = { _, e -> e.id }) { i, e ->
                 val left = e.durationS?.takeIf { e.positionS > 5 && !e.played }?.let { com.dielify.app.ui.minutesLong(maxOf(60.0, it - e.positionS)) + " left" }
-                TvSongRow(i + 1, e.title, listOfNotNull(if (e.played) "Played" else left ?: "New", e.date).joinToString(" · "),
+                TvSongRow(i + 1, e.title, listOfNotNull(if (e.played) "Played" else left ?: "New", e.age).joinToString(" · "),
                     e.durationS?.let { com.dielify.app.ui.minutesLong(it.toDouble()) } ?: "") {
                     nav.playAnd { vm.playEpisodes(list, i) }
                 }

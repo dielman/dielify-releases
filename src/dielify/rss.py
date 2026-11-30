@@ -161,6 +161,7 @@ def parse(feed_url: str, data: bytes) -> dict:
             "video_id": episode_id(sid, key), "title": _text(it, "title") or "Episode",
             "description": _clean(_text(it, f"{ITUNES}summary", "description")),
             "duration_s": duration_s(_text(it, f"{ITUNES}duration")), "date": published,
+            "published_at": sort_key or None,
             "thumbnail": (ep_img.get("href") if ep_img is not None else None) or show_art,
             "audio_url": audio, "mime": (enc.get("type") or "audio/mpeg"),
             "explicit": ex in ("yes", "true", "explicit"), "_sort": sort_key,

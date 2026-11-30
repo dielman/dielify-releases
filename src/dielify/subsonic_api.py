@@ -486,7 +486,7 @@ def _episode(e: dict, store: str) -> dict:
         "artist": e.get("show_author"), "duration": e.get("duration_s"), "size": e.get("size"),
         "suffix": suffix, "contentType": CONTENT_TYPES.get(f".{suffix}") if suffix else None,
         "status": "completed" if have else "skipped", "isDir": False, "genre": "Podcast",
-        "publishDate": _iso(e.get("downloaded_at")) if have else None,
+        "publishDate": _iso(e.get("published_at") or e.get("seen_at") or None),   # when it came out (1.0.6)
     }) if podcasts else {}
 
 

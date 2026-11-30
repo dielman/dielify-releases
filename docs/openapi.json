@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.4"
+    "version": "1.0.5"
   },
   "paths": {
     "/api/auth/login": {
@@ -10625,6 +10625,18 @@
             "title": "Played",
             "description": "Heard to the end, or marked played",
             "default": false
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "When it came out (Unix time; apps show how long ago)"
           }
         },
         "type": "object",

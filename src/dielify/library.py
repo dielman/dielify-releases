@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS podcast_episodes (
     size          INTEGER,
     downloaded_at REAL,
     seen_at       REAL,
+    published_at  REAL,               -- when it came out (from "3d ago" / "Nov 9" / an RSS pubDate)
     audio_url     TEXT,               -- RSS episodes (step 6): the show's own audio file
     mime          TEXT,
     explicit      INTEGER             -- RSS: itunes:explicit (YouTube Music gives none)
@@ -527,6 +528,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE podcast_episodes ADD COLUMN audio_url TEXT")
         conn.execute("ALTER TABLE podcast_episodes ADD COLUMN mime TEXT")
         conn.execute("ALTER TABLE podcast_episodes ADD COLUMN explicit INTEGER")
+    if ecols and "published_at" not in ecols:  # 1.0.6: episode release dates (Josh: "no idea how old they are")
+        conn.execute("ALTER TABLE podcast_episodes ADD COLUMN published_at REAL")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(downloads)")}
     if "priority" not in cols:  # 0.6: "download next" (1 = jump the queue)
         conn.execute("ALTER TABLE downloads ADD COLUMN priority INTEGER NOT NULL DEFAULT 0")

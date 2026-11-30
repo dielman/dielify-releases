@@ -284,7 +284,7 @@ async function viewPodcasts(q = null) {
       h("div", { class: "ep-body" },
         h("div", { class: "ep-title" }, e.title),
         h("div", { class: "muted small ep-meta" }, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); viewShow(sh.id); } }, sh.title),
-          [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · "))),
+          [" ", episodeAge(e), e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · "))),
       queueBtn(() => [episodeTrack(e, sh)]),
       e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : h("span", { class: "muted small" }, "Downloading soon")));
     show(h("h1", {}, "Podcasts"), find, addRss,
@@ -339,6 +339,17 @@ $("btn-speed").addEventListener("click", () => {
   paintEpisodeControls();
   toast(`Podcast speed: ${next}×`);
 });
+// How old an episode is (Josh, 30 Nov: "no idea how old they are"): Today, Yesterday, 3 days ago, Nov 9, Nov 9, 2024.
+function episodeAge(e) {
+  if (!e.published_at) return e.date && !/view/i.test(e.date) ? e.date : null;
+  const then = new Date(e.published_at * 1000), now = new Date();
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((day(now) - day(then)) / 86400000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days} days ago`;
+  return then.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(then.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
 // An episode as something the player can play (it never counts in music stats or history).
 const episodeTrack = (e, sh) => ({ id: null, video_id: e.id, title: e.title, artist: sh.title, album: sh.author || "",
   stream_url: e.stream_url, cover_url: null, thumb: e.thumbnail || sh.thumbnail, kind: "episode", duration_s: e.duration_s,
@@ -374,7 +385,7 @@ async function viewShow(id) {
       ib("play", e.position_s > 5 && !e.played ? "Resume" : "Play", () => playList([episodeTrack(e, sh)], 0)),
       h("div", { class: "ep-body" },
         h("div", { class: "ep-title" }, e.title),
-        h("div", { class: "muted small ep-meta" }, where(e), [e.date, e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
+        h("div", { class: "muted small ep-meta" }, where(e), [episodeAge(e), e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
         e.description ? h("div", { class: "muted small ep-desc" }, e.description.slice(0, 240)) : null),
       queueBtn(() => [episodeTrack(e, sh)]),
       ib("check", e.played ? "Mark as not played" : "Mark as played", () => mark(e, !e.played)),

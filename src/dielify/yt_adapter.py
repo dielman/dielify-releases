@@ -181,15 +181,84 @@ def duration_words(text: str | None) -> int | None:
     return total if found else None
 
 
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+_AGO_UNITS = {"s": 1, "sec": 1, "second": 1, "m": 60, "min": 60, "minute": 60, "h": 3600, "hr": 3600, "hour": 3600,
+              "d": 86400, "day": 86400, "w": 7 * 86400, "wk": 7 * 86400, "week": 7 * 86400, "mo": 30 * 86400,
+              "month": 30 * 86400, "y": 365 * 86400, "yr": 365 * 86400, "year": 365 * 86400}
+
+
+def episode_time(text: str | None, now: float | None = None) -> float | None:
+    """When an episode came out, from how YouTube Music words it: "3d ago", "2 weeks ago", "Yesterday", "Nov 9"
+    (this year, or last year if that's still to come), "Nov 9, 2024", "9 Nov 2024". None if it can't tell."""
+    import datetime as dt
+    if not text:
+        return None
+    t = text.strip().lower().replace(",", "")
+    now = now or time.time()
+    if t in ("today", "just now"):
+        return now
+    if t == "yesterday":
+        return now - 86400
+    m = re.fullmatch(r"(\d+)\s*([a-z]+?)s?\s+ago", t)
+    if m and m.group(2) in _AGO_UNITS:
+        return now - int(m.group(1)) * _AGO_UNITS[m.group(2)]
+    m = re.fullmatch(r"([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:\s+(\d{4}))?", t) or None
+    day_first = re.fullmatch(r"(\d{1,2})\s+([a-z]{3})[a-z]*\.?(?:\s+(\d{4}))?", t)
+    if m:
+        mon, day, year = _MONTHS.get(m.group(1)), int(m.group(2)), m.group(3)
+    elif day_first:
+        mon, day, year = _MONTHS.get(day_first.group(2)), int(day_first.group(1)), day_first.group(3)
+    else:
+        return None
+    if not mon:
+        return None
+    today = dt.date.fromtimestamp(now)
+    try:
+        d = dt.date(int(year) if year else today.year, mon, day)
+    except ValueError:
+        return None
+    if not year and d > today:  # "Dec 30" read in January: last year
+        d = d.replace(year=d.year - 1)
+    return dt.datetime(d.year, d.month, d.day, 12).timestamp()
+
+
+def _episode_date(subtitle_runs: list | None, fallback: str | None) -> str | None:
+    """YouTube Music's episode line is "172K views • 3d ago" (Nov 2026); ytmusicapi takes the first part (the views)
+    as the date. The date is the part that isn't views."""
+    texts = [r.get("text", "").strip() for r in subtitle_runs or [] if isinstance(r, dict)]
+    texts = [t for t in texts if t and t != "\u2022" and "view" not in t.lower()]
+    if texts:
+        return texts[-1]
+    return None if (fallback or "").lower().endswith("views") or "view" in (fallback or "").lower() else fallback
+
+
+def patch_episode_dates() -> None:
+    """Make ytmusicapi read episode dates from the right part of the line (every copy of parse_episode: its modules
+    import it by name). Run again after Dielify downloads a newer ytmusicapi (deps.py)."""
+    import sys
+    from ytmusicapi.parsers import podcasts as pp
+    orig = getattr(pp.parse_episode, "_dielify_orig", pp.parse_episode)
+
+    def parse_episode(data):
+        r = orig(data)
+        runs = (((data or {}).get("subtitle") or {}).get("runs")) if isinstance(data, dict) else None
+        r["date"] = _episode_date(runs, r.get("date") if isinstance(r.get("date"), str) else None)
+        return r
+    parse_episode._dielify_orig = orig
+    for name, mod in list(sys.modules.items()):
+        if name.startswith("ytmusicapi") and getattr(mod, "parse_episode", None) in (orig, pp.parse_episode):
+            mod.parse_episode = parse_episode
+
+
 def _episode(raw: dict) -> dict | None:
     vid = raw.get("videoId")
     if not vid:
         return None
     date = raw.get("date") if isinstance(raw.get("date"), str) else None
-    if date and "view" in date.lower():  # ytmusicapi sometimes puts the view count there
+    if date and "view" in date.lower():  # the views, not the date (if the patch above didn't take)
         date = None
     return {"video_id": vid, "title": raw.get("title") or "", "description": raw.get("description") or "",
-            "duration_s": duration_words(raw.get("duration")), "date": date,
+            "duration_s": duration_words(raw.get("duration")), "date": date, "published_at": episode_time(date),
             "thumbnail": _best_thumb(raw.get("thumbnails"))}
 
 
@@ -450,6 +519,10 @@ class YTMusicAdapter:
     def __init__(self, auth: dict | None = None, request_delay_s: float = 1.5,
                  language: str = "en"):
         from ytmusicapi import YTMusic
+        try:
+            patch_episode_dates()
+        except Exception:  # noqa: BLE001 - a newer ytmusicapi laid out differently: dates may be missing, nothing else
+            log.warning("Couldn't patch ytmusicapi's episode dates", exc_info=True)
         self._auth = auth
         self._delay = request_delay_s
         self._last_call = 0.0

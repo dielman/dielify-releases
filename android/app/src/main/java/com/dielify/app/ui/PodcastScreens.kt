@@ -402,7 +402,7 @@ fun EpisodeCard(vm: AppViewModel, e: PodEpisode, show: PodShow, withShow: Boolea
             Thumb(e.thumbnail ?: show.thumbnail, 60.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                val meta = listOfNotNull(if (withShow) show.title else null, e.date).joinToString(" · ")
+                val meta = listOfNotNull(if (withShow) show.title else null, e.age).joinToString(" · ")
                 if (meta.isNotBlank()) Text(meta.uppercase(), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall,
@@ -653,7 +653,7 @@ fun EpisodeScreen(vm: AppViewModel, page: Screen.EpisodePage) {
                     Text(sp.show.title, style = MaterialTheme.typography.labelLarge, color = Accent, textAlign = TextAlign.Center,
                         modifier = Modifier.clickable { vm.open(Screen.PodcastPage(sp.show.id, sp.show.title)) })
                     Text(ep.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
-                    Text(listOfNotNull(ep.date, ep.durationS?.let { minutesLong(it.toDouble()) },
+                    Text(listOfNotNull(ep.age, ep.durationS?.let { minutesLong(it.toDouble()) },
                         if (played) "Played" else if (ep.started()) "${minutesLong(maxOf(60.0, ep.leftS() ?: 0.0))} left" else null).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                     if (ep.started() && !played) ProgressLine(ep, Modifier.padding(top = 10.dp).width(180.dp))

@@ -51,18 +51,26 @@ def remember_show(show: dict) -> None:
                      "updated_at=excluded.updated_at",
                      (show["id"], show.get("title") or "", show.get("author"), show.get("description"),
                       show.get("thumbnail"), "rss" if rss_show else "yt", show.get("feed_url"), now))
+        from .yt_adapter import episode_time
         for n, e in enumerate((show.get("episodes") or [])[:MAX_EPISODES]):
+            if not e.get("published_at") and e.get("date"):
+                e = {**e, "published_at": episode_time(e["date"])}
+            # "3d ago" means less every day: a release time worked out from it is kept (the first one); an
+            # absolute date ("Nov 9, 2024", an RSS pubDate) always wins
+            exact = e.get("date") and "ago" not in (e.get("date") or "").lower() and e.get("published_at")
             conn.execute("INSERT INTO podcast_episodes (id, show_id, title, description, published, duration_s, "
-                         "thumbnail, seen_at, audio_url, mime, explicit) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
+                         "thumbnail, seen_at, audio_url, mime, explicit, published_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                          "ON CONFLICT(id) DO UPDATE SET title=excluded.title, description=excluded.description, "
                          "duration_s=excluded.duration_s, thumbnail=excluded.thumbnail, "
                          "published=COALESCE(excluded.published, published), audio_url=COALESCE(excluded.audio_url, audio_url), "
-                         "mime=COALESCE(excluded.mime, mime), explicit=COALESCE(excluded.explicit, explicit)",
+                         "mime=COALESCE(excluded.mime, mime), explicit=COALESCE(excluded.explicit, explicit), "
+                         "published_at=CASE WHEN ? THEN excluded.published_at ELSE COALESCE(published_at, excluded.published_at) END",
                          (e["video_id"], show["id"], e.get("title") or "", e.get("description"), e.get("date"),
                           e.get("duration_s"), e.get("thumbnail"),
                           # newest first: newest seen last; a new show's older episodes aren't "new" (0)
                           0.0 if first_time and n >= KEEP_NEWEST else now - n,
-                          e.get("audio_url"), e.get("mime"), None if e.get("explicit") is None else int(e["explicit"])))
+                          e.get("audio_url"), e.get("mime"), None if e.get("explicit") is None else int(e["explicit"]),
+                          e.get("published_at"), 1 if exact else 0))
 
 
 def show_row(show_id: str) -> dict | None:
@@ -406,8 +414,18 @@ def new_episodes(profile: str, limit: int = 50) -> list[dict]:
             "JOIN podcast_shows s ON s.id = e.show_id "
             "LEFT JOIN podcast_progress p ON p.episode_id = e.id AND p.profile = ? COLLATE NOCASE "
             "WHERE e.seen_at > ? AND COALESCE(p.played, 0) = 0 AND COALESCE(p.position_s, 0) < 5 "
-            "ORDER BY e.seen_at DESC LIMIT ?", (profile, profile, time.time() - NEW_FOR_S, limit)).fetchall()
+            "ORDER BY COALESCE(e.published_at, e.seen_at) DESC, e.seen_at DESC LIMIT ?", (profile, profile, time.time() - NEW_FOR_S, limit)).fetchall()
     return [dict(r) for r in rows]
+
+
+def release_times(ids: list[str]) -> dict[str, float]:
+    """When each episode came out, as Dielify first worked it out (episode id -> Unix time)."""
+    if not ids:
+        return {}
+    with connect() as conn:
+        rows = conn.execute(f"SELECT id, published_at FROM podcast_episodes WHERE published_at IS NOT NULL AND id IN "
+                            f"({','.join('?' * len(ids))})", ids).fetchall()
+    return {r[0]: r[1] for r in rows}
 
 
 def in_progress(profile: str, limit: int = 20) -> list[dict]:

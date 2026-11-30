@@ -859,7 +859,7 @@ class PlaybackService : MediaLibraryService() {
         val base = MediaItems.fromEpisode(e, show)
         episodeStart[base.mediaId] = if (e.played) 0L else (e.positionS * 1000).toLong()
         val left = e.durationS?.takeIf { e.positionS > 5 && !e.played }?.let { com.dielify.app.ui.minutesLong(maxOf(60.0, it - e.positionS)) + " left" }
-        val sub = listOfNotNull(show.title, if (e.played) "Played" else left).joinToString(" · ")
+        val sub = listOfNotNull(show.title, e.age, if (e.played) "Played" else left).joinToString(" · ")
         return base.buildUpon().setMediaMetadata(base.mediaMetadata.buildUpon().setSubtitle(sub)
             .setExtras(style(android.os.Bundle(base.mediaMetadata.extras ?: android.os.Bundle()), group = group)).build()).build()
     }

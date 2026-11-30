@@ -44,6 +44,7 @@ class Episode(BaseModel):
     stream_url: str
     position_s: float = Field(0, description="Where you stopped (0: from the start)")
     played: bool = Field(False, description="Heard to the end, or marked played")
+    published_at: float | None = Field(None, description="When it came out (Unix time; apps show how long ago)")
 
 
 class ShowPage(BaseModel):
@@ -137,7 +138,7 @@ def new_episodes(s: Session = Depends(session)) -> NewEpisodes:
     out = [NewEpisode(
         episode=Episode(id=r["id"], show_id=r["show_id"], title=r["title"], description=r["description"],
                         date=r["published"], duration_s=r["duration_s"], thumbnail=r["thumbnail"],
-                        downloaded=r["id"] in have, stream_url=_stream_url(r["id"])),
+                        downloaded=r["id"] in have, stream_url=_stream_url(r["id"]), published_at=r.get("published_at")),
         show=Show(id=r["show_id"], title=r["show_title"], author=r["show_author"], thumbnail=r["show_thumbnail"],
                   subscribed=True)) for r in rows]
     return NewEpisodes(episodes=out, count=len(out))
@@ -153,7 +154,7 @@ def _ep(r: dict, have, position: float = 0) -> Episode:
     return Episode(id=r["id"], show_id=r["show_id"], title=r["title"], description=r["description"], date=r["published"],
                    duration_s=r["duration_s"] or (int(r["heard_duration"]) if r.get("heard_duration") else None),
                    thumbnail=r["thumbnail"], downloaded=r["id"] in have, stream_url=_stream_url(r["id"]),
-                   position_s=position)
+                   position_s=position, published_at=r.get("published_at"))
 
 
 def _ep_show(r: dict, subscribed: bool) -> Show:
@@ -235,6 +236,7 @@ def show_page(show_id: str, s: Session = Depends(session)) -> ShowPage:
                                  if _episode_ok(f, e["video_id"], e["title"], show["author"], e.get("explicit"))]}
     have = podcasts.downloaded([e["video_id"] for e in show["episodes"]], s.lib.store)
     where = podcasts.progress(s.lib.profile, [e["video_id"] for e in show["episodes"]])
+    when = podcasts.release_times([e["video_id"] for e in show["episodes"]])   # as first worked out (stays put)
     return ShowPage(
         show=Show(id=show["id"], title=show["title"], author=show["author"], description=show["description"],
                   thumbnail=show["thumbnail"], subscribed=podcasts.is_subscribed(s.lib.profile, show["id"]),
@@ -243,7 +245,8 @@ def show_page(show_id: str, s: Session = Depends(session)) -> ShowPage:
                           date=e["date"], duration_s=e["duration_s"], thumbnail=e["thumbnail"],
                           downloaded=e["video_id"] in have, stream_url=_stream_url(e["video_id"]),
                           position_s=(where.get(e["video_id"]) or {}).get("position_s") or 0,
-                          played=(where.get(e["video_id"]) or {}).get("played") or False)
+                          played=(where.get(e["video_id"]) or {}).get("played") or False,
+                          published_at=when.get(e["video_id"]) or e.get("published_at"))
                   for e in show["episodes"]])
 
 
