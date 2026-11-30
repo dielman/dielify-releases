@@ -1038,6 +1038,7 @@ def radio(body: RadioIn, s: Session = Depends(session)) -> ItemList:
     r = _ratings(s)
     similar = lambda vid, n: youtube.call(s.user.profile, "similar", vid, n)  # noqa: E731
     exclude = set(body.exclude)
+    body.seeds = _music_only(body.seeds)
     if body.seeds:  # top-up: like the latest songs heard
         items = explore.next_songs(s.lib, r, similar, body.seeds, exclude | set(body.seeds), [],
                                    body.count * (3 if s.kid else 1), new_only=False)
@@ -1526,6 +1527,13 @@ def get_ratings(s: Session = Depends(session)) -> RatingList:
     return RatingList(ratings=[Rating(**r) for r in ratings.listing(s.user.profile)])
 
 
+def _music_only(ids: list[str]) -> list[str]:
+    """Leave podcast episodes out of discovery seeds (what's been played can include episodes)."""
+    from . import podcasts
+    eps = podcasts.episode_ids(ids)
+    return [i for i in ids if i not in eps]
+
+
 @router.put("/ratings", response_model=RatingList, tags=["ratings"])
 def put_rating(body: RatingIn, request: Request, s: Session = Depends(session)) -> RatingList:
     """Thumbs up (1), down (-1), ban (-2) or clear (0) a song or an artist. Returns all."""
@@ -1536,6 +1544,10 @@ def put_rating(body: RatingIn, request: Request, s: Session = Depends(session)) 
         key = ratings.song_key(body.video_id, body.track_id)
     if not key:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Which song? (video_id or track_id)")
+    if body.kind == "song" and body.video_id:
+        from . import podcasts
+        if podcasts.is_episode(body.video_id):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Podcast episodes don't get thumbs (they're not music)")
     ratings.set_rating(s.user.profile, body.kind, key, body.name.strip(), body.value)
     out = get_ratings(s)
     if body.kind == "song" and body.value in (ratings.DOWN, ratings.BAN):
@@ -1589,6 +1601,7 @@ def discover_endless(body: EndlessIn, request: Request, s: Session = Depends(ses
     if c and not c.discovery_play:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "A parent turned discovery play off for this account")
     r = _ratings(s)
+    body.seeds = _music_only(body.seeds)
     liked = [v for v in body.seeds if r.songs.get(v) == 1]
     seeds = [v for v in body.seeds if v not in liked] + liked  # newest last; liked ones go first
     # nothing heard yet: your most-played songs lately, else a few random library songs

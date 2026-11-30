@@ -218,7 +218,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                         TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to artist") }
                     }
                 }
-                SongThumbs(vm)
+                if (!p.episode) SongThumbs(vm)  // podcasts aren't music: no thumbs
             }
             if (p.episode) { Spacer(Modifier.height(8.dp)); EpisodeControls(vm) }
             p.error?.let {
@@ -272,8 +272,10 @@ fun NowPlayingScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
                 SleepButton(vm)
-                IconButton(onClick = { vm.radioFromCurrent() }) { Icon(Icons.Filled.Radio, "Start radio from this song") }
-                IconButton(onClick = { vm.pickPlaylistForCurrent() }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") }
+                if (!p.episode) {
+                    IconButton(onClick = { vm.radioFromCurrent() }) { Icon(Icons.Filled.Radio, "Start radio from this song") }
+                    IconButton(onClick = { vm.pickPlaylistForCurrent() }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") }
+                }
                 UpNextButton(vm)
             }
         }

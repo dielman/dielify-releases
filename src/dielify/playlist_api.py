@@ -301,8 +301,12 @@ def delete_playlist(playlist_id: int, request: Request, s: Session = Depends(ses
 @router.post("/playlists/{playlist_id}/songs", response_model=PlaylistDetail)
 def add_songs(playlist_id: int, body: AddSongs, request: Request, s: Session = Depends(session)) -> PlaylistDetail:
     """Add songs (also on YouTube Music if synced). Songs not in your library download."""
+    from . import podcasts
+    eps = podcasts.episode_ids([x.id for x in body.songs])
+    if eps and len(eps) == len({x.id for x in body.songs}):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Podcast episodes can't go in playlists")
     items = [YTItem("video" if x.type == "video" else "song", x.id, x.title, x.artists, x.album,
-                    duration_s=x.duration_s, thumbnail=x.thumbnail) for x in body.songs]
+                    duration_s=x.duration_s, thumbnail=x.thumbnail) for x in body.songs if x.id not in eps]
     return _detail(s, _guard(lambda: _engine(request).add(s.user.profile, playlist_id, items)))
 
 

@@ -313,9 +313,12 @@ function saveEpisode(force, ended = false) {
   api(`/api/podcasts/episodes/${t.video_id}/progress`, { method: "PUT",
     body: { position_s: Math.round(pos), duration_s: Math.round(audio.duration), ...(ended ? { played: true } : {}) } }).catch(() => {});
 }
+// Skip 15 / 30 show for an episode playing here or on the active device; speed is this PC's own.
 function paintEpisodeControls() {
   const ep = isEpisode();
-  ["btn-back15", "btn-fwd30", "btn-speed"].forEach((id) => { $(id).hidden = !ep; });
+  const anywhere = !!(nowSong() || {}).episode;
+  ["btn-back15", "btn-fwd30"].forEach((id) => { $(id).hidden = !anywhere; });
+  $("btn-speed").hidden = !ep;
   if (ep) $("btn-speed").textContent = `${podSpeed()}×`;
 }
 $("btn-back15").replaceChildren(icon("replay"), h("span", { class: "skip-n" }, "15"));
@@ -1886,7 +1889,9 @@ const elsewhere = () => {
 function playList(list, index) {
   const d = elsewhere();
   if (d) {
-    remoteSend({ type: "command", to: d.device, command: { action: "load", queue: list.map(songOut), index, position_ms: 0, playing: true } });
+    const first = list[index] || {};  // an episode starts where you stopped it, on that device too
+    const at = first.kind === "episode" ? Math.round((first.position_s || 0) * 1000) : 0;
+    remoteSend({ type: "command", to: d.device, command: { action: "load", queue: list.map(songOut), index, position_ms: at, playing: true } });
     return;
   }
   player.endless = false; player.radio = null;
@@ -2327,7 +2332,9 @@ $("btn-addpl").addEventListener("click", () => {
   const d = elsewhere();
   const st = d && d.state;
   const s = st && st.queue && st.index >= 0 ? st.queue[st.index] : null;
-  const t = d ? (s && { video_id: s.video_id, title: s.title, artist: s.artist, album: s.album }) : player.current;
+  const t = d ? (s && { video_id: s.video_id, title: s.title, artist: s.artist, album: s.album, kind: s.episode ? "episode" : null })
+    : player.current;
+  if (t && t.kind === "episode") return toast("Podcast episodes can't go in playlists.");
   if (!t || !t.video_id) return toast(t ? "Only songs from YouTube Music can go in a playlist." : "Nothing playing");
   addToPlaylist([{ type: "song", id: t.video_id, title: t.title, artists: t.artist ? [t.artist] : [], album: t.album || null }]);
 });
@@ -2398,9 +2405,15 @@ document.addEventListener("keydown", (e) => {
 function songOut(t) {
   return { track_id: t.id || undefined, video_id: t.video_id || undefined, title: t.title,
     artist: t.artist || undefined, album: t.album || undefined, thumbnail: t.thumb || undefined,
-    gain_db: typeof t.gain_db === "number" ? t.gain_db : undefined };
+    gain_db: typeof t.gain_db === "number" ? t.gain_db : undefined,
+    duration_s: t.duration_s || undefined, episode: t.kind === "episode" || undefined };
 }
 function remoteTrack(s) {
+  if (s.episode) {  // a podcast episode: its own stream, your place in it, never a music play
+    return { id: null, video_id: s.video_id, title: s.title || "", artist: s.artist || "", album: s.album || "",
+      stream_url: `/api/podcasts/episodes/${encodeURIComponent(s.video_id)}/stream`, cover_url: null,
+      thumb: s.thumbnail || null, kind: "episode", duration_s: s.duration_s || null, gain_db: null };
+  }
   const lib = s.track_id;
   return { id: lib || null, video_id: s.video_id || null, title: s.title || "", artist: s.artist || "", album: s.album || "",
     stream_url: lib ? `/api/library/tracks/${lib}/stream` : `/api/yt/stream/${encodeURIComponent(s.video_id)}`,
@@ -2613,17 +2626,20 @@ function nowSong() {
   if (d) {
     const st = d.state || {};
     const s = st.queue && st.index >= 0 ? st.queue[st.index] : null;
-    return s && { video_id: s.video_id || null, id: s.track_id || null, title: s.title, artist: s.artist || "" };
+    return s && { video_id: s.video_id || null, id: s.track_id || null, title: s.title, artist: s.artist || "",
+      episode: !!s.episode };
   }
   const t = player.current;
-  return t && { video_id: t.video_id || null, id: t.id || null, title: t.title, artist: t.artist || "" };
+  return t && { video_id: t.video_id || null, id: t.id || null, title: t.title, artist: t.artist || "",
+    episode: t.kind === "episode" };
 }
+// Thumbs are for music: off while a podcast episode plays (here or on the active device).
 function paintThumbs() {
   const s = nowSong();
   const own = s ? (rated.songs.get(s.video_id || (s.id ? `tr-${s.id}` : "")) || 0) : 0;
   $("btn-up").classList.toggle("on", own === UP);
   $("btn-down").classList.toggle("on", own === DOWN);
-  $("btn-up").disabled = $("btn-down").disabled = !s;
+  $("btn-up").disabled = $("btn-down").disabled = !s || s.episode;
 }
 function skipNow() {
   if (!control({ action: "next" })) playAt(nextPlayable(player.index));

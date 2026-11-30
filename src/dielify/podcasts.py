@@ -82,6 +82,21 @@ def is_episode(video_id: str) -> bool:
         return conn.execute("SELECT 1 FROM podcast_episodes WHERE id = ?", (video_id,)).fetchone() is not None
 
 
+def episode_ids(ids) -> set[str]:
+    """Which of these ids are podcast episodes. Episodes never become music: not downloaded into the library,
+    not rated, not in playlists, Jams or discovery seeds."""
+    ids = [i for i in dict.fromkeys(ids or []) if i]
+    if not ids:
+        return set()
+    out: set[str] = set()
+    with connect() as conn:
+        for n in range(0, len(ids), 500):
+            part = ids[n:n + 500]
+            out |= {r[0] for r in conn.execute(
+                f"SELECT id FROM podcast_episodes WHERE id IN ({','.join('?' * len(part))})", part)}
+    return out
+
+
 def downloaded(episode_ids: list[str], store: str) -> dict[str, str]:
     """Episode id -> its file (relative to the store), for the ones on this PC."""
     if not episode_ids:

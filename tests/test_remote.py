@@ -292,3 +292,25 @@ def test_shuffle_and_repeat_travel_between_devices():
     old = clean_state({"queue": [{"video_id": "a"}], "index": 0})  # apps from before 0.9.15
     assert old["shuffle"] is False and old["repeat"] == "off"
     assert clean_state({"repeat": "loud"})["repeat"] == "off"
+
+
+def test_an_episode_stays_an_episode_on_every_device():
+    """Play on / move my music with a podcast episode: the other device plays it as an episode (its own stream,
+    your place in it, never a music play), not as a YouTube song (Josh, 30 Nov: check the core rules)."""
+    from dielify.remote import clean_command, clean_song, clean_state
+    ep = {"video_id": "rss-0123456789abcdef", "title": "Ep", "artist": "Show", "episode": True, "track_id": 5}
+    assert clean_song(ep) == {"video_id": "rss-0123456789abcdef", "title": "Ep", "artist": "Show", "episode": True}
+    assert "episode" not in clean_song({"video_id": "abc", "episode": "yes"})  # only a real true counts
+    st = clean_state({"queue": [ep, {"video_id": "abc"}], "index": 0, "playing": True})
+    assert st["queue"][0]["episode"] is True and "episode" not in st["queue"][1]
+    cmd = clean_command({"action": "load", "queue": [ep], "index": 0, "position_ms": 0, "playing": True})
+    assert cmd["queue"][0]["episode"] is True
+    with make_client() as c:
+        h = login(c)
+        phone, pc = connect(c, h, "p1", "Phone"), connect(c, h, "pc1", "PC", kind="pc")
+        devices(phone), devices(pc)
+        pc.send_json({"type": "command", "to": "p1", "command": {"action": "load", "queue": [ep], "index": 0,
+                                                               "position_ms": 0, "playing": True}})
+        got = next_of(phone, "command")
+        assert got["command"]["queue"][0]["episode"] is True
+        phone.__exit__(None, None, None), pc.__exit__(None, None, None)

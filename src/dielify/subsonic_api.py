@@ -442,6 +442,8 @@ def scrobble(ctx: Ctx) -> dict:
         return {}  # "now playing" notification: nothing to record yet
     times = ctx.p.all("time")
     for i, raw in enumerate(ctx.p.all("id")):
+        if raw.startswith("pe-"):
+            continue  # a podcast episode: not music, never a play (and no error for the app)
         _, tid = parse_id(raw, "tr")
         when = int(times[i]) / 1000 if i < len(times) and times[i].isdigit() else None
         from . import history

@@ -152,6 +152,44 @@ def pc_queue(key: str) -> int:
         return json.load(r)["active_total"]
 
 
+# --- a pretend PC on the remote-control link (Play on / Spotify-Connect checks) ------------------------
+
+class FakePC:
+    """Connects to /api/remote as a PC, plays a song (so it becomes the active device), and keeps every message."""
+
+    def __init__(self, key: str):
+        import threading
+        from websockets.sync.client import connect
+        self.ws = connect(f"ws://127.0.0.1:4796/api/remote?token={key}").__enter__()
+        self.got: list[dict] = []
+        self.ws.send(json.dumps({"type": "hello", "device": "e2e-pc", "name": "Test PC", "kind": "pc"}))
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        try:
+            for raw in self.ws:
+                self.got.append(json.loads(raw))
+        except Exception:  # noqa: BLE001 - closed
+            pass
+
+    def play_a_song(self) -> None:
+        self.ws.send(json.dumps({"type": "state", "state": {"playing": True, "position_ms": 1000, "duration_ms": 200000,
+                                                            "volume": 0.5, "index": 0,
+                                                            "queue": [{"video_id": "BaxnrepwXck", "title": "Under Pressure"}]}}))
+
+    def wait(self, pred, timeout: float = 25):
+        end = time.time() + timeout
+        while time.time() < end:
+            for m in list(self.got):
+                if pred(m):
+                    return m
+            time.sleep(0.3)
+        return None
+
+    def close(self) -> None:
+        self.ws.close()
+
+
 # --- the flows -----------------------------------------------------------------------------------
 
 def run() -> list[tuple[str, bool, str]]:
@@ -304,6 +342,50 @@ def run() -> list[tuple[str, bool, str]]:
             raise AssertionError(f"restored, but a headset play didn't resume it (media session: {media_state()}) | "
                                  + " | ".join(l[:200] for l in log))
         step("Pick up where you left off", resume)
+
+        def episode_moves_between_devices():
+            """Core rule: things play where you choose. An episode started on the phone while the PC is the active
+            device plays on the PC as an episode; one the PC sends to the phone plays there as an episode."""
+            fake = FakePC(key)
+            try:
+                fake.play_a_song()  # the PC is now the active device
+                if not fake.wait(lambda m: m.get("type") == "devices" and m.get("active") == "e2e-pc"):
+                    raise AssertionError("the pretend PC didn't become the active device")
+                adb("shell", "am", "start", "-n", f"{APP}/com.dielify.app.ui.MainActivity")
+                find("Playing on Test PC", timeout=30)
+                to_tabs()
+                tap("Podcasts", last=True)
+                tap("Late Night Tape Talk")
+                tap("Episode 12: Drum machines")
+                cmd = fake.wait(lambda m: m.get("type") == "command" and m["command"].get("action") == "load")
+                if not cmd:
+                    raise AssertionError("tapping an episode didn't send it to the active device")
+                q, i = cmd["command"]["queue"], cmd["command"]["index"]
+                if not (q[i].get("episode") is True and q[i].get("video_id") == "pod0ep00000"):
+                    raise AssertionError(f"the PC was sent {q[i]}, not the episode")
+                # the other way: the PC sends an episode to the phone
+                phone = next(d for d in fake.wait(lambda m: m.get("type") == "devices")["devices"] if d["kind"] == "phone")
+                fake.got.clear()
+                fake.ws.send(json.dumps({"type": "command", "to": phone["device"], "command": {
+                    "action": "load", "index": 0, "position_ms": 0, "playing": True,
+                    "queue": [{"video_id": "pod0ep00000", "title": "Episode 12: Drum machines", "artist": "Late Night Tape Talk",
+                               "episode": True}]}}))
+
+                def phone_plays_episode(m):
+                    if m.get("type") != "devices":
+                        return False
+                    for d in m["devices"]:
+                        st = d.get("state") or {}
+                        if d["kind"] == "phone" and st.get("playing") and st.get("queue"):
+                            return (st["queue"][st.get("index", 0)] or {}).get("episode") is True
+                    return False
+                if not fake.wait(phone_plays_episode, timeout=30):
+                    raise AssertionError(f"the phone didn't play the episode it was sent (media session: {media_state()})")
+                adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+                return "(phone -> PC and PC -> phone: played as an episode both ways)"
+            finally:
+                fake.close()
+        step("Play on: an episode stays an episode on the other device", episode_moves_between_devices)
     finally:
         pc.kill()
         adb("shell", "am", "force-stop", APP, check=False)

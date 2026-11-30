@@ -195,6 +195,10 @@ def test_subsonic_apps_list_shows_and_play_downloaded_episodes(monkeypatch):
         assert ch["episode"][0]["status"] == "completed" and ch["episode"][0]["streamId"] == "pe-ep000000002"
         r = c.get("/rest/stream", params={**sub, "id": "pe-ep000000002"})
         assert r.status_code == 200 and r.content == podcasts.file_of("ep000000002", "josh").read_bytes()
+        # an app reporting it heard an episode: fine, and not a music play
+        assert c.get("/rest/scrobble", params={**sub, "id": "pe-ep000000002"}).json()["subsonic-response"]["status"] == "ok"
+        with connect() as conn:
+            assert conn.execute("SELECT COUNT(*) FROM plays").fetchone()[0] == 0
         newest = c.get("/rest/getNewestPodcasts", params=sub).json()["subsonic-response"]["newestPodcasts"]["episode"]
         assert [e["id"] for e in newest] == ["pe-ep000000002", "pe-ep000000001"]
         c.get("/rest/deletePodcastEpisode", params={**sub, "id": "pe-ep000000002"})
@@ -363,3 +367,32 @@ def test_rss_explicit_marks_count_for_kids(monkeypatch):
         sid = c.post("/api/podcasts/rss", headers=kid, json={"url": "https://feeds.example.com/show.xml"}).json()["id"]
         titles = [e["title"] for e in c.get(f"/api/podcasts/{sid}", headers=kid).json()["episodes"]]
         assert titles == ["Old one"]  # the feed marks "New one" explicit; kids accounts block explicit by default
+
+
+def test_episodes_never_become_music(monkeypatch):
+    """Core rule (checked 30 Nov): an episode never goes through a music path, wherever it's asked for: not a
+    song download, no thumbs, not in playlists or Jams, not a discovery seed."""
+    with client(monkeypatch) as c:
+        h = login(c)
+        c.get("/api/podcasts/PLshow1", headers=h)  # the episodes are known now
+        ep = {"type": "song", "id": "ep000000002", "title": "Episode 2", "artists": ["Two People"]}
+        # a song download of an episode: nothing queued
+        assert c.post("/api/downloads", headers=h, json=ep).json().get("downloads", []) in ([], None) or \
+            not [d for d in c.get("/api/downloads?active=true", headers=h).json()["downloads"] if d["video_id"] == "ep000000002"]
+        assert not [d for d in c.get("/api/downloads?active=true", headers=h).json()["downloads"]
+                    if d["video_id"] == "ep000000002"]
+        # no thumbs
+        r = c.put("/api/ratings", headers=h, json={"kind": "song", "name": "Episode 2", "video_id": "ep000000002", "value": 1})
+        assert r.status_code == 400 and "Podcast" in r.json()["detail"]
+        # not in playlists
+        pl = c.post("/api/playlists", headers=h, json={"name": "Mine", "on_youtube": False}).json()
+        r = c.post(f"/api/playlists/{pl['playlist']['id']}/songs", headers=h, json={"songs": [ep]})
+        assert r.status_code == 400 and "Podcast" in r.json()["detail"]
+        # not in a Jam
+        j = c.post("/api/jam", headers=h, json={"device": "PC", "songs": []})
+        assert j.status_code == 200, j.text
+        r = c.post("/api/jam/songs", headers=h, json={"songs": [ep]}).json()
+        assert r["songs"] == [] and "podcast" in r["left_out"][0]
+        # discovery seeds leave episodes out
+        from dielify import custom_api as ca
+        assert ca._music_only(["ep000000002", "abc"]) == ["abc"]

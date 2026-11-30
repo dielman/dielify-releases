@@ -60,7 +60,7 @@ REPEAT_MODES = ("off", "all", "one")
 MAX_QUEUE = 1000
 PAUSE_GRACE_S = 3.0
 MAX_MESSAGE = 512 * 1024
-SONG_KEYS = ("track_id", "video_id", "title", "artist", "album", "duration_s", "thumbnail", "gain_db")
+SONG_KEYS = ("track_id", "video_id", "title", "artist", "album", "duration_s", "thumbnail", "gain_db", "episode")
 
 
 def clean_song(s) -> dict | None:
@@ -75,6 +75,11 @@ def clean_song(s) -> dict | None:
             out["gain_db"] = max(-20.0, min(8.0, float(out["gain_db"])))
         except (TypeError, ValueError):
             out.pop("gain_db")
+    if "episode" in out:  # a podcast episode (video_id = the episode id): players play it as one
+        if out["episode"] is True:
+            out.pop("track_id", None)
+        else:
+            out.pop("episode")
     for k in ("track_id", "duration_s"):
         if k in out:
             try:

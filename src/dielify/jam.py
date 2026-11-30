@@ -153,7 +153,12 @@ def add(profile: str, items: list[YTItem], call=None) -> tuple[Jam, list[str]]:
     if profile.casefold() not in {m.casefold() for m in jam.members}:
         join(profile, call)
     items = [i for i in items if i.type in ("song", "video")]
+    from . import podcasts
+    eps = podcasts.episode_ids([i.id for i in items])
+    left_out = [f"{i.title}: podcast episodes can't go in a Jam" for i in items if i.id in eps]
+    items = [i for i in items if i.id not in eps]
     ok, why = _allowed(jam, items, call)
+    why = left_out + why
     with _lock:
         for i in ok:
             if len(jam.songs) >= MAX_SONGS:

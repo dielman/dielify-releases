@@ -129,6 +129,10 @@ class DownloadQueue:
         # priority = when it was marked "next" (ms); 0 = normal. "Next" ones go first, in
         # the order they were marked.
         priority = int(time.time() * 1000) if next_up else 0
+        if request_type != EPISODE and items:  # podcast episodes never download into the music library
+            from . import podcasts
+            eps = podcasts.episode_ids([i.id for i in items])
+            items = [i for i in items if i.id not in eps]
         if requested_by != SYNC and items:  # asked for again: no longer skipped
             with connect() as conn:
                 conn.executemany("DELETE FROM download_skips WHERE profile = ? AND video_id = ?",

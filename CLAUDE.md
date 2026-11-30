@@ -994,6 +994,15 @@ src/dielify/
   (feed cover art lives anywhere; noted in docs/SECURITY-REVIEW-0.9.11.md). Checked live: Planet Money feed (355
   episodes) followed in the test copy, cover shown, episode played through the PC (NPR redirects -> 206).
 
+- **Core rules check (Josh, 30 Nov; not released):** docs/RULES-CHECK-1.1.md. Fixed: remote.py dropped songs'
+  "episode" mark (SONG_KEYS), so episodes moved between devices played as YouTube songs; PC songOut / remoteTrack
+  carry it, Play on starts an episode at its saved place, skip 15/30 work on the active device. Episodes never
+  music: podcasts.episode_ids(); downloads.enqueue leaves them out (non-EPISODE), PUT /api/ratings 400, playlist add
+  400, Jam left_out, radio / endless seeds filtered (custom_api._music_only), Subsonic scrobble skips pe- ids; thumbs /
+  radio / add-to-playlist off for episodes on PC, phone Now playing and the car (NOT_RATED_EPISODE keeps the buttons
+  fresh). New emulator flow "Play on: an episode stays an episode" (FakePC on /api/remote): 11/11 pass.
+  build/fake_phone_episode.py = a pretend phone for the PC in the browser.
+
 - **Garmin Edge 530 trial (11 Nov):** garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

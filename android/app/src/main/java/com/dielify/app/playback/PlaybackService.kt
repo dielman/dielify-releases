@@ -404,17 +404,19 @@ class PlaybackService : MediaLibraryService() {
             .setSessionCommand(THUMB_DOWN_COMMAND)
             .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
             .build()
-        return listOf(b, r, up, down)
+        return if (MediaItems.isEpisode(p.currentMediaItem)) listOf(b, r) else listOf(b, r, up, down)
     }
 
     private fun currentRating(p: Player): Int {
         val m = p.currentMediaItem ?: return 0
+        if (MediaItems.isEpisode(m)) return NOT_RATED_EPISODE  // its own value: the buttons change for episodes
         return dielify.ratings.songValue(MediaItems.videoId(m), MediaItems.trackId(m))
     }
 
     private fun rateCurrent(value: Int) {
         val p = session?.player ?: return
         val m = p.currentMediaItem ?: return
+        if (MediaItems.isEpisode(m)) return  // podcasts aren't music
         val now = currentRating(p)
         val v = if (value == Ratings.UP && now == Ratings.UP) 0 else value  // thumbs up again = take it back
         scope.launch {
@@ -1253,6 +1255,7 @@ class PlaybackService : MediaLibraryService() {
         const val POD_SHOW = "pod-show:"
         val SHUFFLE_COMMAND = androidx.media3.session.SessionCommand("com.dielify.SHUFFLE", android.os.Bundle.EMPTY)
         val REPEAT_COMMAND = androidx.media3.session.SessionCommand("com.dielify.REPEAT", android.os.Bundle.EMPTY)
+        const val NOT_RATED_EPISODE = Int.MIN_VALUE  // currentRating() for a podcast episode (no thumbs)
         val THUMB_UP_COMMAND = androidx.media3.session.SessionCommand("com.dielify.THUMB_UP", android.os.Bundle.EMPTY)
         const val POD_SPEED = "pod_speed"                 // in the "playback" prefs
         const val POD_SKIP_SILENCE = "pod_skip_silence"

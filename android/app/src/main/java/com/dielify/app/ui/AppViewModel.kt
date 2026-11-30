@@ -531,6 +531,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The song playing now (library or YouTube), for "Add to playlist" on Now playing. */
     fun pickPlaylistForCurrent() {
         val c = controller ?: return
+        if (MediaItems.isEpisode(c.currentMediaItem)) { messages.tryEmit("Podcast episodes can't go in playlists"); return }
         val m = c.mediaMetadata
         val vid = MediaItems.videoId(c.currentMediaItem)
         if (vid == null) { messages.tryEmit("Only songs from YouTube Music can go in this playlist"); return }
