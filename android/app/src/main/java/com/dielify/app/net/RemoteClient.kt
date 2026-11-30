@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -148,8 +149,11 @@ class RemoteClient(private val context: Context, private val server: Server) {
                 _devices.value = emptyList()
                 _active.value = null
                 socket = null
-                delay(wait)
-                wait = (wait * 2).coerceAtMost(60_000L)
+                // try again after the wait, or at once after a sign-in / when a network comes back (a TV that has
+                // just been signed in used to sit out up to 60 s of failed tries from before; 1.0.11)
+                val seen = server.nudges.value
+                val nudged = kotlinx.coroutines.withTimeoutOrNull(wait) { server.nudges.first { it != seen } } != null
+                wait = if (nudged) 2_000L else (wait * 2).coerceAtMost(60_000L)
             }
         }
     }

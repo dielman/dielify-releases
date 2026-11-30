@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.9"
+    "version": "1.0.10"
   },
   "paths": {
     "/api/auth/login": {
@@ -3262,7 +3262,7 @@
           "settings"
         ],
         "summary": "Put Settings",
-        "description": "Audio quality, format and cache limit. The music folder is changed on the PC only.\nNot from a kids account.",
+        "description": "Audio quality and format (the music is kept for good: no cache limit, Josh 1 Dec 2026). The music folder is changed on the PC only.\nNot from a kids account.",
         "operationId": "put_settings_api_settings_put",
         "requestBody": {
           "content": {
@@ -10513,18 +10513,6 @@
             ],
             "title": "Preferred Format"
           },
-          "cache_limit_gb": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cache Limit Gb"
-          },
           "offline": {
             "anyOf": [
               {
@@ -10622,10 +10610,6 @@
           "preferred_format": {
             "type": "string",
             "title": "Preferred Format"
-          },
-          "cache_limit_gb": {
-            "type": "number",
-            "title": "Cache Limit Gb"
           },
           "offline": {
             "type": "boolean",
@@ -10728,7 +10712,6 @@
           "library_root",
           "quality",
           "preferred_format",
-          "cache_limit_gb",
           "offline",
           "keep_awake",
           "start_with_windows",
@@ -14623,18 +14606,6 @@
               }
             ],
             "title": "Preferred Format"
-          },
-          "cache_limit_gb": {
-            "anyOf": [
-              {
-                "type": "number",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cache Limit Gb"
           }
         },
         "type": "object",
@@ -14657,10 +14628,6 @@
           "preferred_format": {
             "type": "string",
             "title": "Preferred Format"
-          },
-          "cache_limit_gb": {
-            "type": "number",
-            "title": "Cache Limit Gb"
           }
         },
         "type": "object",
@@ -14668,8 +14635,7 @@
           "profile",
           "library_root",
           "quality",
-          "preferred_format",
-          "cache_limit_gb"
+          "preferred_format"
         ],
         "title": "SettingsView"
       },

@@ -1179,6 +1179,16 @@ src/dielify/
   books; book_api.series_groups groups by books.series_key. On his folder: 124 series from files + 73 from Audible =
   197 of 230 (the rest standalone / no ASIN). tests/test_book_series.py.
 
+- **1.0.11 small gaps (Josh, 1 Dec: "Build"; built, not released, 351 tests):** PC cache_limit_gb setting removed
+  (old settings files still load; old apps' field ignored). Phone: Settings > Kept from streaming = 250 MB / 500 MB /
+  1 GB / 2 GB / 5 GB (prefs playback song_cache_mb; SongCache.SizeEvictor = Media3's LRU with a size that changes at
+  once). TV: Downloads + Stats in the menu (tv/TvExtras.kt: TvDownloads with move up / cancel / cancel all / clear /
+  parents' Allow-No; TvStats Music (periods) / Podcasts / Books); menu tightened to fit 11 entries in 540 dp; TvActions
+  scroll area reaches 8 dp past its sides (focused buttons were clipped). Server.nudges (sign-in or a network back) wakes
+  RemoteClient's retry at once (TVs waited up to 60 s after signing in). Checked: Google TV emulator (Downloads move up +
+  cancel, Stats all three), phone emulator (size chosen + kept after restart). Emulator lesson again: the TV emulator
+  auto-paired with Josh's real PC (code WGCH-V5AY, not approved, expires).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

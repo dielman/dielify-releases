@@ -37,10 +37,9 @@ def test_settings_defaults_and_roundtrip(tmp_path):
     assert s.quality == "auto" and s.library_root
     settings.set_value("library_root", str(tmp_path / "Music"))
     settings.set_value("quality", "standard")
-    settings.set_value("cache_limit_gb", "50")
     s2 = settings.load()
     assert s2.library_root == str((tmp_path / "Music").resolve())
-    assert s2.quality == "standard" and s2.cache_limit_gb == 50.0
+    assert s2.quality == "standard"
     assert s2.profile_library("josh") == (tmp_path / "Music").resolve()   # no household subfolder (1.0.7)
 
 
@@ -428,3 +427,14 @@ def test_dropped_phone_connections_stay_out_of_the_log():
                               "Exception in callback _ProactorBasePipeTransport._call_connection_lost()", None, exc)
     real = logging.LogRecord("asyncio", logging.ERROR, "", 0, "Task exception was never retrieved", None, None)
     assert not _not_a_dropped_connection(noise) and _not_a_dropped_connection(real)
+
+
+def test_old_settings_with_a_cache_limit_still_load():
+    """1.0.11 dropped the unused cache limit (Josh: the music is kept for good); files that have it load fine."""
+    import json
+    p = settings.settings_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"quality": "standard", "cache_limit_gb": 50}), encoding="utf-8")
+    assert settings.load().quality == "standard"
+    settings.set_value("quality", "auto")
+    assert "cache_limit_gb" not in p.read_text(encoding="utf-8")

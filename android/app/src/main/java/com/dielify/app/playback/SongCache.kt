@@ -12,7 +12,9 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.Cache
+import androidx.media3.datasource.cache.CacheEvictor
+import androidx.media3.datasource.cache.CacheSpan
 import androidx.media3.datasource.cache.SimpleCache
 import com.dielify.app.saved.SavedSongs
 import kotlinx.coroutines.CoroutineScope
@@ -35,11 +37,20 @@ import java.io.File
  */
 @OptIn(UnstableApi::class)
 class SongCache(context: Context) {
-    val cache = SimpleCache(
-        File(context.cacheDir, "songs"),
-        LeastRecentlyUsedCacheEvictor(MAX_BYTES),
-        StandaloneDatabaseProvider(context),
-    )
+    private val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    private val evictor = SizeEvictor(sizeMb().toLong() * MB)
+    val cache = SimpleCache(File(context.cacheDir, "songs"), evictor, StandaloneDatabaseProvider(context))
+
+    /** How much the phone keeps from streaming, in MB (Settings; 500 until 1.0.11). */
+    fun sizeMb(): Int = prefs.getInt(KEY_SIZE, DEFAULT_MB).let { if (it in SIZES_MB) it else DEFAULT_MB }
+
+    /** A new size, at once: a smaller one drops the songs played longest ago. Call off the main thread. */
+    fun setSizeMb(mb: Int) {
+        require(mb in SIZES_MB)
+        prefs.edit().putInt(KEY_SIZE, mb).apply()
+        evictor.maxBytes = mb.toLong() * MB
+        synchronized(cache) { evictor.evict(cache, 0) }   // SimpleCache calls its evictor under its own lock
+    }
 
     /** For the player: read from the cache, fetch (and keep) what's missing. */
     fun forPlayer(upstream: DataSource.Factory): CacheDataSource.Factory =
@@ -59,7 +70,34 @@ class SongCache(context: Context) {
 
     companion object {
         const val AHEAD = 5
-        const val MAX_BYTES = 500L * 1024 * 1024
+        const val KEY_SIZE = "song_cache_mb"
+        const val DEFAULT_MB = 500
+        val SIZES_MB = listOf(250, 500, 1024, 2048, 5120)
+        private const val MB = 1024L * 1024
+    }
+}
+
+/** Media3's least-recently-used evictor, with a size that can change while the cache is open. */
+@OptIn(UnstableApi::class)
+private class SizeEvictor(@Volatile var maxBytes: Long) : CacheEvictor {
+    private val lru = java.util.TreeSet<CacheSpan> { a, b ->
+        if (a.lastTouchTimestamp == b.lastTouchTimestamp) a.compareTo(b) else a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp)
+    }
+    private var size = 0L
+
+    override fun requiresCacheSpanTouches() = true
+    override fun onCacheInitialized() {}
+    override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
+        if (length != androidx.media3.common.C.LENGTH_UNSET.toLong()) evict(cache, length)
+    }
+    override fun onSpanAdded(cache: Cache, span: CacheSpan) { lru.add(span); size += span.length; evict(cache, 0) }
+    override fun onSpanRemoved(cache: Cache, span: CacheSpan) { if (lru.remove(span)) size -= span.length }
+    override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
+        onSpanRemoved(cache, oldSpan); onSpanAdded(cache, newSpan)
+    }
+
+    fun evict(cache: Cache, needed: Long) {
+        while (size + needed > maxBytes && lru.isNotEmpty()) cache.removeSpan(lru.first())
     }
 }
 

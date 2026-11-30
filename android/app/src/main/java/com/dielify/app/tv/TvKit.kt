@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -172,7 +173,9 @@ fun TvSongRow(n: Int?, title: String, sub: String, length: String, onClick: () -
 @Composable
 fun TvActions(content: @Composable RowScope.() -> Unit) {
     // scrolls sideways when the buttons don't fit (the remote's focus brings each one into view)
-    Row(androidx.compose.ui.Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+    // the scroll area reaches 8 dp past both sides, so the focused button's growth isn't cut off (1.0.11)
+    Row(androidx.compose.ui.Modifier.offset(x = (-8).dp).horizontalScroll(androidx.compose.foundation.rememberScrollState())
+        .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 

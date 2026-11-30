@@ -67,7 +67,6 @@ class DesktopStatus(BaseModel):
     books_root: str = Field("", description="Audiobooks' own folder (never inside the music folder)")
     quality: str
     preferred_format: str
-    cache_limit_gb: float
     offline: bool
     keep_awake: bool
     start_with_windows: bool
@@ -90,7 +89,6 @@ class DesktopChange(BaseModel):
     active_profile: str | None = None
     quality: Literal["auto", "high", "standard"] | None = None
     preferred_format: Literal["auto", "m4a", "opus"] | None = None
-    cache_limit_gb: float | None = Field(None, ge=0)
     offline: bool | None = None
     keep_awake: bool | None = None
     start_with_windows: bool | None = None
@@ -185,7 +183,7 @@ def _status() -> DesktopStatus:
         active_profile=s.active_profile, profiles=profiles,
         library_root=s.library_root, podcasts_root=s.podcasts_root or str(s.default_podcasts_root()),
         books_root=s.books_root or str(s.default_books_root()), quality=s.quality, preferred_format=s.preferred_format,
-        cache_limit_gb=s.cache_limit_gb, offline=s.offline, keep_awake=s.keep_awake, start_with_windows=winint.start_with_windows(),
+        offline=s.offline, keep_awake=s.keep_awake, start_with_windows=winint.start_with_windows(),
         server_port=s.server_port,
         addresses=[f"http://{a}:{s.server_port}" for a in bind_addresses(s) if not a.startswith("127.")],
         phone_users=users, people=people, setup_needed=setup_needed(s))

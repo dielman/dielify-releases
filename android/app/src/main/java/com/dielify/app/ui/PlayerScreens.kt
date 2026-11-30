@@ -308,6 +308,33 @@ fun NowPlayingScreen(vm: AppViewModel) {
     }
 }
 
+/** Settings: how much the phone keeps from streaming (Josh, 1 Dec 2026: was fixed at 500 MB). */
+@Composable
+private fun SongCacheSetting() {
+    val songs = androidx.compose.ui.platform.LocalContext.current.dielify.songCache
+    val scope = rememberCoroutineScope()
+    var size by remember { mutableStateOf(songs.sizeMb()) }
+    var used by remember { mutableStateOf(songs.cache.cacheSpace) }
+    Column {
+        Text("Kept from streaming", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${formatBytes(used)} of ${formatBytes(size * 1024L * 1024)}")
+        Text("Songs streamed from the PC stay on the phone, and the next 5 are fetched ahead, so short drops in reception " +
+            "don't stop the music. A smaller size lets go of the songs played longest ago.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.dielify.app.playback.SongCache.SIZES_MB.forEach { mb ->
+                androidx.compose.material3.FilterChip(selected = size == mb, onClick = {
+                    size = mb
+                    scope.launch {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { songs.setSizeMb(mb) }
+                        used = songs.cache.cacheSpace
+                    }
+                }, label = { Text(if (mb < 1024) "$mb MB" else "${mb / 1024} GB") })
+            }
+        }
+    }
+}
+
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val account by vm.account.collectAsStateWithLifecycle()
@@ -322,9 +349,7 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingsSection("Playback") {
                 LevelSetting()
                 EqSetting()
-                val cached = androidx.compose.ui.platform.LocalContext.current.dielify.songCache.cache.cacheSpace
-                Setting("Kept from streaming", "${formatBytes(cached)} of 500 MB. The next 5 songs are fetched ahead, " +
-                    "so short drops in reception don't stop the music.")
+                SongCacheSetting()
             }
             SettingsSection("On this phone") {
                 val songs by vm.savedSongs.collectAsStateWithLifecycle()

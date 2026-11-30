@@ -32,6 +32,8 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -97,6 +99,8 @@ sealed interface TvPage {
     data object Settings : TvPage
     data object NowPlaying : TvPage
     data object Jam : TvPage
+    data object Stats : TvPage       // 1.0.11
+    data object Downloads : TvPage   // 1.0.11
     data class Album(val id: Long, val name: String) : TvPage
     data class Artist(val id: Long, val name: String) : TvPage
     data class Playlist(val id: Long, val name: String) : TvPage
@@ -185,8 +189,8 @@ private fun TvMenu(nav: TvNav, playing: Boolean) {
     val first = remember { FocusRequester() }
     val root = nav.stack.first()
     Column(Modifier.width(176.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.35f)).padding(vertical = TvPadV, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, bottom = 18.dp)) {
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 8.dp, bottom = 12.dp)) {
             Icon(Icons.Filled.GraphicEq, null, tint = Accent, modifier = Modifier.size(24.dp))
             Spacer(Modifier.width(8.dp))
             Text("Dielify", style = MaterialTheme.typography.titleLarge)
@@ -197,10 +201,13 @@ private fun TvMenu(nav: TvNav, playing: Boolean) {
         MenuItem("Podcasts", Icons.Filled.Podcasts, root == TvPage.Podcasts) { nav.place(TvPage.Podcasts) }
         MenuItem("Books", Icons.AutoMirrored.Filled.MenuBook, root == TvPage.Books) { nav.place(TvPage.Books) }
         MenuItem("Search", Icons.Filled.Search, root == TvPage.Search) { nav.place(TvPage.Search) }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         if (playing) MenuItem("Now playing", Icons.Filled.GraphicEq, false) { nav.open(TvPage.NowPlaying) }
         MenuItem("Jam", Icons.Filled.Groups, root == TvPage.Jam) { nav.place(TvPage.Jam) }
         Spacer(Modifier.weight(1f))
+        // the tools, like the phone's ☰ menu and the PC's name menu (1.0.11)
+        MenuItem("Downloads", Icons.Filled.Download, root == TvPage.Downloads) { nav.place(TvPage.Downloads) }
+        MenuItem("Stats", Icons.Filled.Insights, root == TvPage.Stats) { nav.place(TvPage.Stats) }
         MenuItem("Settings", Icons.Filled.Settings, root == TvPage.Settings) { nav.place(TvPage.Settings) }
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
@@ -213,7 +220,7 @@ private fun MenuItem(label: String, icon: ImageVector, selected: Boolean, modifi
             focused -> Color.White
             selected -> Color.White.copy(alpha = 0.10f)
             else -> Color.Transparent
-        }).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        }).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             val fg = if (focused) Color.Black else if (selected) Color.White else Color.White.copy(alpha = 0.7f)
             Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
@@ -232,6 +239,8 @@ private fun TvPageContent(vm: AppViewModel, nav: TvNav) {
         TvPage.Search -> TvSearch(vm, nav)
         TvPage.Settings -> TvSettings(vm)
         TvPage.Jam -> TvJam(vm)
+        TvPage.Stats -> TvStats(vm, nav)
+        TvPage.Downloads -> TvDownloads(vm)
         TvPage.NowPlaying -> {}
         is TvPage.Album -> TvAlbum(vm, nav, p)
         is TvPage.Artist -> TvArtist(vm, nav, p)

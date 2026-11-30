@@ -32,7 +32,6 @@ class Settings:
     books_root: str = ""           # audiobooks (1.2): the same rule, "Dielify Audiobooks" beside the music folder
     quality: str = "auto"         # auto = best available (Premium: ~256k Opus)
     preferred_format: str = "auto"  # auto keeps whatever is best; never re-encodes
-    cache_limit_gb: float = 0.0    # 0 = unlimited (eviction arrives with the library)
     active_profile: str = "default"
     request_delay_s: float = 1.5   # keep traffic modest and human-like
     server_port: int = 4747
@@ -58,8 +57,6 @@ class Settings:
             raise ValueError(f"quality must be one of {QUALITIES}")
         if self.preferred_format not in FORMATS:
             raise ValueError(f"preferred_format must be one of {FORMATS}")
-        if self.cache_limit_gb < 0:
-            raise ValueError("cache_limit_gb cannot be negative")
         if self.request_delay_s < 0:
             raise ValueError("request_delay_s cannot be negative")
         if not 1024 <= self.server_port <= 65535:

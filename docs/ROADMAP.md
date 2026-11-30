@@ -485,7 +485,7 @@ Everything left over from earlier plans, except editing audiobooks on the phone 
 release at a time, as always. The version numbers carry on from 1.0.10 until 1.1.0 / 1.2.0 come out after the try-out
 (docs/TRYOUT-1.1-1.2.md).
 
-**1.0.11: small gaps**
+**1.0.11: small gaps** (built 1 Dec, not released)
 1. **Phone: choose how much to keep from streaming.** Settings > "Kept from streaming": 250 MB / 500 MB (as now) /
    1 GB / 2 GB / 5 GB. The cache's size is fixed when the cache is set up, so a new size takes effect the next time
    playback stops, or the next time the app starts. A smaller size drops the songs played longest ago. Songs kept on the phone

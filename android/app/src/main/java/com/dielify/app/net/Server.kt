@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,7 +56,11 @@ sealed interface Link {
  */
 class Server(private val context: Context, private val accounts: AccountStore) {
     @Volatile var account: Account? = accounts.load()
-        private set
+        private set(value) { field = value; if (value != null) nudge() }
+    private val _nudges = MutableStateFlow(0)
+    /** Goes up when it's worth trying the PC again at once: a sign-in, or a network came back (RemoteClient). */
+    val nudges: StateFlow<Int> = _nudges.asStateFlow()
+    private fun nudge() = _nudges.update { it + 1 }
     @Volatile private var base: HttpUrl? = null
     @Volatile private var learnedVia: HttpUrl? = null
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -83,7 +88,7 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     init {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = forgetAddress()
+            override fun onAvailable(network: Network) { forgetAddress(); nudge() }
             override fun onLost(network: Network) = forgetAddress()
         })
     }

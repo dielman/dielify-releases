@@ -332,8 +332,8 @@ def test_settings_read_and_change():
         h = login(c)
         s = c.get("/api/settings", headers=h).json()
         assert s["profile"] == "josh" and s["quality"] == "auto"
-        r = c.put("/api/settings", headers=h, json={"quality": "standard", "cache_limit_gb": 20})
-        assert r.json()["quality"] == "standard" and r.json()["cache_limit_gb"] == 20
+        r = c.put("/api/settings", headers=h, json={"quality": "standard", "cache_limit_gb": 20})   # an older app's field is ignored
+        assert r.json()["quality"] == "standard" and "cache_limit_gb" not in r.json()
         assert c.put("/api/settings", headers=h, json={"library_root": "C:/x"}).json()["library_root"] != "C:/x"
         assert c.put("/api/settings", headers=h, json={"quality": "ultra"}).status_code == 422
 

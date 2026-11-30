@@ -153,13 +153,11 @@ class SettingsView(BaseModel):
     library_root: str
     quality: str
     preferred_format: str
-    cache_limit_gb: float
 
 
 class SettingsChange(BaseModel):
     quality: Literal["auto", "high", "standard"] | None = None
     preferred_format: Literal["auto", "m4a", "opus"] | None = None
-    cache_limit_gb: float | None = Field(None, ge=0)
 
 
 class Track(BaseModel):
@@ -1977,7 +1975,7 @@ def library_artist_image(artist_id: int, size: int = Query(0, ge=0, le=3000),
 def _settings_view(s: Session) -> SettingsView:
     cfg = settings_mod.load()
     return SettingsView(profile=s.user.profile, library_root=cfg.library_root, quality=cfg.quality,
-                        preferred_format=cfg.preferred_format, cache_limit_gb=cfg.cache_limit_gb)
+                        preferred_format=cfg.preferred_format)
 
 
 @router.get("/settings", response_model=SettingsView, tags=["settings"])
@@ -1987,7 +1985,7 @@ def get_settings(s: Session = Depends(session)) -> SettingsView:
 
 @router.put("/settings", response_model=SettingsView, tags=["settings"])
 def put_settings(body: SettingsChange, s: Session = Depends(session)) -> SettingsView:
-    """Audio quality, format and cache limit. The music folder is changed on the PC only.
+    """Audio quality and format (the music is kept for good: no cache limit, Josh 1 Dec 2026). The music folder is changed on the PC only.
     Not from a kids account."""
     if s.kid:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Ask a parent to change this on the PC")
