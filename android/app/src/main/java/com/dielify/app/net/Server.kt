@@ -305,6 +305,56 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun podcast(id: String): PodShowPage = get("api/podcasts/$id")
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
     suspend fun podcastHome(): PodcastHome = get("api/podcasts/home")
+
+    // --- audiobooks (1.2) ---
+    suspend fun books(): BookShelf = get("api/books")
+    suspend fun book(id: String): BookPage = get("api/books/$id")
+    suspend fun bookSeries(name: String): SeriesPage = get("api/books/series?name=${enc(name)}")
+    suspend fun bookAuthor(name: String): AuthorPage = get("api/books/author?name=${enc(name)}")
+    suspend fun bookCollection(id: String): CollectionPage = get("api/books/collections/$id")
+    suspend fun bookPeople(): List<BookPerson> = get("api/books/people")
+    suspend fun bookProgress(id: String, body: BookProgressIn): BookProgressOut =
+        json.decodeFromString(send("PUT", "api/books/$id/progress", json.encodeToString(BookProgressIn.serializer(), body)))
+    suspend fun forgetBookProgress(id: String) { send("DELETE", "api/books/$id/progress") }
+    suspend fun addBookmark(id: String, positionS: Double, note: String): Bookmark =
+        json.decodeFromString(send("POST", "api/books/$id/bookmarks", json.encodeToString(BookmarkIn.serializer(), BookmarkIn(positionS, note))))
+    suspend fun removeBookmark(id: String, mark: Long) { send("DELETE", "api/books/$id/bookmarks/$mark") }
+    suspend fun setBookShelf(id: String, people: List<String>): BookPage =
+        json.decodeFromString(send("PUT", "api/books/$id/shelf", json.encodeToString(BookShelfIn.serializer(), BookShelfIn(people))))
+    suspend fun addToCollection(cid: String, bookId: String): CollectionPage =
+        json.decodeFromString(send("POST", "api/books/collections/$cid/books", json.encodeToString(CollectionBooks.serializer(), CollectionBooks(listOf(bookId)))))
+    suspend fun newCollection(name: String, bookId: String): CollectionPage =
+        json.decodeFromString(send("POST", "api/books/collections", json.encodeToString(CollectionIn.serializer(), CollectionIn(name, books = listOf(bookId)))))
+    suspend fun startBookImport(): BookImportStart =
+        json.decodeFromString(send("POST", "api/books/imports", "{}"))
+    suspend fun finishBookImport(id: String): BookImportDone =
+        json.decodeFromString(send("POST", "api/books/imports/$id/finish", "{}"))
+
+    /** Send one file of an import as the raw request body, streamed (books can be gigabytes). */
+    suspend fun uploadBookFile(importId: String, path: String, size: Long, open: () -> java.io.InputStream,
+                               progress: (Long) -> Unit) = call { base ->
+        val body = object : okhttp3.RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            override fun writeTo(sink: okio.BufferedSink) {
+                open().use { input ->
+                    val buf = ByteArray(1 shl 16)
+                    var sent = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        sink.write(buf, 0, n)
+                        sent += n
+                        progress(sent)
+                    }
+                }
+            }
+        }
+        Request.Builder().url(base.resolve("api/books/imports/$importId/files")!!.newBuilder()
+            .addQueryParameter("path", path).build()).put(body).build()
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8")
     suspend fun followShow(id: String, on: Boolean): PodShow =
         json.decodeFromString(send("PUT", "api/podcasts/$id/subscription", json.encodeToString(PodSubscription.serializer(), PodSubscription(on))))
     /** Follow any podcast by its RSS feed link (1.1 step 6). */

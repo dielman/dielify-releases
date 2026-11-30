@@ -58,6 +58,8 @@ class ContractTest {
         "SmartRule" to SmartRule.serializer(), "ApprovalDecision" to ApprovalDecision.serializer(),
         "Subscription" to PodSubscription.serializer(), "EpisodeDownload" to PodEpisodeDownload.serializer(), "RssLink" to PodRssLink.serializer(),
         "Progress" to PodProgress.serializer(),
+        "ProgressIn" to BookProgressIn.serializer(), "BookmarkIn" to BookmarkIn.serializer(), "ShelfIn" to BookShelfIn.serializer(),
+        "CollectionBooks" to CollectionBooks.serializer(), "CollectionIn" to CollectionIn.serializer(),
     )
 
     /** What the phone reads (decoded with Server.json: unknown fields ignored). */
@@ -92,6 +94,14 @@ class ContractTest {
         "Show" to PodShow.serializer(), "ShowList" to PodShowList.serializer(), "Episode" to PodEpisode.serializer(),
         "ShowPage" to PodShowPage.serializer(), "NewEpisode" to PodNewEpisode.serializer(),
         "NewEpisodes" to PodNewEpisodes.serializer(), "ProgressOut" to PodProgressOut.serializer(),
+        "PodcastHome" to PodcastHome.serializer(),
+        "SeriesRef" to SeriesRef.serializer(), "Chapter" to BookChapter.serializer(), "BookSummary" to BookSummary.serializer(),
+        "SeriesSummary" to SeriesSummary.serializer(), "ContinueSeries" to ContinueSeries.serializer(),
+        "CollectionSummary" to CollectionSummary.serializer(), "BookShelf" to BookShelf.serializer(),
+        "BookFile" to BookFile.serializer(), "Bookmark" to Bookmark.serializer(), "Person" to BookPerson.serializer(),
+        "BookPage" to BookPage.serializer(), "SeriesPage" to SeriesPage.serializer(), "AuthorPage" to AuthorPage.serializer(),
+        "CollectionPage" to CollectionPage.serializer(), "BookProgressOut" to BookProgressOut.serializer(),
+        "ImportStart" to BookImportStart.serializer(), "ImportDone" to BookImportDone.serializer(),
     )
 
     @Test fun everyPhoneTypeMatchesThePc() {

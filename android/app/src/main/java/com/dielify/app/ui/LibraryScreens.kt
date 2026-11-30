@@ -35,6 +35,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.OfflinePin
 import androidx.compose.material.icons.filled.Explore
@@ -113,6 +117,13 @@ fun Page(
     actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
+    // the tab screens have the ☰ menu (Josh 30 Nov: Downloads, Settings and the rest live there since the Books tab)
+    val drawer = androidx.compose.material3.rememberDrawerState(androidx.compose.material3.DrawerValue.Closed)
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.material3.ModalNavigationDrawer(
+        drawerState = drawer, gesturesEnabled = tabs && drawer.isOpen,
+        drawerContent = { if (tabs) MenuDrawer(vm) { scope.launch { drawer.close() } } },
+    ) {
     Scaffold(
         containerColor = Bg,
         topBar = {
@@ -124,7 +135,7 @@ fun Page(
                     navigationIcon = {
                         if (back) IconButton(onClick = { vm.back() }) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
-                        }
+                        } else if (tabs) MenuButton(vm) { scope.launch { drawer.open() } }
                     },
                     actions = { actions() },
                 )
@@ -140,6 +151,45 @@ fun Page(
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
         content = content,
     )
+    }
+}
+
+/** ☰ with a badge while downloads are running. */
+@Composable
+private fun MenuButton(vm: AppViewModel, open: () -> Unit) {
+    val active by vm.activeDownloads.collectAsStateWithLifecycle()
+    IconButton(onClick = open) {
+        if (active > 0) BadgedBox(badge = { Badge { Text(if (active > 999) "999+" else active.toString()) } }) {
+            Icon(Icons.Filled.Menu, "Menu")
+        } else Icon(Icons.Filled.Menu, "Menu")
+    }
+}
+
+/** The ☰ menu: Downloads, stats, notifications, Jam, Settings. */
+@Composable
+private fun MenuDrawer(vm: AppViewModel, close: () -> Unit) {
+    val active by vm.activeDownloads.collectAsStateWithLifecycle()
+    val unread by vm.unreadNotices.collectAsStateWithLifecycle()
+    val account by vm.account.collectAsStateWithLifecycle()
+    androidx.compose.material3.ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column(Modifier.padding(24.dp, 28.dp, 24.dp, 16.dp)) {
+            Text("Dielify", style = MaterialTheme.typography.headlineMedium)
+            account?.let { Text(it.profile, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        @Composable
+        fun item(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, badge: Int = 0, go: () -> Unit) =
+            androidx.compose.material3.NavigationDrawerItem(
+                icon = { Icon(icon, null) }, label = { Text(label) }, selected = false,
+                badge = { if (badge > 0) Badge { Text(if (badge > 999) "999+" else badge.toString()) } },
+                onClick = { close(); go() }, modifier = Modifier.padding(horizontal = 12.dp),
+            )
+        item(Icons.Filled.Download, "Downloads", active) { vm.open(Screen.DownloadsPage) }
+        item(Icons.Filled.Insights, "Your stats") { vm.open(Screen.StatsPage) }
+        item(Icons.Filled.Notifications, "Notifications", unread) { vm.open(Screen.NotificationsPage) }
+        item(Icons.Filled.Groups, "Jam") { vm.open(Screen.JamPage) }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        item(Icons.Filled.Settings, "Settings") { vm.open(Screen.Settings) }
+    }
 }
 
 val LocalSnackbar = staticCompositionLocalOf { SnackbarHostState() }
@@ -160,13 +210,9 @@ private fun TabBar(vm: AppViewModel) {
                         Tab.Discover -> Icons.Filled.Explore
                         Tab.Podcasts -> Icons.Filled.Podcasts
                         Tab.Search -> Icons.Filled.Search
-                        Tab.Downloads -> Icons.Filled.Download
+                        Tab.Books -> Icons.AutoMirrored.Filled.MenuBook
                     }
-                    if (t == Tab.Downloads && active > 0) {
-                        BadgedBox(badge = { Badge { Text(if (active > 999) "999+" else active.toString()) } }) {
-                            Icon(icon, null)
-                        }
-                    } else Icon(icon, null)
+                    Icon(icon, null)
                 },
             )
         }
@@ -178,9 +224,7 @@ fun TopActions(vm: AppViewModel) {
     LinkLabel(vm)
     CastButton()
     JamButton(vm)
-    NoticeBell(vm)
-    IconButton(onClick = { vm.open(Screen.StatsPage) }) { Icon(Icons.Filled.Insights, "Your stats") }
-    IconButton(onClick = { vm.open(Screen.Settings) }) { Icon(Icons.Filled.Settings, "Settings") }
+    NoticeBell(vm)   // stats, Settings and Downloads are in the ☰ menu
 }
 
 @Composable

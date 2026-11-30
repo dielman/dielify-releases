@@ -114,6 +114,7 @@ fun App(vm: AppViewModel) {
     ImportLinkDialog(vm)
     DevicePicker(vm)
     UpNextSheet(vm)
+    BookmarkDialog(vm)
     CompositionLocalProvider(LocalSnackbar provides snackbar) { Box(Modifier.fillMaxSize()) {
         androidx.compose.animation.AnimatedContent(
             targetState = stack.size to stack.last(),
@@ -150,6 +151,11 @@ fun App(vm: AppViewModel) {
             is Screen.EpisodePage -> EpisodeScreen(vm, screen)
             is Screen.PodcastShows -> PodcastShowsScreen(vm)
             is Screen.PodcastOnPhone -> PodcastOnPhoneScreen(vm)
+            is Screen.BookPage -> BookScreen(vm, screen)
+            is Screen.BookSeriesPage -> BookSeriesScreen(vm, screen)
+            is Screen.BookAuthorPage -> BookAuthorScreen(vm, screen)
+            is Screen.BookCollectionPage -> BookCollectionScreen(vm, screen)
+            Screen.DownloadsPage -> DownloadsScreen(vm, asPage = true)
         } }
         }
     } }

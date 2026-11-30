@@ -30,6 +30,7 @@ class ArtProvider : ContentProvider() {
         val seg = uri.pathSegments
         val kind = seg.getOrNull(0)
         if (seg.size == 2 && kind == "web") return open(web(ctx, seg[1]))
+        if (seg.size == 2 && kind == "book") return open(book(ctx, seg[1]))
         val id = seg.getOrNull(1)?.toLongOrNull()
         if (seg.size != 2 || id == null || kind !in setOf("track", "album", "playlist", "artist")) throw FileNotFoundException(uri.toString())
 
@@ -58,6 +59,26 @@ class ArtProvider : ContentProvider() {
     }
 
     private fun open(f: File) = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
+
+    /** An audiobook's cover: the phone's copy of a kept book, else fetched once from the PC. */
+    private fun book(ctx: android.content.Context, id: String): File {
+        if (!Regex("^[A-Za-z0-9_-]{1,40}$").matches(id)) throw FileNotFoundException("bad book")
+        com.dielify.app.saved.BookStore.coverFile(id)?.let { return it }
+        val cached = File(ctx.cacheDir, "art/book-$id.jpg")
+        if (!cached.exists()) {
+            cached.parentFile?.mkdirs()
+            val tmp = File(cached.path + ".part")
+            try {
+                runBlocking { ctx.dielify.server.ensureConnected() }
+                ctx.dielify.server.fetchTo("/api/books/$id/cover", tmp)
+                tmp.renameTo(cached)
+            } catch (e: Exception) {
+                tmp.delete()
+                throw FileNotFoundException("No cover: ${e.message}")
+            }
+        }
+        return cached
+    }
 
     /** A YouTube picture (album / playlist / song thumbnails), fetched once into the cache. */
     private fun web(ctx: android.content.Context, encoded: String): File {
@@ -97,6 +118,7 @@ class ArtProvider : ContentProvider() {
         fun albumArt(id: Long): Uri = Uri.parse("content://$AUTHORITY/album/$id")
         fun playlistArt(id: Long): Uri = Uri.parse("content://$AUTHORITY/playlist/$id")
         fun artistArt(id: Long): Uri = Uri.parse("content://$AUTHORITY/artist/$id")
+        fun bookArt(id: String): Uri = Uri.parse("content://$AUTHORITY/book/$id")
         /** The car only loads content:// pictures: YouTube's https thumbnails go through here. */
         fun webArt(url: String): Uri = Uri.parse("content://$AUTHORITY/web/" +
             android.util.Base64.encodeToString(url.toByteArray(), android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP))

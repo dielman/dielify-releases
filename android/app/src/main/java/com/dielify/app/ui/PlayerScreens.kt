@@ -112,7 +112,11 @@ fun MiniPlayer(vm: AppViewModel) {
                     .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (p.trackId == null && p.artUrl != null) Thumb(p.artUrl, 44.dp) else Cover(vm, coverPath(p.trackId), 44.dp, pixels = 150)
+                when {
+                    p.bookId != null -> BookArt(p.artUrl, p.title, null, 44.dp)
+                    p.trackId == null && p.artUrl != null -> Thumb(p.artUrl, 44.dp)
+                    else -> Cover(vm, coverPath(p.trackId), 44.dp, pixels = 150)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(p.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
@@ -206,7 +210,13 @@ fun NowPlayingScreen(vm: AppViewModel) {
                             ) { _, d -> dragX += d }
                         }
                         .shadow(32.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)),
-                ) { if (p.trackId == null && p.artUrl != null) Thumb(p.artUrl, side) else Cover(vm, coverPath(p.trackId), side, pixels = 900) }
+                ) {
+                    when {
+                        p.bookId != null -> BookArt(p.artUrl, p.title, p.artist.ifBlank { null }, side)
+                        p.trackId == null && p.artUrl != null -> Thumb(p.artUrl, side)
+                        else -> Cover(vm, coverPath(p.trackId), side, pixels = 900)
+                    }
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -224,6 +234,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 }
                 if (!p.episode) SongThumbs(vm)  // podcasts aren't music: no thumbs
             }
+            if (p.bookId != null) { Spacer(Modifier.height(8.dp)); BookNowPlaying(vm) }
             if (p.episode) { Spacer(Modifier.height(8.dp)); EpisodeControls(vm) }
             p.error?.let {
                 Spacer(Modifier.height(8.dp))

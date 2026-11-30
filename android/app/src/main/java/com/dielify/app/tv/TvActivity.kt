@@ -100,6 +100,7 @@ sealed interface TvPage {
     data class YtPlaylist(val id: String, val name: String) : TvPage
     data class YtArtist(val id: String, val name: String) : TvPage  // a YouTube Music artist (21 Nov)
     data class Podcast(val id: String, val name: String) : TvPage  // a podcast show (1.1)
+    data class Book(val id: String, val name: String) : TvPage     // an audiobook (1.2)
 }
 
 /** The TV's own little navigation: a stack of pages, Back pops. */
@@ -228,6 +229,7 @@ private fun TvPageContent(vm: AppViewModel, nav: TvNav) {
         is TvPage.YtAlbum -> TvYtCollection(vm, nav, p.name) { vm.server.ytAlbum(p.id) }
         is TvPage.YtPlaylist -> TvYtCollection(vm, nav, p.name) { vm.server.ytPlaylist(p.id) }
         is TvPage.Podcast -> TvPodcast(vm, nav, p)
+        is TvPage.Book -> TvBook(vm, nav, p)
         is TvPage.YtArtist -> TvYtArtist(vm, nav, p)
     }
 }

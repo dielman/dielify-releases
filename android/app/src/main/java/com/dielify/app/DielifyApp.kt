@@ -49,6 +49,7 @@ class DielifyApp : Application(), SingletonImageLoader.Factory {
         server = Server(this, accounts)
         saved = SavedSongs(this)
         com.dielify.app.saved.EpisodeStore.init(this)  // podcast episodes kept on the phone
+        com.dielify.app.saved.BookStore.init(this)     // audiobooks kept on the phone (1.2)
         updater = AppUpdater(this, server)
         plays = PlayReporter(this, server)
         if (keep.enabled) keep.schedule()

@@ -51,6 +51,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     from .playlists import Playlists
     from .releases import ReleaseWatcher
     from .subsonic_api import router as subsonic_router
+    from . import subsonic_books
+    subsonic_books.install()  # audiobooks as their own library in Subsonic apps (1.2 step 3)
 
     queue = queue or DownloadQueue()
     playlists = Playlists(youtube.call, queue)

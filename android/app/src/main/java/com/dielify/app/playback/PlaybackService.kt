@@ -87,6 +87,36 @@ object MediaItems {
     /** Spoken word: podcast episodes and audiobooks. */
     fun isSpoken(item: MediaItem?) = isEpisode(item) || isBook(item)
     fun bookUri(bookId: String, part: Int) = mediaUri("/api/books/$bookId/files/$part/stream")
+    const val BOOK_OFFSET = "book_offset"      // where this file starts in the whole book (seconds)
+    const val BOOK_LENGTH = "book_length"      // the whole book's length (seconds)
+    const val BOOK_CHAPTERS = "book_chapters"  // chaptersText(): one "<start> TAB <title>" line per chapter
+    const val BOOK_TITLE = "book_title"
+    fun bookId(item: MediaItem?): String? = bookPart(item)?.first
+    fun bookOffset(item: MediaItem?): Double = item?.mediaMetadata?.extras?.getDouble(BOOK_OFFSET, 0.0) ?: 0.0
+    fun bookLength(item: MediaItem?): Double = item?.mediaMetadata?.extras?.getDouble(BOOK_LENGTH, 0.0) ?: 0.0
+    fun chapters(item: MediaItem?): List<com.dielify.app.net.BookChapter> =
+        com.dielify.app.net.chaptersFrom(item?.mediaMetadata?.extras?.getString(BOOK_CHAPTERS))
+
+    /** Every file of a book as player items (a book is one long story; chapters ride along for the screens). */
+    fun fromBook(p: com.dielify.app.net.BookPage): List<MediaItem> {
+        val b = p.book
+        val chapters = com.dielify.app.net.chaptersText(p.chapters)
+        return p.files.map { f ->
+            MediaItem.Builder().setMediaId("$BOOK_PREFIX${b.id}:${f.idx}").setUri(bookUri(b.id, f.idx))
+                .setMediaMetadata(MediaMetadata.Builder()
+                    .setTitle(b.title).setArtist(b.authors.joinToString(", ").ifEmpty { null })
+                    .setAlbumTitle(if (b.narrators.isEmpty()) null else "Read by " + b.narrators.joinToString(", "))
+                    .setDurationMs((f.durationS * 1000).toLong())
+                    .setArtworkUri(if (b.coverUrl != null) ArtProvider.bookArt(b.id) else null)
+                    .setExtras(android.os.Bundle().apply {
+                        putDouble(BOOK_OFFSET, f.startS); putDouble(BOOK_LENGTH, b.durationS)
+                        putString(BOOK_CHAPTERS, chapters); putString(BOOK_TITLE, b.title)
+                    })
+                    .setIsPlayable(true).setIsBrowsable(false)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER).build())
+                .build()
+        }
+    }
     private fun bookPart(item: MediaItem?): Pair<String, Int>? = item?.mediaId?.takeIf { it.startsWith(BOOK_PREFIX) }
         ?.removePrefix(BOOK_PREFIX)?.split(":")?.takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: 0) }
     fun episodeId(item: MediaItem?): String? = item?.mediaId?.takeIf { it.startsWith(EP_PREFIX) }?.removePrefix(EP_PREFIX)
@@ -164,10 +194,12 @@ object MediaItems {
 
     /** The phone's own copy of a song or its cover, if it has been saved. */
     private val episodePath = Regex("^/api/podcasts/episodes/([A-Za-z0-9_-]+)/stream$")
+    private val bookPath = Regex("^/api/books/([A-Za-z0-9_-]+)/files/(\\d+)/stream$")
 
     fun localFile(uri: Uri, saved: SavedSongs): java.io.File? {
         if (uri.scheme != Server.MEDIA_SCHEME) return null
         episodePath.find(uri.path ?: return null)?.let { return com.dielify.app.saved.EpisodeStore.file(it.groupValues[1]) }
+        bookPath.find(uri.path ?: return null)?.let { return com.dielify.app.saved.BookStore.file(it.groupValues[1], it.groupValues[2].toInt()) }
         val m = pathPattern.find(uri.path ?: return null) ?: return null
         val id = m.groupValues[1].toLong()
         return if (m.groupValues[2] == "stream") saved.audioFile(id) else saved.coverFile(id)
@@ -182,6 +214,7 @@ object MediaItems {
             return MediaItem.Builder().setMediaId("$BOOK_PREFIX${s.bookId}:$part").setUri(bookUri(s.bookId, part))
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(s.title).setArtist(s.artist).setAlbumTitle(s.album)
                     .setDurationMs(s.durationS?.let { it * 1000L }).setIsPlayable(true).setIsBrowsable(false)
+                    .setArtworkUri(ArtProvider.bookArt(s.bookId))
                     .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER).build())
                 .build()
         }
@@ -535,7 +568,7 @@ class PlaybackService : MediaLibraryService() {
     private var episodeTicker: kotlinx.coroutines.Job? = null
 
     private fun applyEpisodeSettings(player: ExoPlayer) {
-        val ep = MediaItems.isEpisode(player.currentMediaItem)
+        val ep = MediaItems.isSpoken(player.currentMediaItem)   // podcasts and audiobooks share speed + silences
         val prefs = dielify.levelPrefs
         player.setPlaybackSpeed(if (ep) prefs.getFloat(POD_SPEED, 1f) else 1f)
         player.skipSilenceEnabled = ep && prefs.getBoolean(POD_SKIP_SILENCE, false)
@@ -550,6 +583,35 @@ class PlaybackService : MediaLibraryService() {
         scope.launch { runCatching { dielify.server.episodeProgress(id, pos, dur, if (ended) true else null) } }
     }
 
+    // --- audiobooks (1.2 step 3): your place in the whole book + real listening time for the stats ------------
+    private var bookHeardMs = 0L          // listened since the last save (wall time while playing)
+    private var bookPlayingSince = 0L
+
+    private fun bookListened(player: Player): Double {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (bookPlayingSince > 0) bookHeardMs += now - bookPlayingSince
+        bookPlayingSince = if (player.isPlaying && MediaItems.isBook(player.currentMediaItem)) now else 0L
+        return (bookHeardMs / 1000.0).also { bookHeardMs = 0 }
+    }
+
+    private fun saveBook(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false) {
+        val id = MediaItems.bookId(item) ?: return
+        val offset = MediaItems.bookOffset(item)
+        val here = item == player.currentMediaItem
+        val fileLen = (if (here) player.duration.takeIf { it > 0 } else null) ?: item?.mediaMetadata?.durationMs ?: 0L
+        val pos = offset + (if (ended || !here) fileLen else player.currentPosition) / 1000.0
+        val length = item?.mediaMetadata?.extras?.getDouble(MediaItems.BOOK_LENGTH, 0.0) ?: 0.0
+        // the last file heard to the end = the book is finished (the PC also works it out from the place)
+        val finished = if (ended && length > 0 && pos >= length - 30) true else null
+        val heard = minOf(bookListened(player), 600.0)
+        val device = android.provider.Settings.Global.getString(contentResolver, "device_name") ?: android.os.Build.MODEL
+        scope.launch {
+            runCatching {
+                dielify.server.bookProgress(id, com.dielify.app.net.BookProgressIn(maxOf(0.0, pos), finished, heard, device.take(60)))
+            }
+        }
+    }
+
     private fun startEpisodes(player: ExoPlayer) {
         dielify.levelPrefs.registerOnSharedPreferenceChangeListener { _, key ->
             if (key == POD_SPEED || key == POD_SKIP_SILENCE) applyEpisodeSettings(player)
@@ -560,21 +622,24 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
                 // finished an episode and moved on by itself: heard to the end
-                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItem != new.mediaItem)
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItem != new.mediaItem) {
                     saveEpisode(player, old.mediaItem, ended = true)
-                else if (old.mediaItem != new.mediaItem) saveEpisode(player, old.mediaItem)
+                    saveBook(player, old.mediaItem, ended = true)
+                } else if (old.mediaItem != new.mediaItem) { saveEpisode(player, old.mediaItem); saveBook(player, old.mediaItem) }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (!isPlaying && player.playbackState != Player.STATE_ENDED) saveEpisode(player)
+                if (isPlaying && MediaItems.isBook(player.currentMediaItem)) bookListened(player)  // starts the clock
+                if (!isPlaying && player.playbackState != Player.STATE_ENDED) { saveEpisode(player); saveBook(player) }
             }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_ENDED) saveEpisode(player, ended = true)
+                if (state == Player.STATE_ENDED) { saveEpisode(player, ended = true); saveBook(player, ended = true) }
             }
         })
         episodeTicker = scope.launch {
             while (true) {
                 kotlinx.coroutines.delay(10_000)
                 if (player.isPlaying && MediaItems.isEpisode(player.currentMediaItem)) saveEpisode(player)
+                if (player.isPlaying && MediaItems.isBook(player.currentMediaItem)) saveBook(player)
             }
         }
     }
@@ -772,6 +837,21 @@ class PlaybackService : MediaLibraryService() {
                     .build()
             ).build()
 
+    /** An audiobook in the car: one tile that plays the whole book from your place (any device's). */
+    private fun bookNode(b: com.dielify.app.net.BookSummary, group: String? = null): MediaItem = MediaItem.Builder()
+        .setMediaId(CAR_BOOK + b.id)
+        .setMediaMetadata(
+            MediaMetadata.Builder().setTitle(b.title)
+                .setSubtitle(listOfNotNull(b.authors.joinToString(", ").ifEmpty { null },
+                    when { b.finished -> "Finished"; b.started -> com.dielify.app.ui.minutesLong(maxOf(60.0, b.leftS)) + " left"; else -> null })
+                    .joinToString(" · "))
+                .setIsBrowsable(false).setIsPlayable(true)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_AUDIO_BOOK)
+                .setArtworkUri(if (b.coverUrl != null) ArtProvider.bookArt(b.id) else null)
+                .setExtras(style(single = grid, group = group))
+                .build()
+        ).build()
+
     /** Where to start each episode listed in the car (where you stopped it, on any device). */
     private val episodeStart = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -865,13 +945,31 @@ class PlaybackService : MediaLibraryService() {
         val saved = dielify.saved
         fun <T> safe(block: suspend () -> T): suspend () -> T? = { runCatching { block() }.getOrNull() }
         return when {
-            // Android Auto shows at most 4 tabs: Podcasts (1.1) took the place of "On this phone", now in Library
+            // Android Auto shows at most 4 tabs (Josh 30 Nov: Home, Music, Books, Podcasts; each its own layout inside)
             parentId == ROOT -> listOf(
                 folder(HOME, "Home"),
-                folder(LIBRARY, "Library", children = list),
-                folder(PLAYLISTS, "Playlists"),
+                folder(LIBRARY, "Music", children = list),
+                folder(BOOKS, "Books"),
                 folder(PODCASTS, "Podcasts", children = list),
             )
+            parentId == BOOKS -> runCatching {
+                val s = server.books()
+                buildList {
+                    s.continueListening.forEach { add(bookNode(it, "Continue listening")) }
+                    s.continueSeries.forEach { add(bookNode(it.book, "Next in your series")) }
+                    s.series.forEach { x ->
+                        add(folder(BOOK_SERIES + x.name, x.name, art = x.coverUrl?.let { u -> Regex("/api/books/([^/]+)/cover").find(u)?.groupValues?.get(1) }
+                            ?.let(ArtProvider::bookArt), group = "Series"))
+                    }
+                    s.books.filter { b -> s.series.none { x -> b.series.any { it.name == x.name } } }.forEach { add(bookNode(it, "Books")) }
+                }
+            }.getOrElse {
+                // no connection: the books kept on this phone
+                com.dielify.app.saved.BookStore.kept.value.values.mapNotNull { k -> com.dielify.app.saved.BookStore.page(k.id)?.let { bookNode(it.book, "On this phone") } }
+            }
+            parentId.startsWith(BOOK_SERIES) -> runCatching {
+                server.bookSeries(parentId.removePrefix(BOOK_SERIES)).books.map { bookNode(it) }
+            }.getOrDefault(emptyList())
             parentId == PODCASTS -> coroutineScope {
                 val fresh = async { safe { server.newEpisodes().episodes }() }
                 val shows = async { safe { server.podcasts().shows }() }
@@ -901,10 +999,11 @@ class PlaybackService : MediaLibraryService() {
                     forYou.await()?.moreLike?.take(10)?.forEach { add(ytItem(it, "More like your top songs")) }
                 }
             }
-            parentId == LIBRARY -> listOf(
+            parentId == LIBRARY -> listOf(   // the Music tab
                 folder(RECENT, "Recently added"),
                 folder(ALBUMS, "Albums"),
                 folder(ARTISTS, "Artists", children = list),
+                folder(PLAYLISTS, "Playlists"),
                 folder(PHONE, "On this phone"),
             )
             parentId == RECENT -> runCatching { server.recentAlbums().take(100).map { albumItem(it) } }.getOrDefault(emptyList())
@@ -1148,6 +1247,16 @@ class PlaybackService : MediaLibraryService() {
                 val songs = search(spoken).filter { it.mediaMetadata.isPlayable == true }
                 MediaSession.MediaItemsWithStartPosition(songs.map { MediaItems.restore(it) }, 0, 0L)
             }
+            // An audiobook tile: the whole book, from your place
+            if (mediaItems.size == 1 && mediaItems[0].mediaId.startsWith(CAR_BOOK)) return later {
+                val id = mediaItems[0].mediaId.removePrefix(CAR_BOOK)
+                val page = runCatching { dielify.server.book(id) }.getOrNull() ?: com.dielify.app.saved.BookStore.page(id)
+                    ?: throw IllegalStateException("Book not reachable")
+                val at = if (page.book.finished) 0.0 else page.book.positionS
+                val idx = page.files.indexOfLast { it.startS <= at + 0.01 }.coerceAtLeast(0)
+                MediaSession.MediaItemsWithStartPosition(MediaItems.fromBook(page), idx,
+                    ((at - (page.files.getOrNull(idx)?.startS ?: 0.0)) * 1000).toLong().coerceAtLeast(0))
+            }
             // A "play the whole list" tile (Made for right now)
             if (mediaItems.size == 1) collections[mediaItems[0].mediaId]?.let { all ->
                 return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(all.map { MediaItems.restore(it) }, 0, 0L))
@@ -1272,6 +1381,9 @@ class PlaybackService : MediaLibraryService() {
         const val PHONE_ALBUM = "phone-album:"
         const val PODCASTS = "podcasts"
         const val POD_SHOW = "pod-show:"
+        const val BOOKS = "books"
+        const val BOOK_SERIES = "book-series:"
+        const val CAR_BOOK = "car-book:"
         val SHUFFLE_COMMAND = androidx.media3.session.SessionCommand("com.dielify.SHUFFLE", android.os.Bundle.EMPTY)
         val REPEAT_COMMAND = androidx.media3.session.SessionCommand("com.dielify.REPEAT", android.os.Bundle.EMPTY)
         const val NOT_RATED_EPISODE = Int.MIN_VALUE  // currentRating() for a podcast episode (no thumbs)

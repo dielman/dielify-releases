@@ -115,10 +115,16 @@ def type_into(label: str, text: str) -> None:
 def to_tabs() -> None:
     """Back until the bottom tabs show (pages like an album hide them)."""
     for _ in range(6):
-        if any(n["text"] == "Downloads" or n["desc"] == "Downloads" for n in screen()):
+        if any(n["text"] == "Books" or n["desc"] == "Books" for n in screen()):  # the tab bar (Books since 1.2)
             return
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(0.8)
+
+
+def open_downloads() -> None:
+    """Downloads is in the ☰ menu since the Books tab took its place (Josh, 30 Nov)."""
+    tap("Menu")
+    tap("Downloads", last=True)
 
 
 def media_state() -> str:
@@ -254,7 +260,7 @@ def run() -> list[tuple[str, bool, str]]:
         def parent_allows():
             kid_key = make_kid_request(key)
             to_tabs()
-            tap("Downloads", last=True)
+            open_downloads()
             find("Waiting for your OK", timeout=20)
             tap("Allow", last=True)
             for _ in range(15):
@@ -268,7 +274,7 @@ def run() -> list[tuple[str, bool, str]]:
         def cancel_all():
             waiting = pc_queue(key)
             to_tabs()
-            tap("Downloads", last=True)
+            open_downloads()
             tap("Cancel all", timeout=20)
             find("Cancel all downloads?")
             tap("Cancel all", last=True)  # the dialog's button
@@ -325,7 +331,14 @@ def run() -> list[tuple[str, bool, str]]:
             adb("shell", "am", "force-stop", APP)
             time.sleep(1)
             adb("shell", "am", "start", "-n", f"{APP}/com.dielify.app.ui.MainActivity")
-            find("Paper Satellites", timeout=30)  # the mini player shows the last song again
+            # the mini player shows what played last again (the song, or the podcast flow's episode if it ran first)
+            for _ in range(30):
+                shown = {x["text"] for x in screen()}
+                if shown & {"Paper Satellites", "Episode 12: Drum machines"}:
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError("the mini player didn't show what played last")
             # Android ends the app in the background (not force-stop: that blocks every broadcast, headset
             # buttons included, until the app is opened by hand)
             adb("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -390,6 +403,39 @@ def run() -> list[tuple[str, bool, str]]:
             finally:
                 fake.close()
         step("Play on: an episode stays an episode on the other device", episode_moves_between_devices)
+
+        def books_on_phone():
+            """Audiobooks (1.2 step 3): the Books tab, a book page, play it; your place reaches the PC."""
+            to_tabs()
+            tap("Books", last=True)
+            for _ in range(8):
+                if any(n["text"] == "Project Hail Mary" for n in screen()):
+                    break
+                adb("shell", "input", "swipe", "540", "1700", "540", "900", "400")
+                time.sleep(0.8)
+            tap("Project Hail Mary")
+            find("Chapters", timeout=20)
+            shown = {n["text"] or n["desc"] for n in screen()}
+            tap(next(b for b in ("Resume", "Play", "Listen again") if b in shown))
+            for _ in range(20):
+                if media_state() == "PLAYING":
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError(f"the book didn't play (media session: {media_state()})")
+            time.sleep(5)
+            adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+            time.sleep(2)
+            shelf = api(key, "/api/books")
+            b = next(x for x in shelf["books"] if x["title"] == "Project Hail Mary")
+            if b["position_s"] < 2:
+                raise AssertionError(f"the place in the book wasn't saved ({b['position_s']})")
+            stats = api(key, "/api/books/stats")
+            if stats["today_s"] <= 0:
+                raise AssertionError("no listening time reached the book stats")
+            to_tabs()
+            return f"(played and paused at {b['position_s']:.0f} s, saved on the PC; {stats['today_s']:.0f} s in today's stats)"
+        step("Books: play a book, place + listening time saved", books_on_phone)
     finally:
         pc.kill()
         adb("shell", "am", "force-stop", APP, check=False)

@@ -116,6 +116,7 @@ private class HomeData(
     val youtube: List<com.dielify.app.net.Shelf>,
     val newEpisodes: List<com.dielify.app.net.PodNewEpisode> = emptyList(),
     val shows: List<com.dielify.app.net.PodShow> = emptyList(),
+    val books: com.dielify.app.net.BookShelf? = null,
 )
 
 @Composable
@@ -130,8 +131,9 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             val yt = async { runCatching { vm.server.home().shelves }.getOrDefault(emptyList()) }
             val episodes = async { runCatching { vm.server.newEpisodes().episodes }.getOrDefault(emptyList()) }
             val shows = async { runCatching { vm.server.podcasts().shows }.getOrDefault(emptyList()) }
+            val books = async { runCatching { vm.server.books() }.getOrNull() }
             HomeData(forYou.await(), mixes.await(), newFor.await(), recent.await(),
-                lists.await().filter { it.kind == "user" }, yt.await(), episodes.await(), shows.await())
+                lists.await().filter { it.kind == "user" }, yt.await(), episodes.await(), shows.await(), books.await())
         }
     }) { d ->
         LazyColumn(contentPadding = PaddingValues(top = TvPadV, bottom = TvPadV * 2)) {
@@ -169,6 +171,12 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             item { TvShelf("Recently added", d.recent, { it.id }) { AlbumCard(vm, nav, it) } }
             item { TvShelf("More like your top songs", d.forYou?.moreLike.orEmpty(), { it.id }) { ItemCard(nav, vm, it) } }
             item { TvShelf("Your playlists", d.playlists, { it.id }) { PlaylistCard(vm, nav, it) } }
+            // audiobooks (1.2 step 3): carry on, then the next in your series, then every book
+            d.books?.let { s ->
+                item { TvShelf("Continue listening", s.continueListening, { "b" + it.id }) { b -> BookCard(nav, b) } }
+                item { TvShelf("Next in your series", s.continueSeries.map { it.book }, { "n" + it.id }) { b -> BookCard(nav, b) } }
+                item { TvShelf("Your audiobooks", s.books, { "a" + it.id }) { b -> BookCard(nav, b) } }
+            }
             // podcasts (1.1): your new episodes, then your shows
             item { TvShelf("New episodes", d.newEpisodes, { it.episode.id }) { n ->
                 TvCard(n.episode.title, n.show.title, onClick = { nav.playAnd { vm.playEpisodes(listOf(n.episode to n.show), 0) } }) {
@@ -493,6 +501,57 @@ private fun Line(label: String, value: String) {
     }
 }
 
+
+@Composable
+private fun BookCard(nav: TvNav, b: com.dielify.app.net.BookSummary) {
+    val left = when { b.finished -> "Finished"; b.started -> com.dielify.app.ui.minutesLong(maxOf(60.0, b.leftS)) + " left"; else -> null }
+    TvCard(b.title, listOfNotNull(b.authors.firstOrNull(), left).joinToString(" · "), onClick = { nav.open(TvPage.Book(b.id, b.title)) }) {
+        Thumb(if (b.coverUrl != null) com.dielify.app.playback.ArtProvider.bookArt(b.id).toString() else null, null, modifier = Modifier.fillMaxSize())
+    }
+}
+
+/** An audiobook on the TV (1.2 step 3): Resume / Play, Play series, or any chapter. Your place is the same everywhere. */
+@Composable
+fun TvBook(vm: AppViewModel, nav: TvNav, p: TvPage.Book) {
+    TvLoaded("book:${p.id}", { vm.server.book(p.id) }) { d ->
+        val b = d.book
+        val sub = listOfNotNull(b.authors.joinToString(", ").ifEmpty { null },
+            b.narrators.takeIf { it.isNotEmpty() }?.let { "read by " + it.joinToString(", ") },
+            com.dielify.app.ui.minutesLong(b.durationS),
+            if (b.finished) "Finished" else if (b.started) com.dielify.app.ui.minutesLong(maxOf(60.0, b.leftS)) + " left" else null).joinToString(" · ")
+        LazyColumn(contentPadding = PaddingValues(bottom = TvPadV * 2)) {
+            item {
+                TvHeader(b.title, sub, null, {
+                    Thumb(if (b.coverUrl != null) com.dielify.app.playback.ArtProvider.bookArt(b.id).toString() else null, null, modifier = Modifier.fillMaxSize())
+                }) {
+                    TvActions {
+                        FocusFirst { m ->
+                            TvButton(if (b.started) "Resume" else "Play", Icons.Filled.PlayArrow, m, primary = true) { nav.playAnd { vm.playBook(d) } }
+                        }
+                        b.series.firstOrNull()?.let { s ->
+                            TvButton("Play series", Icons.Filled.PlayArrow) {
+                                nav.playAnd {
+                                    vm.viewModelScopeLaunch {
+                                        runCatching { vm.server.bookSeries(s.name) }.getOrNull()?.let { ser -> vm.playBooks(ser.books.map { it.id }, "the ${ser.name} series") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            d.description?.takeIf { it.isNotBlank() }?.let { item {
+                Text(it, Modifier.padding(horizontal = TvPadH, vertical = 8.dp), maxLines = 4, style = MaterialTheme.typography.bodyMedium)
+            } }
+            itemsIndexed(d.chapters, key = { i, _ -> "ch$i" }) { i, c ->
+                val end = d.chapters.getOrNull(i + 1)?.startS ?: b.durationS
+                TvSongRow(i + 1, c.title.ifBlank { "Chapter ${i + 1}" }, "", com.dielify.app.ui.minutesLong(end - c.startS)) {
+                    nav.playAnd { vm.playBook(d, c.startS) }
+                }
+            }
+        }
+    }
+}
 
 /** A podcast show on the TV (1.1): play from the first one you haven't heard, or any episode. */
 @Composable

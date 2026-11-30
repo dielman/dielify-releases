@@ -31,7 +31,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class Tab(val label: String) { Library("Library"), Discover("Discover"), Podcasts("Podcasts"), Search("Search"), Downloads("Downloads") }
+// Josh 30 Nov: Books took the Downloads tab's place; Downloads lives in the menu (Screen.DownloadsPage) with Settings
+enum class Tab(val label: String) { Library("Library"), Discover("Discover"), Podcasts("Podcasts"), Search("Search"), Books("Books") }
 
 sealed interface Screen {
     data object Library : Screen    // the tabs (Library / Discover / Search / Downloads)
@@ -53,6 +54,11 @@ sealed interface Screen {
     data class EpisodePage(val id: String, val showId: String, val title: String) : Screen  // one episode + its notes
     data object PodcastShows : Screen      // all your shows, as covers
     data object PodcastOnPhone : Screen    // episodes kept on this phone
+    data class BookPage(val id: String, val title: String) : Screen          // an audiobook (1.2)
+    data class BookSeriesPage(val name: String) : Screen
+    data class BookAuthorPage(val name: String) : Screen
+    data class BookCollectionPage(val id: String, val name: String) : Screen
+    data object DownloadsPage : Screen     // the download queue (in the menu since the Books tab)
 }
 
 data class PlayerUi(
@@ -75,6 +81,7 @@ data class PlayerUi(
     val artUrl: String? = null,       // a podcast episode's own picture (songs use their cover)
     val episodeId: String? = null,    // the podcast episode playing (its rows show it)
     val showId: String? = null,
+    val bookId: String? = null,       // the audiobook playing (1.2): chapters, bookmarks, its page
 )
 
 /** A song in Up next: [index] is its place in the player's list. */
@@ -197,9 +204,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             error = c.playerError?.let { "Can't play this song: ${it.errorCodeName}" },
             colorBg = m.extras?.getString(MediaItems.COLOR_BG),
             colorAccent = m.extras?.getString(MediaItems.COLOR_ACCENT),
-            artUrl = m.artworkUri?.toString()?.takeIf { it.startsWith("http") || it.startsWith("data:") },
+            artUrl = m.artworkUri?.toString()?.takeIf { it.startsWith("http") || it.startsWith("data:") || it.startsWith("content:") },
             episodeId = c.currentMediaItem?.mediaId?.takeIf { it.startsWith(MediaItems.EP_PREFIX) }?.removePrefix(MediaItems.EP_PREFIX),
             showId = m.extras?.getString(MediaItems.SHOW_ID),
+            bookId = MediaItems.bookId(c.currentMediaItem),
         )
     }
 
@@ -230,6 +238,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun goToPlaying(album: Boolean) = viewModelScope.launch {
         val p = _player.value
+        if (p.bookId != null) { open(Screen.BookPage(p.bookId, p.title)); return@launch }
         if (p.episodeId != null && p.showId != null) {   // a podcast episode: its show (album) or its page
             open(if (album) Screen.EpisodePage(p.episodeId, p.showId, p.title) else Screen.PodcastPage(p.showId, p.artist))
             return@launch
@@ -705,9 +714,106 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (c.isPlaying) c.pause() else c.play()
     }
 
-    fun next() = controller?.seekToNextMediaItem()
-    fun previous() = controller?.seekToPrevious()
+    /** Next / Previous: songs and episodes move on; in an audiobook they move by chapter (like the PC). */
+    fun next() {
+        val c = controller ?: return
+        val item = c.currentMediaItem
+        if (MediaItems.isBook(item)) {
+            val g = bookPosition() ?: return
+            val nxt = MediaItems.chapters(item).firstOrNull { it.startS > g + 0.5 }
+            if (nxt != null) { seekInBook(nxt.startS); return }
+            // the last chapter: the next book (series / collection), or nothing
+            val id = MediaItems.bookId(item)
+            val j = (c.currentMediaItemIndex + 1 until c.mediaItemCount).firstOrNull { MediaItems.bookId(c.getMediaItemAt(it)) != id }
+            if (j != null) c.seekTo(j, 0)
+            return
+        }
+        c.seekToNextMediaItem()
+    }
+
+    fun previous() {
+        val c = controller ?: return
+        val item = c.currentMediaItem
+        if (MediaItems.isBook(item)) {
+            val g = bookPosition() ?: return
+            val ch = MediaItems.chapters(item)
+            val i = ch.indexOfLast { it.startS <= g + 0.25 }.coerceAtLeast(0)
+            val target = when {
+                ch.isEmpty() -> 0.0
+                g - ch[i].startS > 3 -> ch[i].startS
+                else -> ch.getOrNull(i - 1)?.startS ?: 0.0
+            }
+            seekInBook(target)
+            return
+        }
+        c.seekToPrevious()
+    }
+
     fun seekTo(ms: Long) = controller?.seekTo(ms)
+
+    // --- audiobooks (1.2 step 3) ---
+    /** For screens without their own coroutine scope (the TV's buttons). */
+    fun viewModelScopeLaunch(block: suspend () -> Unit) = viewModelScope.launch { block() }
+
+    /** Now playing / a book page asked for a bookmark at the place playing (BookmarkDialog shows it). */
+    val askBookmark = MutableStateFlow(false)
+
+    fun playBookById(id: String, fromS: Double? = null) = viewModelScope.launch {
+        val page = runCatching { server.book(id) }.getOrNull() ?: com.dielify.app.saved.BookStore.page(id)
+        if (page == null) messages.tryEmit("Couldn't reach your PC") else playBook(page, fromS)
+    }
+
+    /** Your place in the book playing (seconds into the whole book), or null when no book plays. */
+    fun bookPosition(): Double? {
+        val c = controller ?: return null
+        val item = c.currentMediaItem?.takeIf(MediaItems::isBook) ?: return null
+        return MediaItems.bookOffset(item) + c.currentPosition / 1000.0
+    }
+
+    /** Jump to a place in the book playing (seconds into the whole book): the right file, the right spot. */
+    fun seekInBook(g: Double) {
+        val c = controller ?: return
+        val id = MediaItems.bookId(c.currentMediaItem) ?: return
+        val j = (0 until c.mediaItemCount).lastOrNull { k ->
+            val it = c.getMediaItemAt(k)
+            MediaItems.bookId(it) == id && MediaItems.bookOffset(it) <= g + 0.01
+        } ?: return
+        c.seekTo(j, ((g - MediaItems.bookOffset(c.getMediaItemAt(j))) * 1000).toLong().coerceAtLeast(0))
+    }
+
+    /** Play a book from your place (or [fromS] seconds into it); [more] books follow (a series or a collection). */
+    fun playBook(p: com.dielify.app.net.BookPage, fromS: Double? = null, more: List<com.dielify.app.net.BookPage> = emptyList()) {
+        val c = controller ?: return
+        val items = MediaItems.fromBook(p)
+        if (items.isEmpty()) { messages.tryEmit("This book has no files on the PC: rescan the audiobooks folder"); return }
+        val at = fromS ?: if (p.book.finished) 0.0 else p.book.positionS
+        val idx = p.files.indexOfLast { it.startS <= at + 0.01 }.coerceAtLeast(0)
+        val ms = ((at - p.files[idx].startS) * 1000).toLong().coerceAtLeast(0)
+        c.shuffleModeEnabled = false   // a book never shuffles
+        c.setMediaItems(items + more.flatMap(MediaItems::fromBook), idx, ms)
+        c.prepare()
+        c.play()
+    }
+
+    /** Play books one after another (Play series / Play collection) from the first one you haven't finished. */
+    fun playBooks(ids: List<String>, label: String) = viewModelScope.launch {
+        val pages = runCatching { ids.map { server.book(it) } }.getOrElse {
+            messages.tryEmit(it.message ?: "Couldn't load the books"); return@launch
+        }
+        val start = pages.indexOfFirst { !it.book.finished }.let { if (it < 0) 0 else it }
+        val rest = pages.drop(start)
+        if (rest.isEmpty()) return@launch
+        playBook(rest.first(), more = rest.drop(1).map { p -> p.copy(book = p.book.copy(positionS = 0.0)) })
+        messages.tryEmit("Playing $label")
+    }
+
+    fun bookmarkHere(note: String) = viewModelScope.launch {
+        val id = MediaItems.bookId(controller?.currentMediaItem) ?: return@launch
+        val at = bookPosition() ?: return@launch
+        runCatching { server.addBookmark(id, Math.round(at * 10) / 10.0, note) }
+            .onSuccess { messages.tryEmit("Bookmarked at ${formatDuration(at.toLong())}") }
+            .onFailure { messages.tryEmit(it.message ?: "Couldn't add the bookmark") }
+    }
     fun toggleShuffle() = controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     fun cycleRepeat() = controller?.let {
         it.repeatMode = when (it.repeatMode) {

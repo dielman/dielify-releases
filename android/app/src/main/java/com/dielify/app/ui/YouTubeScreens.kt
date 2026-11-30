@@ -92,7 +92,7 @@ fun RootScreen(vm: AppViewModel) {
             Tab.Discover -> DiscoverScreen(vm)
             Tab.Podcasts -> PodcastsScreen(vm)
             Tab.Search -> YtSearchScreen(vm)
-            Tab.Downloads -> DownloadsScreen(vm)
+            Tab.Books -> BooksScreen(vm)
         }
     }
 }
@@ -488,7 +488,7 @@ fun SimilarScreen(vm: AppViewModel, page: Screen.SimilarPage) {
 // --- Downloads (the PC's queue) --------------------------------------------------------------------
 
 @Composable
-fun DownloadsScreen(vm: AppViewModel) {
+fun DownloadsScreen(vm: AppViewModel, asPage: Boolean = false) {
     var askCancelAll by remember { mutableStateOf(false) }
     // a parent: kids' requests waiting for an OK (a child gets 403: nothing shown)
     var forMe by remember { mutableStateOf<List<com.dielify.app.net.Approval>>(emptyList()) }
@@ -531,7 +531,7 @@ fun DownloadsScreen(vm: AppViewModel) {
             delay(if ((active?.activeTotal ?: 0) > 0) 1_500 else 5_000)
         }
     }
-    Page(vm, "Downloads", back = false, tabs = true, actions = { TopActions(vm) }) { pad ->
+    Page(vm, "Downloads", back = asPage, tabs = !asPage, actions = { TopActions(vm) }) { pad ->
         val a = active
         if (a == null) {
             Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), Alignment.Center) {

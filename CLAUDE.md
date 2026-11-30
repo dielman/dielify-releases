@@ -87,6 +87,8 @@ src/dielify/
   bookmatch.py    matching: Audible (AU, US) + Audnexus, iTunes, Open Library; scores (length 0.7); clear winner
                   taken, else "needs a match" with a pick list; apply chosen fields; undo
   book_api.py     /api/books: shelf, series, book page, import (PUT raw file), match, shelf (who for), progress
+  booklog.py      bookmarks, listening sessions + stats (apart from music), collections; bookauthors.py: Audnexus bios
+  subsonic_books.py  audiobooks as Subsonic music folder 2 (ba-/bk-/bf- ids), place via Subsonic bookmarks
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
                   finder ahead of PyInstaller's), Deno first on PATH; 2 failed starts -> previous set
@@ -1076,6 +1078,21 @@ src/dielify/
 
 - **Published v1.0.4** (30 Nov; Josh: "publish, then continue with audiobooks"; 307 tests, phone 11/11 flows, release
   checks clean; tag on 837ff8e; not yet tried by Josh): the phone Podcasts rebuild + audiobooks step 2 on the PC.
+
+- **Audiobooks step 3 (Josh, 30 Nov; built, not released, 309 tests, phone flows incl. a new Books flow):** phone: Books tab
+  (BookScreens.kt) in place of Downloads; Downloads, stats, Notifications, Jam, Settings in a ☰ drawer (Page: MenuDrawer,
+  badge = running downloads; Screen.DownloadsPage). Books tab: Continue listening, Continue series, Series, collections,
+  Recently added, On this phone, All books (sort + filter chips), drawn covers (BookArt) when a book has none. Book page
+  (authors -> author page, series link, Play / Resume, keep on phone with progress ring = saved/BookStore.kt, finished,
+  bookmarks, chapters with the playing one marked, collection + Who is this for), series page (Play series from the first
+  unfinished), author page (photo + bio), collection page, import from the phone (OpenMultipleDocuments -> PUT raw upload).
+  Player: MediaItems.fromBook (bk-<id>:<idx> items carry offset, length, chapters), Next / Previous = chapters
+  (vm.next/previous, seekInBook), PlaybackService.saveBook (place in the whole book + real listening time + device every
+  10 s / pause / change), podcast speed + silences apply to books, Now playing: chapter line, Chapters sheet, Bookmark.
+  Car: tabs Home, Music (old Library + Playlists), Books (book tiles play from your place; series folders), Podcasts.
+  TV: Continue listening / Next in your series / Your audiobooks rows, TvPage.Book (Resume, Play series, chapters).
+  Subsonic: subsonic_books.py (music folder 2 "Audiobooks"; getBookmarks/createBookmark/deleteBookmark = your place;
+  scrobbles of books ignored; kids' rules + quiet hours). Not seen on Josh's devices, the car or the TV.
 
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
