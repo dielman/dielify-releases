@@ -89,6 +89,20 @@ class Bridge:
         folder.mkdir(parents=True, exist_ok=True)
         os.startfile(folder)  # a directory: Explorer opens it, nothing runs
 
+    def open_url(self, url: str) -> None:
+        """A web link from a podcast's show notes: opened in the person's own browser (http/https only)."""
+        import webbrowser
+        if isinstance(url, str) and url.startswith(("https://", "http://")) and len(url) < 2000:
+            webbrowser.open(url)
+
+    def open_books(self) -> None:
+        """Open this PC's audiobooks folder in Explorer (the active profile's household)."""
+        from .library import library_for
+        cfg = settings_mod.load()
+        folder = cfg.books_folder(library_for(cfg.active_profile, cfg).store)
+        folder.mkdir(parents=True, exist_ok=True)
+        os.startfile(folder)  # a directory: Explorer opens it, nothing runs
+
     def pick_backup(self) -> str | None:
         """The wizard's "Restore from a backup": choose a backup file."""
         from . import backup

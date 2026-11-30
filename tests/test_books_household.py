@@ -67,3 +67,27 @@ def test_a_kids_import_tells_the_parents_and_their_stats(monkeypatch, tmp_path, 
         # a kid can't delete her own import once a parent has it too
         c.put(f"/api/books/{bid}/mine", headers=h)
         assert c.delete(f"/api/books/{bid}", headers=kid).status_code == 409
+
+
+def test_the_audiobooks_folder_can_be_changed_and_books_move(monkeypatch, library):  # noqa: F811
+    """Josh, 30 Nov: "pc doesn't have a location for audiobooks". Settings > Audiobooks folder: books move along;
+    never inside the music folder."""
+    from pathlib import Path
+
+    from dielify import auth, books
+    from dielify import settings as settings_mod
+    no_matching(monkeypatch)
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        d = {"Authorization": f"Bearer {auth.enable_desktop_token()}"}
+        cfg = settings_mod.load()
+        assert c.get("/api/desktop/status", headers=d).json()["books_root"].endswith("Dielify Audiobooks")
+        new = Path(cfg.library_root).parent / "Elsewhere" / "Books"
+        r = c.put("/api/desktop/settings", headers=d, json={"books_root": str(new)})
+        assert r.status_code == 200, r.text
+        assert (new / "josh" / "Andy Weir" / "Project Hail Mary.m4b").is_file()
+        phm = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Project Hail Mary")
+        assert books.file_path(phm, 0) == new / "josh" / "Andy Weir" / "Project Hail Mary.m4b"
+        r = c.put("/api/desktop/settings", headers=d, json={"books_root": str(Path(cfg.library_root) / "books")})
+        assert r.status_code == 400

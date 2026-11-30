@@ -245,53 +245,138 @@ $("search").addEventListener("submit", (e) => {
   else viewLibrarySearch(q);
 });
 
-// --- podcasts (1.1, Josh 30 Nov): YouTube Music shows; episodes kept apart from music ------------------------
-const showCard = (sh) => h("div", { class: "card", onclick: () => viewShow(sh.id) },
-  art(sh.thumbnail, "🎙"), h("div", { class: "t" }, sh.title),
-  h("div", { class: "s" }, sh.author || "", sh.downloaded ? ` · ${sh.downloaded} on the PC` : ""));
+// --- podcasts (1.1; PC screens rebuilt 30 Nov after Josh: "podcasts still looks shit on pc") ------------------------
+// Like the phone and the big podcast apps: carry on listening first, your shows as covers with new-episode badges,
+// episode cards (show · how old, title, notes, a play button with the length or time left, Up next, keep on the PC,
+// played), a show page with sorting and Hide played, and an episode page with the show notes (links and times work).
+const POD_TOPICS = ["Comedy", "News", "True crime", "Science", "History", "Sport", "Business", "Health", "Technology", "Society & culture", "Kids & family", "Music"];
+const plainNotes = (s) => (s || "").replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+  .replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+const togglePlay = () => $("btn-play").click();
+const nowEpisode = (e) => player.current && player.current.kind === "episode" && player.current.video_id === e.id && !elsewhere();
+const epLeft = (e) => e.duration_s ? Math.max(60, e.duration_s - (e.position_s || 0)) : null;
+const epStarted = (e) => !e.played && (e.position_s || 0) > 5;
+const epLabel = (e) => e.played ? "Played" : epStarted(e) && e.duration_s ? `${minutesLong(epLeft(e))} left` : e.duration_s ? minutesLong(e.duration_s) : "Play";
+function epProgress(e, cls = "ep-bar") {
+  if (!epStarted(e) || !e.duration_s) return null;
+  return h("span", { class: cls }, h("span", { style: `width:${Math.min(100, Math.round(100 * e.position_s / e.duration_s))}%` }));
+}
+// the play button: the length / time left, "Paused", or moving bars while it plays
+function epPill(e, sh, onPlay) {
+  const b = h("button", { class: "ep-pill", onclick: (ev) => { ev.stopPropagation(); nowEpisode(e) ? togglePlay() : onPlay(); } });
+  b.dataset.ep = e.id;
+  b.dataset.label = epLabel(e);
+  paintEpPill(b);
+  return b;
+}
+// The play buttons follow the player: playing (moving bars), paused, or just the length / time left.
+function paintEpPill(b) {
+  const here = player.current && player.current.kind === "episode" && player.current.video_id === b.dataset.ep && !elsewhere();
+  const playing = here && !audio.paused;
+  const state = `${here}:${playing}`;
+  if (b.dataset.state === state) return;
+  b.dataset.state = state;
+  b.classList.toggle("on", !!here);
+  b.replaceChildren(playing ? h("span", { class: "eq-bars" }, h("i"), h("i"), h("i")) : icon("play", "ico"),
+    here && !playing ? `Paused · ${b.dataset.label}` : b.dataset.label);
+}
+function paintEpPills() { document.querySelectorAll(".ep-pill[data-ep]").forEach(paintEpPill); }
+async function markEpisode(e, played, after) {
+  try {
+    await api(`/api/podcasts/episodes/${e.id}/progress`, { method: "PUT", body: { position_s: 0, played } });
+    toast(played ? "Marked as played" : "Marked as not played"); after();
+  } catch (err) { toast(err.message, 6000); }
+}
+async function keepEpisodeOnPc(e, sh) {
+  try {
+    await api(`/api/podcasts/episodes/${e.id}/download`, { method: "POST", body: { show_id: sh.id } });
+    toast("Downloading the episode to the PC… (see Downloads)"); pollDownloads();
+  } catch (err) { toast(err.message, 6000); }
+}
+// One episode as a card: (show ·) how old · length, title, the start of its notes; play / Up next / keep / played.
+function episodeCard(e, sh, { withShow = false, onPlay, after }) {
+  const meta = [withShow ? null : null, episodeAge(e), e.downloaded ? "On the PC" : null].filter(Boolean).join(" · ");
+  return h("div", { class: `ep-card${e.played ? " played" : ""}`, onclick: () => viewEpisode(e.id, sh.id) },
+    art(e.thumbnail || sh.thumbnail, "🎙", "ep-art"),
+    h("div", { class: "ep-main" },
+      h("div", { class: "ep-kicker" }, withShow ? [h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); viewShow(sh.id); } }, sh.title), meta ? ` · ${meta}` : ""] : meta),
+      h("div", { class: "ep-title" }, e.title),
+      plainNotes(e.description) ? h("div", { class: "ep-desc" }, plainNotes(e.description).replace(/\s+/g, " ")) : null,
+      h("div", { class: "ep-actions" },
+        epPill(e, sh, onPlay), epProgress(e),
+        h("span", { class: "grow" }),
+        ib("queueAdd", "Play next / add to Up next", (ev) => { ev.stopPropagation(); queueMenu(ev.currentTarget, [episodeTrack(e, sh)]); }),
+        e.downloaded ? h("span", { class: "ok small", title: "Downloaded to the PC" }, "✓ On the PC")
+          : ib("download", "Keep on the PC", (ev) => { ev.stopPropagation(); keepEpisodeOnPc(e, sh); }),
+        ib("check", e.played ? "Played (click: not played)" : "Mark as played", (ev) => { ev.stopPropagation(); markEpisode(e, !e.played, after); },
+          { class: e.played ? "ib lit" : "ib" }))));
+}
+const showTile = (sh) => h("div", { class: "card show-tile", onclick: () => viewShow(sh.id) },
+  h("div", { class: "tile-art" }, art(sh.thumbnail, "🎙"), sh.new_count ? h("span", { class: "new-badge" }, sh.new_count > 99 ? "99+" : String(sh.new_count)) : null,
+    sh.subscribed && sh.new_count === undefined ? h("span", { class: "new-badge ok" }, "✓") : null),
+  h("div", { class: "t" }, sh.title),
+  h("div", { class: "s" }, sh.author || ""));
+// a started episode: cover, show, title, how far, play
+function continueCard(x) {
+  const e = x.episode, sh = x.show;
+  return h("div", { class: "cont-card", onclick: () => viewEpisode(e.id, sh.id) },
+    art(e.thumbnail || sh.thumbnail, "🎙", "cont-art"),
+    h("div", { class: "cont-body" },
+      h("div", { class: "muted small one" }, sh.title),
+      h("div", { class: "cont-title" }, e.title),
+      h("div", { class: "cont-left" }, epProgress(e, "ep-bar wide"), h("span", { class: "muted small" }, epLabel(e)))),
+    h("button", { class: "round-play", title: "Resume", onclick: (ev) => { ev.stopPropagation(); nowEpisode(e) ? togglePlay() : playList([episodeTrack(e, sh)], 0); } },
+      icon(nowEpisode(e) && !audio.paused ? "pause" : "play")));
+}
+function podSearchBar(q) {
+  const box = h("input", { type: "search", placeholder: "Search podcasts", value: q || "", class: "pod-search" });
+  const link = h("input", { type: "url", placeholder: "Paste the podcast's RSS feed link", class: "pod-search" });
+  const addRss = h("form", { class: "row rss-form", style: "display:none", onsubmit: async (e) => {
+    e.preventDefault();
+    if (!link.value.trim()) return;
+    const go = addRss.querySelector("button");
+    go.disabled = true;
+    try {
+      const sh = await api("/api/podcasts/rss", { method: "POST", body: { url: link.value.trim() } });
+      toast(`Following ${sh.title}`); viewShow(sh.id);
+    } catch (ex) { toast(ex.message, 6000); go.disabled = false; }
+  } }, link, h("button", { class: "primary" }, "Follow"));
+  // searching is the search box at the top of the window (it searches podcasts on this page)
+  void box;
+  const find = h("div", { class: "row pod-find" },
+    h("button", { type: "button", title: "For shows that aren't on YouTube Music: follow them by their RSS feed link",
+      onclick: () => { const open = addRss.style.display === "none"; addRss.style.display = open ? "" : "none"; if (open) link.focus(); } },
+      icon("link", "ico lead"), "Follow by RSS link"));
+  return [find, addRss];
+}
 async function viewPodcasts(q = null) {
   enter(q ? `podcasts:${q}` : "podcasts", q ? `“${q}”` : "Podcasts", () => viewPodcasts(q), !!q);
   show(skeleton());
   try {
-    const box = h("input", { type: "search", placeholder: "Search for a podcast", value: q || "", class: "pod-search" });
-    // Any podcast by its RSS feed link (step 6): its episodes come straight from the show's own host.
-    const link = h("input", { type: "url", placeholder: "Paste the podcast's RSS feed link", class: "pod-search" });
-    const addRss = h("form", { class: "row", style: "display:none", onsubmit: async (e) => {
-      e.preventDefault();
-      if (!link.value.trim()) return;
-      const go = addRss.querySelector("button");
-      go.disabled = true;
-      try {
-        const sh = await api("/api/podcasts/rss", { method: "POST", body: { url: link.value.trim() } });
-        toast(`Following ${sh.title}`);
-        viewShow(sh.id);
-      } catch (ex) { toast(ex.message, 6000); go.disabled = false; }
-    } }, link, h("button", { class: "primary" }, "Follow"));
-    const find = h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); if (box.value.trim()) viewPodcasts(box.value.trim()); } },
-      box, h("button", { class: "primary" }, "Search"),
-      h("button", { type: "button", title: "Follow any podcast by its RSS feed link",
-        onclick: () => { const open = addRss.style.display === "none"; addRss.style.display = open ? "" : "none"; if (open) link.focus(); } }, "RSS link"));
     if (q) {
       const { shows } = await api(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
-      return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts: “${q}”`), find,
-        shows.length ? h("div", { class: "grid" }, shows.map(showCard)) : h("p", { class: "muted" }, "No podcasts found."));
+      return show(backButton("Podcasts", () => viewPodcasts()), h("h1", {}, `Podcasts for “${q}”`), podSearchBar(q),
+        shows.length ? h("div", { class: "grid" }, shows.map(showTile)) : h("p", { class: "muted" }, "Nothing found. Try other words, or add the show by its RSS link."));
     }
-    const [{ shows }, fresh] = await Promise.all([api("/api/podcasts"), api("/api/podcasts/new").catch(() => ({ episodes: [] }))]);
-    podBadge(fresh.count || 0);
-    const newRows = fresh.episodes.slice(0, 12).map(({ episode: e, show: sh }) => h("div", { class: "episode" },
-      ib("play", "Play", () => playList([episodeTrack(e, sh)], 0)),
-      art(e.thumbnail || sh.thumbnail, "🎙", "ep-art"),
-      h("div", { class: "ep-body" },
-        h("div", { class: "ep-title" }, e.title),
-        h("div", { class: "muted small ep-meta" }, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); viewShow(sh.id); } }, sh.title),
-          [" ", episodeAge(e), e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · "))),
-      queueBtn(() => [episodeTrack(e, sh)]),
-      e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : h("span", { class: "muted small" }, "Downloading soon")));
-    show(h("h1", {}, "Podcasts"), find, addRss,
-      fresh.episodes.length ? [h("h2", {}, "New episodes"), h("div", { class: "episodes" }, newRows)] : null,
-      h("h2", {}, "Your shows"),
-      shows.length ? h("div", { class: "grid" }, shows.map(showCard))
-        : h("p", { class: "muted" }, "Shows you follow on YouTube Music show here. Search for one above and press Follow, or add any podcast by its RSS link."));
+    const home = await api("/api/podcasts/home");
+    podBadge(home.new.length);
+    const redraw = () => viewPodcasts();
+    if (!home.shows.length && !home.continue_listening.length) {
+      return show(h("h1", {}, "Podcasts"), podSearchBar(),
+        h("div", { class: "pod-empty" }, h("div", { class: "pod-empty-ico" }, icon("podcasts", "ico")),
+          h("h2", {}, "Find your next favourite show"),
+          h("p", { class: "muted" }, "Follow shows and their new episodes wait here for you, on every device. Shows you follow on YouTube Music appear by themselves."),
+          h("div", { class: "chips" }, POD_TOPICS.map((t) => h("button", { class: "chip", onclick: () => viewPodcasts(t) }, t)))));
+    }
+    const list = home.new.map((x) => episodeTrack(x.episode, x.show));
+    show(h("h1", {}, "Podcasts"), podSearchBar(),
+      home.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "cont-row" }, home.continue_listening.map(continueCard))] : null,
+      home.shows.length ? [h("h2", {}, "Your shows"), h("div", { class: "grid shows" }, home.shows.map(showTile))] : null,
+      h("div", { class: "row section-head" }, h("h2", {}, "New episodes"),
+        home.new.length > 1 ? h("button", { onclick: () => playList(list, 0) }, icon("play", "ico lead"), "Play all") : null),
+      home.new.length ? h("div", { class: "ep-cards" }, home.new.slice(0, 30).map((x, i) =>
+        episodeCard(x.episode, x.show, { withShow: true, onPlay: () => playList(list, i), after: redraw })))
+        : h("p", { class: "muted" }, "You're all caught up. New episodes of your shows show up here (the newest 3 of each also download to the PC by themselves)."));
   } catch (e) { failed(e); }
 }
 // The side bar's count of new episodes (yours, unplayed, last two weeks).
@@ -354,57 +439,103 @@ function episodeAge(e) {
 const episodeTrack = (e, sh) => ({ id: null, video_id: e.id, title: e.title, artist: sh.title, album: sh.author || "",
   stream_url: e.stream_url, cover_url: null, thumb: e.thumbnail || sh.thumbnail, kind: "episode", duration_s: e.duration_s,
   position_s: e.played ? 0 : e.position_s || 0, show_id: sh.id });
+let showSort = "newest", hidePlayed = false;
 async function viewShow(id) {
   enter(`show:${id}`, "Podcast", () => viewShow(id), true);
   show(skeleton("list"));
   try {
     const { show: sh, episodes } = await api(`/api/podcasts/${encodeURIComponent(id)}`);
-    const follow = h("button", { class: sh.subscribed ? "" : "primary", onclick: async (ev) => {
-      ev.target.disabled = true;
+    const follow = h("button", { class: `pill-btn${sh.subscribed ? "" : " white"}`, onclick: async (ev) => {
+      ev.currentTarget.disabled = true;
       try {
         await api(`/api/podcasts/${encodeURIComponent(id)}/subscription`, { method: "PUT", body: { subscribed: !sh.subscribed } });
-        toast(sh.subscribed ? "Not following any more" : (id.startsWith("rss-") ? "Following" : "Following (also on YouTube Music)"));
+        toast(sh.subscribed ? `Not following ${sh.title} any more` : (id.startsWith("rss-") ? "Following: new episodes show up on the Podcasts page" : "Following (also on YouTube Music): new episodes show up on the Podcasts page"));
         viewShow(id);
-      } catch (e) { toast(e.message, 6000); ev.target.disabled = false; }
-    } }, sh.subscribed ? "Following" : "Follow");
-    const mark = async (e, played) => {
-      try {
-        await api(`/api/podcasts/episodes/${e.id}/progress`, { method: "PUT", body: { position_s: 0, played } });
-        toast(played ? "Marked as played" : "Marked as not played"); viewShow(id);
-      } catch (err) { toast(err.message, 6000); }
-    };
-    const where = (e) => {
-      if (e.played) return h("span", { class: "ep-played" }, "✓ Played");
-      if (e.position_s > 5 && e.duration_s) {
-        return h("span", { class: "ep-left" }, h("span", { class: "ep-bar" }, h("span", { style: `width:${Math.min(100, Math.round(100 * e.position_s / e.duration_s))}%` })),
-          `${minutesLong(Math.max(60, e.duration_s - e.position_s))} left`);
-      }
-      return h("span", { class: "ep-new" }, "New");
-    };
-    const rows = episodes.map((e) => h("div", { class: `episode${e.played ? " played" : ""}` },
-      ib("play", e.position_s > 5 && !e.played ? "Resume" : "Play", () => playList([episodeTrack(e, sh)], 0)),
-      h("div", { class: "ep-body" },
-        h("div", { class: "ep-title" }, e.title),
-        h("div", { class: "muted small ep-meta" }, where(e), [episodeAge(e), e.duration_s ? minutesLong(e.duration_s) : null].filter(Boolean).join(" · ")),
-        e.description ? h("div", { class: "muted small ep-desc" }, e.description.slice(0, 240)) : null),
-      queueBtn(() => [episodeTrack(e, sh)]),
-      ib("check", e.played ? "Mark as not played" : "Mark as played", () => mark(e, !e.played)),
-      e.downloaded ? h("span", { class: "ok small", title: "On the PC" }, "✓ On the PC")
-        : ib("download", "Keep on the PC", async (ev) => {
-          try {
-            await api(`/api/podcasts/episodes/${e.id}/download`, { method: "POST", body: { show_id: sh.id } });
-            toast("Downloading the episode… (see Downloads)"); pollDownloads();
-          } catch (err) { toast(err.message, 6000); }
-        })));
+      } catch (e) { toast(e.message, 6000); }
+    } }, sh.subscribed ? [icon("check", "ico lead"), "Following"] : "Follow");
+    const ordered = showSort === "newest" ? episodes : [...episodes].reverse();
+    const shown = hidePlayed ? ordered.filter((e) => !e.played) : ordered;
+    const start = ordered.find((e) => !e.played);
+    const unplayed = episodes.filter((e) => !e.played).length;
+    const playFrom = (e) => { const list = shown.filter((x) => !x.played || x === e); playList(list.map((x) => episodeTrack(x, sh)), Math.max(0, list.indexOf(e))); };
+    const about = plainNotes(sh.description);
+    const aboutBox = about ? h("p", { class: "muted pod-about clamp", onclick: (ev) => ev.currentTarget.classList.toggle("clamp") }, about) : null;
+    const chip = (label, on, click) => h("button", { class: `chip${on ? " on" : ""}`, onclick: click }, on ? [icon("check", "ico lead"), label] : label);
     show(backButton("Podcasts", () => viewPodcasts()),
       h("div", { class: "hero" }, art(sh.thumbnail, "🎙", "art"),
         h("div", {},
           h("div", { class: "muted small" }, "PODCAST"), h("h1", {}, sh.title),
-          h("div", { class: "muted" }, sh.author || "", ` · ${episodes.length} episodes`),
-          h("div", { class: "row" }, follow))),
-      sh.description ? h("p", { class: "muted pod-about" }, sh.description) : null,
-      h("div", { class: "episodes" }, rows));
+          h("div", { class: "muted" }, [sh.author, `${episodes.length} episodes`, unplayed && unplayed < episodes.length ? `${unplayed} not played` : null].filter(Boolean).join(" · ")),
+          h("div", { class: "row hero-actions" },
+            start ? h("button", { class: "round-play big", title: epStarted(start) ? "Resume" : "Play", onclick: () => playFrom(start) }, icon("play")) : null,
+            follow,
+            moreButton([
+              unplayed ? ["check", "Mark every episode as played", async () => {
+                for (const e of episodes.filter((x) => !x.played)) {
+                  await api(`/api/podcasts/episodes/${e.id}/progress`, { method: "PUT", body: { position_s: 0, played: true } }).catch(() => {});
+                }
+                toast("Marked every episode as played"); viewShow(id);
+              }] : null,
+            ])))),
+      aboutBox,
+      h("div", { class: "row section-head" }, h("h2", {}, "Episodes"),
+        h("div", { class: "chips" },
+          chip("Newest", showSort === "newest", () => { showSort = "newest"; viewShow(id); }),
+          chip("Oldest", showSort === "oldest", () => { showSort = "oldest"; viewShow(id); }),
+          chip("Hide played", hidePlayed, () => { hidePlayed = !hidePlayed; viewShow(id); }))),
+      shown.length ? h("div", { class: "ep-cards" }, shown.map((e) => episodeCard(e, sh, { onPlay: () => playFrom(e), after: () => viewShow(id) })))
+        : h("p", { class: "muted" }, hidePlayed ? "You've heard every episode." : "No episodes yet."));
   } catch (e) { failed(e); }
+}
+
+// One episode: big cover, its show, how old / long / left, Play or Resume, Up next, keep on the PC, played, and the
+// show notes (web links open in your browser; times like 04:10 jump there).
+async function viewEpisode(id, showId) {
+  enter(`episode:${id}`, "Episode", () => viewEpisode(id, showId), true);
+  show(skeleton("list"));
+  try {
+    const { show: sh, episodes } = await api(`/api/podcasts/${encodeURIComponent(showId)}`);
+    const e = episodes.find((x) => x.id === id);
+    if (!e) return show(backButton("Podcast", () => viewShow(showId)), h("p", { class: "muted" }, "This episode isn't listed by the show any more."));
+    const here = nowEpisode(e);
+    const play = (from = null) => {
+      const t = episodeTrack(e, sh);
+      if (from !== null) { t.position_s = from; t.played = false; }
+      playList([t], 0);
+    };
+    const notes = plainNotes(e.description);
+    const noteParts = [];
+    let at = 0;
+    for (const m of notes.matchAll(/https?:\/\/[^\s)\]>"]+|\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b/g)) {
+      noteParts.push(notes.slice(at, m.index));
+      if (m[0].startsWith("http")) {
+        const url = m[0].replace(/[.,]+$/, "");
+        noteParts.push(h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); if (app && app.open_url) app.open_url(url); else window.open(url, "_blank", "noopener"); } }, m[0]));
+      } else {
+        const secs = (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
+        noteParts.push(h("a", { href: "#", class: "ts", title: "Play from here", onclick: (ev) => { ev.preventDefault(); here ? seekTo(secs) : play(secs); } }, m[0]));
+      }
+      at = m.index + m[0].length;
+    }
+    noteParts.push(notes.slice(at));
+    show(backButton(sh.title, () => viewShow(showId)),
+      h("div", { class: "hero" }, art(e.thumbnail || sh.thumbnail, "🎙", "art"),
+        h("div", {},
+          h("div", { class: "muted small" }, h("a", { href: "#", onclick: (ev) => { ev.preventDefault(); viewShow(showId); } }, sh.title)),
+          h("h1", { class: "ep-h1" }, e.title),
+          h("div", { class: "muted" }, [episodeAge(e), e.duration_s ? minutesLong(e.duration_s) : null,
+            e.played ? "Played" : epStarted(e) ? `${minutesLong(epLeft(e))} left` : null].filter(Boolean).join(" · ")),
+          epProgress(e, "ep-bar wide hero-bar"),
+          h("div", { class: "row hero-actions" },
+            h("button", { class: "primary big-pill", onclick: () => (here ? togglePlay() : play()) },
+              icon(here && !audio.paused ? "pause" : "play", "ico lead"),
+              here && !audio.paused ? "Pause" : here ? "Carry on" : e.played ? "Play again" : epStarted(e) ? "Resume" : "Play"),
+            ib("queueAdd", "Play next / add to Up next", (ev) => queueMenu(ev.currentTarget, [episodeTrack(e, sh)])),
+            e.downloaded ? h("span", { class: "ok small" }, "✓ On the PC") : ib("download", "Keep on the PC", () => keepEpisodeOnPc(e, sh)),
+            ib("check", e.played ? "Played (click: not played)" : "Mark as played", () => markEpisode(e, !e.played, () => viewEpisode(id, showId)), { class: e.played ? "ib lit" : "ib" })))),
+      h("h2", {}, "Episode notes"),
+      notes ? h("div", { class: "ep-notes" }, ...noteParts) : h("p", { class: "muted" }, "This episode has no notes."));
+  } catch (err) { failed(err); }
 }
 
 
@@ -2167,6 +2298,13 @@ async function viewSettings() {
           if (dir) saveSettings({ podcasts_root: dir }, "Podcasts folder changed: episodes moved there");
         } }, "Change…") : null,
         app ? h("button", { onclick: () => app.open_podcasts() }, "Open") : null),
+      // Audiobooks too (1.2): Author/Series/Book inside; drop your own book folders in it and Rescan on the Books page
+      setting("Audiobooks folder", s.books_root,
+        app ? h("button", { onclick: async () => {
+          const dir = await app.pick_folder();
+          if (dir) saveSettings({ books_root: dir }, "Audiobooks folder changed: your books moved there");
+        } }, "Change…") : null,
+        app ? h("button", { onclick: () => app.open_books() }, "Open") : null),
       setting("Quality", "", select("quality", { auto: "Best available (Premium: ~256 kbps)", high: "High", standard: "Standard (up to ~160 kbps)" }, s.quality)),
       setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
 
@@ -2963,6 +3101,7 @@ function showTime(posS, durS, playing) {
   document.body.classList.toggle("paused", !playing);
 }
 function paintBar() {
+  paintEpPills();
   const d = elsewhere();
   const strip = $("connect-strip");
   strip.hidden = !d;
