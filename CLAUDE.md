@@ -1094,6 +1094,15 @@ src/dielify/
   Subsonic: subsonic_books.py (music folder 2 "Audiobooks"; getBookmarks/createBookmark/deleteBookmark = your place;
   scrobbles of books ignored; kids' rules + quiet hours). Not seen on Josh's devices, the car or the TV.
 
+- **Audiobooks step 4 (Josh, 30 Nov; built, not released, 311 tests):** most of it came with steps 1-3 (kids: their shelf +
+  the music rules + quiet hours everywhere incl. Subsonic; everyone's own place, bookmarks, finished, collections). Added:
+  GET /api/books/household (parents: household books not in your books, whose they are), PUT/DELETE /{id}/mine (add to /
+  take out of your books; files stay, your place kept), DELETE /{id} refuses (409, names) while others have the book unless
+  a parent passes everyone=true (kids never), a notice to parents when a kid imports a book, GET
+  /api/desktop/people/{name}/book-stats (as music: only with parent_sees_stats). BookPage.on_my_shelf / others. PC: Books >
+  Household tab, Add to / Remove from my books, delete prompt names the others, a kid's Stats page shows their audiobooks.
+  Phone: In your household row, Add to my books banner, Remove from my books. 1.2 steps 1-4 all built: 1.2.0 next.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

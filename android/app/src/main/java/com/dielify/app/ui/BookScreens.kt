@@ -127,7 +127,8 @@ fun BooksScreen(vm: AppViewModel) {
         IconButton(onClick = importer) { Icon(Icons.Filled.UploadFile, "Add a book from this phone") }
         TopActions(vm)
     }) { pad ->
-        Loaded(vm, "books:$version", { vm.server.books() }, cacheMs = 30_000) { s ->
+        Loaded(vm, "books:$version", { vm.server.books() to runCatching { vm.server.householdBooks() }.getOrDefault(emptyList()) },
+            cacheMs = 30_000) { (s, house) ->
             LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = PaddingValues(bottom = 24.dp)) {
                 if (s.books.isEmpty()) item { EmptyBooks(importer); return@item }
                 if (s.needsMatch > 0) item {
@@ -176,6 +177,17 @@ fun BooksScreen(vm: AppViewModel) {
                     item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(s.recentlyAdded.take(15), key = { "r" + it.id }) { b -> BookTile(vm, b, 132.dp) }
+                        }
+                    }
+                }
+                if (house.isNotEmpty()) {
+                    item { Heading("In your household") }
+                    item { Quiet("Your kids' imports and books in someone else's books. Open one to add it to yours.", Modifier.padding(horizontal = 16.dp)) }
+                    item {
+                        LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(house, key = { "h" + it.book.id }) { x ->
+                                BookTile(vm, x.book, 132.dp, line = if (x.people.isEmpty()) "Nobody's" else x.people.joinToString(", ") + "'s")
+                            }
                         }
                     }
                 }
@@ -426,6 +438,22 @@ fun BookScreen(vm: AppViewModel, page: Screen.BookPage) {
                         }
                     }
                 }
+                if (!bp.onMyShelf) item {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Not in your books" + if (bp.others.isNotEmpty()) " (it's in ${bp.others.joinToString(" and ")}'s)" else "",
+                                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { vm.server.addToMyBooks(b.id) }
+                                        .onSuccess { vm.messages.tryEmit("Added to your books"); version++ }
+                                        .onFailure { vm.messages.tryEmit(it.message ?: "Couldn't add it") }
+                                }
+                            }) { Text("Add to my books") }
+                        }
+                    }
+                }
                 bp.description?.takeIf { it.isNotBlank() }?.let { about ->
                     item {
                         Column(Modifier.fillMaxWidth().clickable { aboutOpen = !aboutOpen }.padding(16.dp, 8.dp)) {
@@ -516,6 +544,14 @@ private fun BookMenu(vm: AppViewModel, bp: BookPage, onWhoFor: () -> Unit, onCol
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Add to a collection") }, onClick = { menu = false; onCollection() })
             if (bp.canEdit && bp.sharedWith.size > 1) DropdownMenuItem(text = { Text("Who is this for?") }, onClick = { menu = false; onWhoFor() })
+            if (bp.onMyShelf) DropdownMenuItem(text = { Text("Remove from my books") }, onClick = {
+                menu = false
+                scope.launch {
+                    runCatching { vm.server.removeFromMyBooks(bp.book.id) }
+                        .onSuccess { vm.messages.tryEmit("Removed from your books (the files stay on the PC)"); vm.back() }
+                        .onFailure { vm.messages.tryEmit(it.message ?: "Couldn't do that") }
+                }
+            })
             if (bp.book.started) DropdownMenuItem(text = { Text("Remove from Continue listening") }, onClick = {
                 menu = false
                 scope.launch { runCatching { vm.server.forgetBookProgress(bp.book.id) }; changed() }

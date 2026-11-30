@@ -511,6 +511,22 @@ def kid_stats(name: str, period: Literal["week", "month", "year", "all"] = "mont
     return get_stats(period, limit, Session(auth.ServerUser(p["profile"], p["profile"], ""), 0))
 
 
+@router.get("/people/{name}/book-stats")
+def kid_book_stats(name: str, s: Session = Depends(desktop_session)):
+    """A kids account's audiobook listening, if its controls let the parent see stats (as with music)."""
+    from . import booklog, books, kids
+    from .book_api import _allowed
+    p = _child(name)
+    c = kids.load(p["profile"])
+    if not c.parent_sees_stats:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"{p['profile']}'s stats are private (Controls)")
+    f = kids.KidFilter(p["profile"])
+    seen = {r["id"]: books.details(r)["title"] for r in books.shelf(p["profile"]) if _allowed(f, books.details(r))}
+    st = booklog.stats(p["profile"], set(seen))
+    return {"total_s": st["total_s"], "week_s": st["week_s"], "finished_count": st["finished_count"],
+            "books": [{"title": seen[b["book_id"]], "seconds": b["seconds"]} for b in st["books"][:10]]}
+
+
 @router.delete("/youtube/{profile}", response_model=DesktopStatus)
 def youtube_sign_out(profile: str, s: Session = Depends(desktop_session)) -> DesktopStatus:
     credstore.delete(profile)

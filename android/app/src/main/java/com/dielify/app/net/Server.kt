@@ -313,6 +313,9 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun bookAuthor(name: String): AuthorPage = get("api/books/author?name=${enc(name)}")
     suspend fun bookCollection(id: String): CollectionPage = get("api/books/collections/$id")
     suspend fun bookPeople(): List<BookPerson> = get("api/books/people")
+    suspend fun householdBooks(): List<HouseholdBook> = get("api/books/household")
+    suspend fun addToMyBooks(id: String): BookPage = json.decodeFromString(send("PUT", "api/books/$id/mine"))
+    suspend fun removeFromMyBooks(id: String): BookPage = json.decodeFromString(send("DELETE", "api/books/$id/mine"))
     suspend fun bookProgress(id: String, body: BookProgressIn): BookProgressOut =
         json.decodeFromString(send("PUT", "api/books/$id/progress", json.encodeToString(BookProgressIn.serializer(), body)))
     suspend fun forgetBookProgress(id: String) { send("DELETE", "api/books/$id/progress") }

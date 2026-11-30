@@ -99,7 +99,13 @@ data class BookPage(
     val note: String? = null,
     val bookmarks: List<Bookmark> = emptyList(),
     val collections: List<String> = emptyList(),
+    @SerialName("on_my_shelf") val onMyShelf: Boolean = true,
+    val others: List<String> = emptyList(),
 )
+
+/** A household book that isn't in your books (parents, step 4). */
+@Serializable
+data class HouseholdBook(val book: BookSummary, val people: List<String>, @SerialName("imported_by") val importedBy: String? = null)
 
 @Serializable
 data class SeriesPage(val name: String, val books: List<BookSummary>, @SerialName("start_book") val startBook: String? = null)

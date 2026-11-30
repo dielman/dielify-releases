@@ -159,6 +159,8 @@ class BookPage(BaseModel):
     note: str | None = None
     bookmarks: list[Bookmark] = Field([], description="Yours, in book order")
     collections: list[str] = Field([], description="Ids of your collections it's in")
+    on_my_shelf: bool = Field(True, description="In your books (a parent may open a household book that isn't)")
+    others: list[str] = Field([], description="Who else in the household has it (parents only)")
 
 
 class SeriesPage(BaseModel):
@@ -282,6 +284,17 @@ class CollectionPage(BaseModel):
     books: list[BookSummary]
 
 
+class HouseholdBook(BaseModel):
+    book: BookSummary
+    people: list[str] = Field(description="Whose books it's in (empty: nobody's)")
+    imported_by: str | None = None
+
+
+class DeleteRefused(BaseModel):
+    detail: str
+    people: list[str]
+
+
 class ImportStart(BaseModel):
     id: str
 
@@ -373,7 +386,9 @@ def _page(s: Session, r: dict, note: str | None = None) -> BookPage:
         matched_from=(chosen.get("matched") or {}).get("source"), can_edit=can, shared_with=shared,
         file_details={k: v for k, v in json.loads(r.get("file_meta") or "{}").items() if k != "chapters"}, note=note,
         bookmarks=[Bookmark(**b) for b in booklog.bookmarks(s.lib.profile, r["id"])],
-        collections=[c["id"] for c in booklog.collections(s.lib.profile) if r["id"] in c["books"]])
+        collections=[c["id"] for c in booklog.collections(s.lib.profile) if r["id"] in c["books"]],
+        on_my_shelf=books.on_shelf(s.lib.profile, r["id"]),
+        others=[] if s.kid else [p for p in books.shelf_of(r["id"]) if p.casefold() != s.lib.profile.casefold()])
 
 
 def _visible_shelf(s: Session) -> list[dict]:
@@ -563,6 +578,21 @@ def series_page(name: str = Query(min_length=1, max_length=300), s: Session = De
     return SeriesPage(name=real, books=bs, start_book=start)
 
 
+@router.get("/household", response_model=list[HouseholdBook])
+def household_books(s: Session = Depends(session)) -> list[HouseholdBook]:
+    """Parents: every book in the household's audiobooks folder that isn't in your books, and whose it is (a kid's
+    import, a book shared with someone else, or one nobody has). Kids get none."""
+    if s.kid:
+        return []
+    mine = {r["id"] for r in books.shelf(s.lib.profile)}
+    with books.connect() as conn:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM books WHERE store = ? COLLATE NOCASE", (s.lib.store,))]
+    out = [HouseholdBook(book=_summary(r), people=books.shelf_of(r["id"]), imported_by=r.get("imported_by"))
+           for r in rows if r["id"] not in mine]
+    out.sort(key=lambda x: ((x.book.authors or ["~"])[0].casefold(), x.book.title.casefold()))
+    return out
+
+
 @router.get("/people", response_model=list[Person])
 def household(s: Session = Depends(session)) -> list[Person]:
     """Everyone a parent can share a book with ("Who is this for?")."""
@@ -630,6 +660,12 @@ def finish_import(import_id: str, request: Request, s: Session = Depends(session
         ids = books.finish_import(s.lib.profile, import_id)
     except books.BookError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    if s.kid and ids:
+        from . import notices
+        titles = [books.details(books.row(b))["title"] for b in ids]
+        notices.post(f"kid-import:{s.lib.profile}:{ids[0]}", s.lib.store, f"{s.lib.profile} added an audiobook",
+                     f"{s.lib.profile} added {', '.join(titles)} to their books. You can see it in Books > Household.",
+                     level=notices.INFO, parents_only=True)
     pages = []
     for bid in ids:
         note = None
@@ -666,17 +702,44 @@ def edit_book(book_id: str, body: EditIn, s: Session = Depends(session)) -> Book
     return _page(s, books.row(book_id))
 
 
-@router.delete("/{book_id}", status_code=204)
-def delete_book(book_id: str, s: Session = Depends(session)) -> Response:
-    """Delete the book's files from the PC (parents; a kid only the books they imported)."""
+@router.delete("/{book_id}", status_code=204, responses={409: {"model": DeleteRefused}})
+def delete_book(book_id: str, everyone: bool = Query(False, description="Parents: delete it even though others have it"),
+                s: Session = Depends(session)) -> Response:
+    """Delete the book's files from the PC (parents; a kid only the books they imported). While it's in someone
+    else's books it isn't deleted (409, with their names) unless a parent says everyone=true; to stop having it
+    yourself, use DELETE /{book_id}/mine."""
     r = _book(s, book_id)
     if not _can_edit(s, r):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can delete this book")
+    others = [p for p in books.shelf_of(book_id) if p.casefold() != s.lib.profile.casefold()]
+    if others and (s.kid or not everyone):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"detail": f"It's also in {' and '.join(others)}'s books", "people": others}, status_code=409)
     try:
         books.remove_book(book_id)
     except books.BookError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     return Response(status_code=204)
+
+
+@router.put("/{book_id}/mine", response_model=BookPage)
+def add_to_my_books(book_id: str, s: Session = Depends(session)) -> BookPage:
+    """Parents: put a household book in your own books (kids get books when a parent shares them)."""
+    r = _book(s, book_id)
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Ask a parent to share it with you")
+    books.shelve([book_id], [s.lib.profile], by=s.lib.profile)
+    return _page(s, books.row(book_id))
+
+
+@router.delete("/{book_id}/mine", response_model=BookPage)
+def remove_from_my_books(book_id: str, s: Session = Depends(session)) -> BookPage:
+    """Take the book out of your books (its files stay; others keep it). Your place and bookmarks are kept in case
+    you add it again."""
+    r = _book(s, book_id)
+    with books.connect() as conn:
+        conn.execute("DELETE FROM book_shelf WHERE profile = ? AND book_id = ?", (s.lib.profile, book_id))
+    return _page(s, r)
 
 
 @router.put("/{book_id}/shelf", response_model=BookPage)

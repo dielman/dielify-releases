@@ -454,7 +454,7 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
 3. (**built 30 Nov, not released**) **Phone, TV, car, Subsonic** (Josh 30 Nov: Books tab in place of Downloads, which
    moved to a ☰ menu; car tabs Home, Music, Books, Podcasts): a Books tab on the phone (incl. importing from the phone and keeping a book for
    offline), books on the TV, Android Auto, phone cast, Subsonic apps (books as their own library).
-4. **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
+4. (**built 30 Nov, not released**) **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
    the provider's mark, blocked authors, word check, quiet hours). One shared folder; each person has their own
    place, bookmarks and finished shelf.
 Later (not 1.2): live folder watching, reorder / turn off a book's files, edit many books at once, write details

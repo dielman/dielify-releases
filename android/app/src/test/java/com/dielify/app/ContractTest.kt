@@ -102,6 +102,7 @@ class ContractTest {
         "BookPage" to BookPage.serializer(), "SeriesPage" to SeriesPage.serializer(), "AuthorPage" to AuthorPage.serializer(),
         "CollectionPage" to CollectionPage.serializer(), "BookProgressOut" to BookProgressOut.serializer(),
         "ImportStart" to BookImportStart.serializer(), "ImportDone" to BookImportDone.serializer(),
+        "HouseholdBook" to HouseholdBook.serializer(),
     )
 
     @Test fun everyPhoneTypeMatchesThePc() {

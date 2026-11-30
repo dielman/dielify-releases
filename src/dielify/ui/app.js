@@ -478,7 +478,8 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
   enter(q ? `books:${q}` : `books:tab:${tab}`, q ? `“${q}”` : "Books", () => viewBooks(q, tab), !!q);
   show(skeleton());
   try {
-    const s = await api(`/api/books${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    const [s, house] = await Promise.all([api(`/api/books${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+      api("/api/books/household").catch(() => [])]);
     bookBadge(s.needs_match);
     const actions = h("div", { class: "row" },
       ibtn("upload", "Add a book", { class: "primary", onclick: () => pickBookFiles(false) }),
@@ -487,7 +488,9 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
         try { const r = await api("/api/books/scan", { method: "POST" }); toast(`Scanned: ${r.added} added, ${r.updated} changed, ${r.removed} removed`); viewBooks(q, tab); }
         catch (e) { toast(e.message, 6000); }
       } }));
-    const TABS = [["home", "Home"], ["all", "All books"], ["authors", "Authors"], ["narrators", "Narrators"], ["genres", "Genres"], ["collections", "Collections"], ["stats", "Stats"]];
+    const TABS = [["home", "Home"], ["all", "All books"], ["authors", "Authors"], ["narrators", "Narrators"], ["genres", "Genres"], ["collections", "Collections"],
+      ...(house.length ? [["household", `Household (${house.length})`]] : []), ["stats", "Stats"]];
+    if (tab === "household" && !house.length) tab = bookTab = "home";
     const tabs = q ? null : h("div", { class: "tabs" }, TABS.map(([t, label]) => h("button", { class: t === tab ? "active" : "", onclick: () => viewBooks(null, t) }, label)));
     const head = [h("h1", {}, q ? `Books: “${q}”` : "Books"), actions, tabs];
     const empty = h("p", { class: "muted" }, q ? "No books found." : "No audiobooks yet. Add a book, or drop its files on this page.");
@@ -512,6 +515,20 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
         s.collections.length ? h("div", { class: "grid" }, s.collections.map(collectionCard)) : h("p", { class: "muted" }, "No collections yet. Make one here, or use “Add to a collection” on a book."));
     }
     if (tab === "stats") return show(...head, await bookStatsBody());
+    if (tab === "household") {
+      // step 4: every book in the household that isn't in your books (a kid's import, one shared with someone else)
+      return show(...head, h("p", { class: "muted small" }, "Books in your household's audiobooks folder that aren't in your books: your kids' imports and books you shared with someone else. Add one to your books, or open it to change who it's for."),
+        h("div", { class: "grid" }, house.map((x) => {
+          const card = bookCard(x.book);
+          card.querySelector(".s").textContent = x.people.length ? `${x.people.join(", ")}'s` : "Nobody's";
+          card.append(h("button", { class: "small", onclick: async (e) => {
+            e.stopPropagation();
+            try { await api(`/api/books/${x.book.id}/mine`, { method: "PUT" }); toast(`Added “${x.book.title}” to your books`); viewBooks(null, "household"); }
+            catch (err) { toast(err.message, 6000); }
+          } }, "Add to my books"));
+          return card;
+        })));
+    }
     const needs = s.books.filter((b) => b.match_state === "needs");
     show(...head,
       h("p", { class: "muted small" }, "Drop audiobook files or folders anywhere on this page to add them. Dielify looks up the right book and you pick when it isn't sure."),
@@ -705,6 +722,21 @@ function bookBadge(n) { const b = $("book-badge"); if (!b) return; b.hidden = !n
 async function refreshBookBadge() { try { bookBadge((await api("/api/books")).needs_match); } catch { /* fine */ } }
 setTimeout(refreshBookBadge, 3500);
 
+// Delete a book's files: while it's in someone else's books, say whose and ask again (step 4: files only go once
+// nobody has the book, unless a parent deletes it for everyone).
+async function deleteBook(p) {
+  const b = p.book;
+  const others = p.others || [];
+  const ask = others.length
+    ? `“${b.title}” is also in ${others.join(" and ")}'s books. Delete its files from this PC for everyone? This can't be undone.`
+    : `Delete “${b.title}” and its files from this PC? This can't be undone.`;
+  if (!confirm(ask)) return;
+  try {
+    await api(`/api/books/${b.id}${others.length ? "?everyone=true" : ""}`, { method: "DELETE" });
+    toast("Deleted"); go("books");
+  } catch (e) { toast(e.message, 6000); }
+}
+
 // --- one book ---
 async function viewBook(id, note = null) {
   enter(`book:${id}`, "Book", () => viewBook(id), true);
@@ -745,11 +777,15 @@ async function viewBook(id, note = null) {
               resume ? ["remove", "Remove from Continue listening", async () => {
                 try { await api(`/api/books/${id}/progress`, { method: "DELETE" }); viewBook(id); } catch (e) { toast(e.message, 6000); }
               }] : null,
-              p.can_edit ? ["remove", "Delete from this PC", async () => {
-                if (!confirm(`Delete “${b.title}” and its files from this PC? This can't be undone.`)) return;
-                try { await api(`/api/books/${id}`, { method: "DELETE" }); toast("Deleted"); go("books"); } catch (e) { toast(e.message, 6000); }
+              p.on_my_shelf ? ["remove", "Remove from my books", async () => {
+                try { await api(`/api/books/${id}/mine`, { method: "DELETE" }); toast("Removed from your books (the files stay)"); go("books"); } catch (e) { toast(e.message, 6000); }
               }] : null,
+              p.can_edit ? ["remove", "Delete from this PC", () => deleteBook(p)] : null,
             ])))),
+      !p.on_my_shelf ? h("p", { class: "row" }, h("span", { class: "muted small" }, `Not in your books${p.others.length ? ` (it's in ${p.others.join(" and ")}'s)` : ""}. `),
+        ibtn("add", "Add to my books", { onclick: async () => {
+          try { await api(`/api/books/${id}/mine`, { method: "PUT" }); toast("Added to your books"); viewBook(id); } catch (e) { toast(e.message, 6000); }
+        } })) : null,
       note || p.note ? h("p", { class: "warn small" }, note || p.note) : null,
       b.match_state === "needs" && p.can_edit ? h("p", { class: "warn small" }, "Dielify found more than one possible book: pick the right one so it gets the right cover, series and chapters.") : null,
       p.matched_from ? h("p", { class: "muted small" }, `Details from ${p.matched_from}. Your audio files are unchanged.`) : null,
@@ -1979,9 +2015,15 @@ async function viewStats(period = statsPeriod, who = null) {
     const tabs = h("div", { class: "tabs" }, [["week", "This week"], ["month", "This month"], ["year", "This year"], ["all", "All time"]]
       .map(([p, l]) => h("button", { class: p === period ? "active" : "", onclick: () => viewStats(p, who) }, l)),
       who ? null : h("button", { onclick: () => viewRecap() }, "Recaps"));
+    // a kid's audiobooks (1.2 step 4): shown to a parent with the rest of their stats (kept apart from music)
+    const kb = who ? await api(`/api/desktop/people/${encodeURIComponent(who)}/book-stats`).catch(() => null) : null;
+    const kidBooks = kb && kb.total_s ? [h("h2", {}, "Audiobooks"),
+      h("p", { class: "muted small" }, `${hrsMin(kb.total_s)} listened in all · ${hrsMin(kb.week_s)} in the last 7 days · ${kb.finished_count} finished`),
+      h("table", { class: "tracks" }, h("tbody", {}, kb.books.map((b, i) => h("tr", {},
+        h("td", { class: "n" }, i + 1), h("td", {}, b.title), h("td", { class: "d" }, hrsMin(b.seconds))))))] : null;
     if (!st.plays) {
       return show(h("h1", {}, title), tabs, h("p", { class: "muted" }, st.history_starts
-        ? "Nothing played in this period." : "No plays recorded yet. Your history starts with the next song you play."));
+        ? "Nothing played in this period." : "No plays recorded yet. Your history starts with the next song you play."), kidBooks);
     }
     const time = st.minutes < 120 ? `${st.minutes} min` : `${Math.round(st.minutes / 60)} hours`;
     const max = Math.max(1, ...st.by_hour);
@@ -1993,7 +2035,7 @@ async function viewStats(period = statsPeriod, who = null) {
       h("td", { class: "n" }, i + 1), h("td", { style: "width:52px" }, img),
       h("td", {}, title, h("div", { class: "muted small" }, sub)), h("td", { class: "d" }, count));
     const pic = (cover, thumb) => cover ? art(media(cover, 96), "♪", "mini") : thumb ? art(thumb, "♪", "mini") : art(null, "♪", "mini");
-    show(h("h1", {}, "Your stats"), tabs,
+    show(h("h1", {}, title), tabs,
       h("div", { class: "stat-cards" }, [[time, "listened"], [st.plays, "plays"], [st.songs, "songs"], [st.artists, "artists"]]
         .map(([v, l]) => h("div", { class: "panel stat" }, h("div", { class: "big" }, String(v)), h("div", { class: "muted small" }, l)))),
       h("h2", {}, "When you listen"), chart,
@@ -2006,7 +2048,7 @@ async function viewStats(period = statsPeriod, who = null) {
       h("h2", {}, "Top albums"), h("table", { class: "tracks" }, h("tbody", {}, st.top_albums.map((a, i) =>
         row(i, pic(a.cover_url), a.name, a.artist || "", `${a.plays}×`, null)))),
       h("p", { class: "muted small" }, `${st.skips} skipped (under half a song) not counted.`,
-        st.history_starts ? ` History since ${new Date(st.history_starts * 1000).toLocaleDateString()}.` : ""));
+        st.history_starts ? ` History since ${new Date(st.history_starts * 1000).toLocaleDateString()}.` : ""), kidBooks);
   } catch (e) { failed(e); }
 }
 

@@ -205,7 +205,8 @@ def test_import_who_is_it_for_and_kids_import_their_own(monkeypatch, tmp_path, j
         assert r.status_code == 201 and not (store_dir().parent / "escape.mp3").exists()
         # delete: kids can't delete a parent's book
         assert c.delete(f"/api/books/{bid}", headers=kid).status_code == 403
-        assert c.delete(f"/api/books/{bid}", headers=h).status_code == 204
+        assert c.delete(f"/api/books/{bid}", headers=h).status_code == 409   # Emma has it too (step 4)
+        assert c.delete(f"/api/books/{bid}", headers=h, params={"everyone": "true"}).status_code == 204
         assert not (store_dir() / "J.R.R. Tolkien").exists()
 
 

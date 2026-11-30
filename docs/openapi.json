@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.3"
+    "version": "1.0.4"
   },
   "paths": {
     "/api/auth/login": {
@@ -5168,6 +5168,37 @@
         }
       }
     },
+    "/api/books/household": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Household Books",
+        "description": "Parents: every book in the household's audiobooks folder that isn't in your books, and whose it is (a kid's\nimport, a book shared with someone else, or one nobody has). Kids get none.",
+        "operationId": "household_books_api_books_household_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HouseholdBook"
+                  },
+                  "type": "array",
+                  "title": "Response Household Books Api Books Household Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/books/people": {
       "get": {
         "tags": [
@@ -5470,8 +5501,71 @@
           "books"
         ],
         "summary": "Delete Book",
-        "description": "Delete the book's files from the PC (parents; a kid only the books they imported).",
+        "description": "Delete the book's files from the PC (parents; a kid only the books they imported). While it's in someone\nelse's books it isn't deleted (409, with their names) unless a parent says everyone=true; to stop having it\nyourself, use DELETE /{book_id}/mine.",
         "operationId": "delete_book_api_books__book_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          },
+          {
+            "name": "everyone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Parents: delete it even though others have it",
+              "default": false,
+              "title": "Everyone"
+            },
+            "description": "Parents: delete it even though others have it"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRefused"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/mine": {
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Add To My Books",
+        "description": "Parents: put a household book in your own books (kids get books when a parent shares them).",
+        "operationId": "add_to_my_books_api_books__book_id__mine_put",
         "security": [
           {
             "HTTPBearer": []
@@ -5489,8 +5583,61 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Remove From My Books",
+        "description": "Take the book out of your books (its files stay; others keep it). Your place and bookmarks are kept in case\nyou add it again.",
+        "operationId": "remove_from_my_books_api_books__book_id__mine_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPage"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -6686,6 +6833,52 @@
               "minimum": 1,
               "default": 10,
               "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/desktop/people/{name}/book-stats": {
+      "get": {
+        "tags": [
+          "desktop"
+        ],
+        "summary": "Kid Book Stats",
+        "description": "A kids account's audiobook listening, if its controls let the parent see stats (as with music).",
+        "operationId": "kid_book_stats_api_desktop_people__name__book_stats_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
             }
           }
         ],
@@ -8467,6 +8660,21 @@
             "title": "Collections",
             "description": "Ids of your collections it's in",
             "default": []
+          },
+          "on_my_shelf": {
+            "type": "boolean",
+            "title": "On My Shelf",
+            "description": "In your books (a parent may open a household book that isn't)",
+            "default": true
+          },
+          "others": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Others",
+            "description": "Who else in the household has it (parents only)",
+            "default": []
           }
         },
         "type": "object",
@@ -9452,6 +9660,27 @@
           "allow"
         ],
         "title": "Decision"
+      },
+      "DeleteRefused": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "people"
+        ],
+        "title": "DeleteRefused"
       },
       "DepsBack": {
         "properties": {
@@ -10566,6 +10795,38 @@
           "shelves"
         ],
         "title": "HomeFeed"
+      },
+      "HouseholdBook": {
+        "properties": {
+          "book": {
+            "$ref": "#/components/schemas/BookSummary"
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Whose books it's in (empty: nobody's)"
+          },
+          "imported_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "book",
+          "people"
+        ],
+        "title": "HouseholdBook"
       },
       "ImportDone": {
         "properties": {
