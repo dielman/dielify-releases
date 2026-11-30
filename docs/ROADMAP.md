@@ -412,6 +412,45 @@ Josh's decisions (30 Nov):
 - **Releases**: **step by step** (1.0.1, 1.0.2, ... as each step is ready), 1.1.0 when complete.
 - Not asked, assumed like playlists: subscriptions sync both ways with YouTube Music (change if Josh says).
 
+## 1.2: Audiobooks (Josh, 30 Nov)
+
+Found 30 Nov: YouTube has no audiobook store yet. Reports from October 2026 say one may come to Premium in 2027.
+YouTube Music does list some releases as "Audiobook" (MUSIC_PAGE_TYPE_AUDIOBOOK, mostly public-domain classics
+and small publishers; checked live: Sherlock Holmes yes, Harry Potter only soundtracks). Audible, Libby and Spotify
+books are copy-protected, so Dielify can't use them.
+
+Josh's decisions (30 Nov):
+- **Source**: **your own files** (no copy protection: .m4b / .m4a / .mp3 / .opus / .flac, e.g. bought from
+  Libro.fm or Downpour, or from CDs), plus **an import**: drag files onto Dielify or pick them, and they're added
+  to the audiobook library. Not now: LibriVox, YouTube Music audiobooks.
+- **Listening**: your place in every book on every device, chapters, **bookmarks**, a **finished shelf + stats**.
+- **Kids**: the same rules as music.
+- **Releases**: step by step, 1.2.0 when complete.
+
+Planned, in steps (each usable on its own):
+1. **Books on the PC**: an Audiobooks folder in the music store (<music folder>/<person>/Audiobooks/<Author>/<Book>/),
+   found by a scan like music but never in the music library. A book = one .m4b / .m4a with chapters, an .mp3 with
+   chapter marks, or a folder of files (each file a chapter). Title, author, narrator and cover from the tags or a
+   cover image in the folder. Import: drag files or a folder onto the PC window, or "Add a book" to pick them;
+   they're copied into the folder. Books in the side bar, a book page with its chapters; plays from your place
+   (on every device), speed, skip 15 / 30, sleep timer to the end of a chapter.
+2. **Bookmarks, finished shelf, stats**: bookmarks with a note; Finished books; time listened and books finished
+   (kept apart from music stats, recaps and mixes).
+3. **Phone, TV, car, Subsonic**: a Books tab on the phone (incl. importing a file from the phone, keep a book on
+   the phone for offline), books on the TV, Android Auto, and Subsonic apps (books as their own library).
+4. **Kids and the household**: the same rules as music. One shared store; each person their own shelf, places and
+   bookmarks.
+
+Rules every step keeps (docs/RULES-CHECK-1.1.md): books are never music (no plays, thumbs, playlists, Jams,
+discovery); a book moved to another device ("Play on") stays a book and starts at your place.
+
+Still to decide (asked when the step comes up):
+- Who may import: everyone, or parents only? (step 1 assumes parents + the PC; kids by asking.)
+- Android Auto shows at most 4 tabs (now Home, Library, Playlists, Podcasts): Books replaces one, or Podcasts
+  becomes "Podcasts & books". (step 3)
+- Version numbers: 1.1.0 is waiting for Josh to try podcasts (1.0.2). Book steps go out as 1.1.x after that, then
+  1.2.0.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,
