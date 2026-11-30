@@ -389,7 +389,7 @@ def folder_cover(root: Path, rel: str) -> Path | None:
 
 # --- the scan ---------------------------------------------------------------------------------------------
 
-_scan_lock = threading.Lock()
+from .watch import BOOKS_LOCK as _scan_lock  # noqa: E402 - scans and imports, one at a time (watch.py)
 
 
 def scan(store: str, only: str | None = None) -> dict:
@@ -709,16 +709,17 @@ def finish_import(profile: str, iid: str) -> list[str]:
         while dest.exists():
             dest = root / author_dir / f"{safe_name(title)[:110]} ({n})"
             n += 1
-        dest.mkdir(parents=True)
-        for x in g:
-            if x.is_dir():
-                for p in sorted(x.iterdir()):
-                    shutil.move(str(p), dest / p.name)
-                x.rmdir()
-            else:
-                shutil.move(str(x), dest / x.name)
-        rel = dest.relative_to(root).as_posix()
-        scan(imp["store"], only=rel)
+        with _scan_lock:  # a folder-watch scan never takes the book before it's on the importer's shelf
+            dest.mkdir(parents=True)
+            for x in g:
+                if x.is_dir():
+                    for p in sorted(x.iterdir()):
+                        shutil.move(str(p), dest / p.name)
+                    x.rmdir()
+                else:
+                    shutil.move(str(x), dest / x.name)
+            rel = dest.relative_to(root).as_posix()
+            scan(imp["store"], only=rel)
         bid = book_id(imp["store"], rel)
         if row(bid):
             with connect() as conn:

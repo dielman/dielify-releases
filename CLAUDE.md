@@ -89,6 +89,8 @@ src/dielify/
   book_api.py     /api/books: shelf, series, book page, import (PUT raw file), match, shelf (who for), progress
   booklog.py      bookmarks, listening sessions + stats (apart from music), collections; bookauthors.py: Audnexus bios
   subsonic_books.py  audiobooks as Subsonic music folder 2 (ba-/bk-/bf- ids), place via Subsonic bookmarks
+  watch.py        live folder watching (watchdog): music + audiobooks folders; scan after QUIET_S (5 s) of no changes;
+                  MUSIC_LOCK / BOOKS_LOCK held by scans and by Dielify's own moves (download, re-tag, delete, import)
   folders.py      no household subfolders: flatten() moves 1.0.6's <folder>/<household>/ up at start (safe to stop)
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
@@ -1133,6 +1135,15 @@ src/dielify/
   desktop_api._profiles no longer reads folder names (artists!). remove_track keeps a file another household's row uses.
   Books folder change never moves files. Josh's real layout: E:\Music\ymp\josh\ (2,125 artists, nothing else),
   Dielify Podcasts\Josh\, Dielify Audiobooks\ = Libation (Title [ASIN]\Title.m4b, AccountsSettings.json).
+
+- **Live folder watching (Josh, 1 Dec: picked from "what's next"; built, not released):** watch.py (new dependency
+  watchdog 6, WindowsApiObserver = ReadDirectoryChangesW). Watches the music folder (scan = library_for(active
+  profile).scan(), also once at start: songs copied in while closed) and the audiobooks folder (books Worker.kick:
+  scan + match). Ignores .dielify-dl- / .dielify-import / .dielify-moving- paths, folder "modified" events, non-audio
+  files and files Dielify just wrote (watch.mine). Folders re-checked every 30 s (Settings change, drive back).
+  Correctness via locks: library.scan, remove_track, downloader move+add, details rename+retag hold MUSIC_LOCK;
+  books scan + import move+scan hold BOOKS_LOCK (a kid's download / import is never scanned onto the parent's
+  shelf). Tests switch it off (conftest watch.ENABLED); tests/test_watch.py runs real watchers.
 
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

@@ -61,10 +61,13 @@ def fix(track, call) -> str:
         return "already there"
     cover = prepare_cover(call(track["profile"], "fetch_cover", info.cover_url))
     new.parent.mkdir(parents=True, exist_ok=True)
-    if new != old:
-        os.replace(old, new)  # fails while the song is being read on Windows: next round
-    tag_file(new, info, cover)
-    lib.moved(track["id"], new)
+    from .watch import MUSIC_LOCK, mine
+    with MUSIC_LOCK:  # a folder-watch scan never sees the song renamed before its row moved (watch.py)
+        mine(old, new)
+        if new != old:
+            os.replace(old, new)  # fails while the song is being read on Windows: next round
+        tag_file(new, info, cover)
+        lib.moved(track["id"], new)
     for folder in (old.parent, old.parent.parent):  # "Singles", then the artist, if now empty
         try:
             if folder != lib.root and lib.root in folder.parents:

@@ -12,6 +12,7 @@ import sys as _sys
 stdlib = [m for m in sorted(_sys.stdlib_module_names) if not m.startswith(("_", "idlelib", "test", "turtledemo"))
           and _iu.find_spec(m) is not None]  # (Unix-only modules don't exist here)
 hidden = (collect_submodules("uvicorn") + collect_submodules("websockets") + collect_submodules("dielify")
+          + collect_submodules("watchdog.observers")  # Observer picks the Windows one at run time
           + ["pystray._win32", "webview.platforms.winforms", "webview.platforms.edgechromium"] + stdlib)
 datas = [(ROOT + "\\src\\dielify\\ui", "dielify\\ui")] + collect_data_files("ytmusicapi")
 # package versions for Settings > Maintenance (deps.py compares them with PyPI)

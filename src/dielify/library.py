@@ -762,6 +762,11 @@ class Library:
         files are only removed when the folder is there and only a few are missing, or when
         `remove_missing` (the PC asked the person first). Review, 29 Nov 2026: a scan with drive E:
         not ready (or a mistyped music folder) used to wipe the whole library."""
+        from .watch import MUSIC_LOCK
+        with MUSIC_LOCK:  # never sees one of Dielify's own changes half done (watch.py)
+            return self._scan(remove_missing)
+
+    def _scan(self, remove_missing: bool) -> ScanResult:
         res = ScanResult()
         with connect() as conn:
             known = {r["relpath"]: r for r in conn.execute(
@@ -1096,6 +1101,11 @@ class Library:
         """Take a song out of this library. Its file is deleted (and empty album/artist
         folders with it) only when no other library has the song, and never by a child.
         Returns whether the song was in this library."""
+        from .watch import MUSIC_LOCK
+        with MUSIC_LOCK:
+            return self._remove_track(track_id)
+
+    def _remove_track(self, track_id: int) -> bool:
         t = self.track(track_id)
         if t is None:
             return False
@@ -1108,6 +1118,8 @@ class Library:
                              (self.profile, track_id))
             return True
         path = self.path_of(t)
+        from .watch import mine
+        mine(path)
         with connect() as conn:  # one music folder for the whole PC: another household may use the same file
             elsewhere = conn.execute("SELECT COUNT(*) FROM tracks WHERE relpath = ? AND id != ?",
                                      (t["relpath"], track_id)).fetchone()[0]

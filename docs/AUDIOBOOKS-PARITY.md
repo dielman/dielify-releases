@@ -18,7 +18,7 @@ after 1.2, **No** = not doing (why).
 | Multi-file books: each file a part, `Disc 1` / `CD 2` subfolders, order from track / disc tags or file names | **1.2-1** |
 | Details from, in order: its own sidecar, OPF (Calibre), `desc.txt` / `reader.txt`, NFO, audio tags, folder names | **1.2-1**: Dielify's database first, then OPF, desc.txt / reader.txt, tags, folder names (no NFO) |
 | Cover from an image in the folder, else the embedded one | **1.2-1** |
-| Notices folder changes by itself | **1.2-1** (scan on start, after an import, every 6 h, and a Rescan button). Live folder watching **Later** |
+| Notices folder changes by itself | **1.2-1** (scan on start, after an import, every 6 h, and a Rescan button). Live folder watching: **built after 1.0.7** (watch.py, music too) |
 | Manage tracks: reorder, turn a file off | **Later** |
 
 ## 2. Book details and matching

@@ -22,6 +22,8 @@ def isolated_home(tmp_path, monkeypatch):
     playlist_api._grid_colours.clear()
     from dielify import smart  # "Liked songs" is made for everyone; tests that count playlists don't expect it
     monkeypatch.setattr(smart, "ensure_liked", lambda profile: None)
+    from dielify import watch  # tests scan by hand; test_watch.py runs a watcher of its own
+    monkeypatch.setattr(watch, "ENABLED", False)
     yield tmp_path / "appdata"
     _wait_for_background_jobs()
 

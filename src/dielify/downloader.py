@@ -106,10 +106,20 @@ def download_track(adapter: YTMusicAdapter, video_id: str, settings: Settings,
         tag_file(audio, info, cover)
         final = base.with_name(base.name + audio.suffix.lower())
         final.parent.mkdir(parents=True, exist_ok=True)
-        if existing and existing != final:
-            existing.unlink()
-        shutil.move(str(audio), final)
-    log.info("Saved %s", final)
+        from .watch import MUSIC_LOCK, mine
+        MUSIC_LOCK.acquire()  # a folder-watch scan never sees the file before it's added (watch.py)
+        try:
+            mine(final, existing)
+            if existing and existing != final:
+                existing.unlink()
+            shutil.move(str(audio), final)
+            log.info("Saved %s", final)
+            return _add(lib, final, info, store_track)
+        finally:
+            MUSIC_LOCK.release()
+
+
+def _add(lib, final: Path, info: TrackInfo, store_track) -> "DownloadResult":
     try:
         if store_track is not None:  # the same song, a new file: its row (plays, playlists) stays
             lib.moved(store_track["id"], final)

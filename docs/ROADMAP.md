@@ -457,7 +457,9 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
 4. (**published 30 Nov in 1.0.5**) **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
    the provider's mark, blocked authors, word check, quiet hours). One shared folder; each person has their own
    place, bookmarks and finished shelf.
-Later (not 1.2): live folder watching, reorder / turn off a book's files, edit many books at once, write details
+Built after 1.0.7 (Josh, 1 Dec): **live folder watching** (songs and books put in their folders show up within
+seconds; music also scanned at start).
+Later (not 1.2): reorder / turn off a book's files, edit many books at once, write details
 into the files, merge into one .m4b, a chapter editor.
 Not doing: e-books / comics, RSS feeds and public share links (Dielify is never on the internet), Google Books (needs
 a key), several libraries.

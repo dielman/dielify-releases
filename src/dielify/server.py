@@ -94,6 +94,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     from .bookmatch import Matcher as BookMatcher
     from .books import Worker as BookWorker
     book_worker = BookWorker(BookMatcher())
+    from .watch import for_server as folder_watcher  # songs / books put in their folders show up by themselves
+    watcher = folder_watcher(book_worker)
     try:
         from .books import ensure_folder as ensure_books_folder
         ensure_books_folder()
@@ -122,9 +124,11 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         upgrader.start()
         podcast_worker.start()
         book_worker.start()
+        watcher.start()
         # outside discovery (radio charts, ListenBrainz) is off: Josh didn't want single-song
         # shelves on Discover (8 Nov). The code and /api/discover/outside stay for now.
         yield
+        watcher.stop()
         book_worker.stop()
         podcast_worker.stop()
         upgrader.stop()
