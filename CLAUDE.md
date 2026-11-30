@@ -1150,7 +1150,9 @@ src/dielify/
   shelf). Tests switch it off (conftest watch.ENABLED); tests/test_watch.py runs real watchers.
 
 - **Same five places everywhere + the 1.1/1.2 gaps (Josh, 1 Dec: "yes build it, but also build in the not built stuff";
-  built, not released):** Home · Music · Podcasts · Books · Search on phone (bottom bar now on EVERY page except Now
+  published as v1.0.9, 1 Dec; 333 tests, phone 14/14 flows; tag on 12d3031; Josh's try-out list: docs/TRYOUT-1.1-1.2.md,
+  then 1.1.0 + 1.2.0; small gaps Josh skipped: phone cache limit, book tools on phone/TV, TV Stats/Downloads, TV
+  sign-in back-off, Wake-on-LAN):** Home · Music · Podcasts · Books · Search on phone (bottom bar now on EVERY page except Now
   playing; Discover became Home with Continue listening; Notifications only as the top-bar bell), PC (side bar: the five,
   your playlists, Downloads, your name -> Stats / Settings / Help; bell next to the search box; Jam in the player bar;
   the search box always searches everything, view "search"), TV (menu Music / Podcasts / Books / Search, then Now playing,
