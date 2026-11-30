@@ -80,15 +80,16 @@ src/dielify/
                   (desktop key only; phones get 403)
   remote.py       /api/remote WebSocket: devices of one profile see + control each other
   podcasts.py     podcast shows / episodes / subscriptions (YouTube Music + RSS; two-way sync, kids local-only);
-                  episodes download into their own folder, <podcasts folder>/<store>/<show>/ (never the music folder)
+                  episodes download into their own folder, <podcasts folder>/<show>/ (never the music folder)
   podcast_api.py  /api/podcasts: search, your shows, show page, follow, episode download + stream
-  books.py        audiobooks (1.2): own folder (<audiobooks folder>/<store>/Author/Series/Book), scan (tags, OPF,
+  books.py        audiobooks (1.2): own folder (<audiobooks folder>/Author/Series/Book or any layout), scan (tags, OPF,
                   desc.txt / reader.txt, folder names, chapters), shelves (who it's for), places, import
   bookmatch.py    matching: Audible (AU, US) + Audnexus, iTunes, Open Library; scores (length 0.7); clear winner
                   taken, else "needs a match" with a pick list; apply chosen fields; undo
   book_api.py     /api/books: shelf, series, book page, import (PUT raw file), match, shelf (who for), progress
   booklog.py      bookmarks, listening sessions + stats (apart from music), collections; bookauthors.py: Audnexus bios
   subsonic_books.py  audiobooks as Subsonic music folder 2 (ba-/bk-/bf- ids), place via Subsonic bookmarks
+  folders.py      no household subfolders: flatten() moves 1.0.6's <folder>/<household>/ up at start (safe to stop)
   winint.py       single instance (named mutex + show event), HKCU Run key, MessageBox
   depsboot.py     at import: loads newer yt-dlp / yt-dlp-ejs / ytmusicapi from <data>/deps/pkgs (meta_path
                   finder ahead of PyInstaller's), Deno first on PATH; 2 failed starts -> previous set
@@ -129,9 +130,11 @@ src/dielify/
 - Settings: `%LOCALAPPDATA%\Dielify\settings.json`
 - Credentials: `%LOCALAPPDATA%\Dielify\credentials\<profile>.dpapi` (DPAPI, current
   Windows user only)
-- Music: `<library_root>\<profile>\<Artist>\<Album>\<NN Title>.<ext>`
-- Database: `%LOCALAPPDATA%\Dielify\dielify.db` (tracks keyed by profile + path relative
-  to the profile folder, so moving `library_root` keeps play counts and stars)
+- Music: `<library_root>\<Artist>\<Album>\<NN Title>.<ext>` (no household subfolder since 1.0.7; who has what is the database)
+- Database: `%LOCALAPPDATA%\Dielify\dielify.db` (tracks keyed by store + path relative
+  to the music folder, so moving `library_root` keeps play counts and stars)
+- Podcasts: `<podcasts_root>\<Show>\...`; audiobooks: `<books_root>\...` as you keep them (Author/Book, Libation's
+  Title [ASIN]/...). folders.py moves 1.0.6's `<folder>\<household>\` files up at start.
 - Server logins: `%LOCALAPPDATA%\Dielify\server_users\<name>.dpapi`
 
 ## Phases
@@ -1121,6 +1124,15 @@ src/dielify/
 - **Published v1.0.6** (30 Nov; Josh: "Publish as 1.0.6"; 314 tests, release checks clean; tag on f47ac59; not yet tried
   by Josh): episode release dates fixed everywhere, PC Podcasts rebuilt like the phone, PC Settings > Audiobooks folder.
 
+- **No household subfolders (Josh, 30 Nov; built, not released):** his Libation books sat straight in
+  E:\Music\Dielify Audiobooks and the scan only looked in ...\Josh\. Now settings.profile_library / podcasts_folder /
+  books_folder = the folder itself; folders.flatten_all() at start (after podcasts.ensure_folder, before scans) renames
+  <folder>/<household> to .dielify-moving-<name> and moves its contents up (same drive; clashes never overwritten,
+  left there + a parents' notice; scans skip dot-folders); stored relpaths unchanged, so plays / places / book ids keep.
+  desktop_api._profiles no longer reads folder names (artists!). remove_track keeps a file another household's row uses.
+  Books folder change never moves files. Josh's real layout: E:\Music\ymp\josh\ (2,125 artists, nothing else),
+  Dielify Podcasts\Josh\, Dielify Audiobooks\ = Libation (Title [ASIN]\Title.m4b, AccountsSettings.json).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1206,6 +1218,10 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-11-30 (Josh): **no household / user subfolders** in the music, podcasts or audiobooks folders ("libraries
+  are database managed, we don't want multiple copies of files because of user sub folders"). One copy of each file per
+  PC; each person's library is the database. Audiobook files are never moved by Dielify (they may be another app's,
+  e.g. Libation's): changing the folder just looks in the new one.
 - 2026-11-30 (Josh, audiobooks step 3): **phone tabs = Library, Discover, Podcasts, Search, Books**: Books takes the
   Downloads tab's place; Downloads moves into a ☰ menu with Settings and the other extras. **Android Auto tabs = Home, Music,
   Books, Podcasts**, each with its own layout inside (Music = the old Library + Playlists).

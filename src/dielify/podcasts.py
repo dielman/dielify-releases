@@ -176,11 +176,14 @@ def ensure_folder() -> Path:
     root = Path(s.podcasts_root)
     music = Path(s.library_root)
     moved = 0
+    from .library import people
+    from .paths import safe_name
+    households = {safe_name(p["store"]).casefold() for p in people()} | {safe_name(s.active_profile).casefold()}
     if music.is_dir():
         for store_dir in music.iterdir():
             old = store_dir / FOLDER
-            if store_dir.is_dir() and old.is_dir():
-                moved += _move_tree(old, root / store_dir.name)
+            if store_dir.is_dir() and store_dir.name.casefold() in households and old.is_dir():
+                moved += _move_tree(old, root)
     with connect() as conn:  # their places are now relative to <podcasts folder>/<store>/ (once the file is there)
         for r in conn.execute("SELECT id, store, relpath FROM podcast_episodes WHERE relpath LIKE ?",
                               (f"{FOLDER}/%",)).fetchall():

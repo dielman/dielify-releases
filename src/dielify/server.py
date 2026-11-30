@@ -83,6 +83,11 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
         ensure_folder()
     except Exception:  # noqa: BLE001 - never stops Dielify starting; tried again next start
         logging.getLogger(__name__).exception("Couldn't set up the podcasts folder")
+    try:  # 1.0.7: no household subfolders in the music / podcasts / audiobooks folders (folders.py)
+        from .folders import flatten_all
+        flatten_all()
+    except Exception:  # noqa: BLE001 - carries on next start; nothing is overwritten
+        logging.getLogger(__name__).exception("Couldn't move files out of the household subfolders")
     from . import podcasts as podcasts_mod
     podcasts_mod.QUEUE, podcasts_mod.WORKER = queue, podcast_worker
     # audiobooks (1.2): their own folder, scanned at start and every 6 h, new books matched (books.py, bookmatch.py)

@@ -215,8 +215,9 @@ def test_keep_awake_setting(client):
 
 
 def test_profile_names_differing_only_in_case_are_one(tmp_path, monkeypatch):
-    """Josh's sign-in is Josh.dpapi but his music folder is 'josh': checking 'josh' against
-    Josh.dpapi failed every few minutes (the file is locked to its exact name)."""
+    """Josh's sign-in is Josh.dpapi but his music folder was 'josh': checking 'josh' against
+    Josh.dpapi failed every few minutes (the file is locked to its exact name). Since 1.0.7 folders in the music
+    folder are artists, never people."""
     from dielify import credstore, desktop_api, settings
     monkeypatch.setattr(credstore, "list_profiles", lambda store="credentials": ["Josh"])
     root = tmp_path / "lib"
@@ -224,4 +225,4 @@ def test_profile_names_differing_only_in_case_are_one(tmp_path, monkeypatch):
     (root / "Kid").mkdir()
     s = settings.load()
     s.library_root, s.active_profile = str(root), "Josh"
-    assert desktop_api._profiles(s) == ["Josh", "Kid"]
+    assert desktop_api._profiles(s) == ["Josh"]

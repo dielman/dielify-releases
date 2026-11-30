@@ -36,7 +36,7 @@ def test_download_track_tags_and_files(tmp_path, sample_info, codec, ext, fmt):
     fake = FakeAdapter(sample_info, codec=codec)
     res = download_track(fake, "abc123", s, profile="josh")
 
-    expected = tmp_path / "Music/josh/Queen/Hot Space" / f"11 Under_ Pressure_{ext}"
+    expected = tmp_path / "Music/Queen/Hot Space" / f"11 Under_ Pressure_{ext}"   # no household subfolder
     assert res.path == expected and expected.exists()
     tags = read_tags(res.path)
     assert tags["format"] == fmt
@@ -47,7 +47,7 @@ def test_download_track_tags_and_files(tmp_path, sample_info, codec, ext, fmt):
     assert tags["video_id"] == "abc123"
     assert tags["cover_bytes"] > 1000
     # no leftovers from the temp download folder
-    assert not any(p.name.startswith(".dielify-dl-") for p in (tmp_path / "Music/josh").iterdir())
+    assert not any(p.name.startswith(".dielify-dl-") for p in (tmp_path / "Music").iterdir())
 
     again = download_track(fake, "abc123", s, profile="josh")
     assert again.already_existed and fake.fetches == 1
@@ -58,7 +58,7 @@ def test_download_without_album_or_cover(tmp_path):
     info = TrackInfo(video_id="vid9", title="Some Video", artists=["Someone"], is_video=True)
     s = Settings(library_root=str(tmp_path))
     res = download_track(FakeAdapter(info, cover=None), "vid9", s, profile="josh")
-    assert res.path == tmp_path / "josh/Someone/Singles/Some Video.m4a"
+    assert res.path == tmp_path / "Someone/Singles/Some Video.m4a"
     assert read_tags(res.path)["cover_bytes"] == 0
 
 

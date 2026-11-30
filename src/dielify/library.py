@@ -2,8 +2,8 @@
 
 The audio files are the source of truth: everything here can be rebuilt with a
 scan. Only listening data (play counts, stars, pins) lives solely in the database.
-Paths are stored relative to the profile's folder, so moving `library_root` keeps
-play counts and stars.
+Paths are stored relative to the music folder (songs sit straight in it, no household
+subfolder since 1.0.7), so moving `library_root` keeps play counts and stars.
 """
 
 from __future__ import annotations
@@ -744,8 +744,8 @@ class Library:
             if path.suffix.lower() not in AUDIO_EXTS or not path.is_file():
                 continue
             parts = path.relative_to(self.root).parts
-            if any(part.startswith(".dielify-dl-") for part in parts):
-                continue  # download still in progress
+            if any(part.startswith(".dielify-dl-") or part.startswith(".dielify-moving-") for part in parts):
+                continue  # download still in progress / files still being moved up (folders.py)
             if parts and parts[0] == "Podcasts":
                 continue  # podcast episodes (podcasts.py) are not songs
             yield path
@@ -1108,6 +1108,15 @@ class Library:
                              (self.profile, track_id))
             return True
         path = self.path_of(t)
+        with connect() as conn:  # one music folder for the whole PC: another household may use the same file
+            elsewhere = conn.execute("SELECT COUNT(*) FROM tracks WHERE relpath = ? AND id != ?",
+                                     (t["relpath"], track_id)).fetchone()[0]
+        if elsewhere:
+            with connect() as conn:
+                conn.execute("DELETE FROM library_items WHERE profile = ? AND track_id = ?", (self.profile, track_id))
+                conn.execute("DELETE FROM tracks WHERE id = ? AND profile = ?", (track_id, self.store))
+                self._prune(conn)
+            return True
         try:
             path.unlink(missing_ok=True)
         except OSError as e:

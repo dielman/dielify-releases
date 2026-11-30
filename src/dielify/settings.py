@@ -70,22 +70,23 @@ class Settings:
     def default_podcasts_root(self) -> Path:
         return Path(self.library_root).parent / "Dielify Podcasts"
 
-    def podcasts_folder(self, store: str) -> Path:
-        """Where a store's (household's) podcast episodes are kept: <podcasts folder>/<store>/<show>/."""
-        from .paths import safe_name
-        return Path(self.podcasts_root or self.default_podcasts_root()) / safe_name(store)
+    def podcasts_folder(self, store: str = "") -> Path:
+        """Where podcast episodes are kept: <podcasts folder>/<show>/ (no household subfolder since 1.0.7: who
+        follows what is in the database; folders.flatten moved older ones up)."""
+        return Path(self.podcasts_root or self.default_podcasts_root())
 
     def default_books_root(self) -> Path:
         return Path(self.library_root).parent / "Dielify Audiobooks"
 
-    def books_folder(self, store: str) -> Path:
-        """Where a store's (household's) audiobooks are: <audiobooks folder>/<store>/<Author>/<Series>/<Book>/."""
-        from .paths import safe_name
-        return Path(self.books_root or self.default_books_root()) / safe_name(store)
+    def books_folder(self, store: str = "") -> Path:
+        """Where audiobooks are: <audiobooks folder>/<Author>/<Series>/<Book>/ (or however you keep them, e.g.
+        Libation's Title [ASIN]/), straight in the folder; whose books they are is the database's shelves."""
+        return Path(self.books_root or self.default_books_root())
 
     def profile_library(self, profile: str | None = None) -> Path:
-        from .paths import safe_name
-        return Path(self.library_root) / safe_name(profile or self.active_profile)
+        """The music folder: songs straight in it (<music folder>/Artist/Album/...). One copy of each file for the
+        whole PC; each person's library is a list in the database (Josh, 30 Nov). `profile` is ignored."""
+        return Path(self.library_root)
 
 
 TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")

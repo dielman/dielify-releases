@@ -70,8 +70,9 @@ def test_a_kids_import_tells_the_parents_and_their_stats(monkeypatch, tmp_path, 
 
 
 def test_the_audiobooks_folder_can_be_changed_and_books_move(monkeypatch, library):  # noqa: F811
-    """Josh, 30 Nov: "pc doesn't have a location for audiobooks". Settings > Audiobooks folder: books move along;
-    never inside the music folder."""
+    """Josh, 30 Nov: "pc doesn't have a location for audiobooks". Settings > Audiobooks folder: Dielify looks in the
+    new folder; your files are never moved (they may be another app's, e.g. Libation's); never inside the music
+    folder."""
     from pathlib import Path
 
     from dielify import auth, books
@@ -83,11 +84,15 @@ def test_the_audiobooks_folder_can_be_changed_and_books_move(monkeypatch, librar
         d = {"Authorization": f"Bearer {auth.enable_desktop_token()}"}
         cfg = settings_mod.load()
         assert c.get("/api/desktop/status", headers=d).json()["books_root"].endswith("Dielify Audiobooks")
+        before = {x["title"]: x["id"] for x in c.get("/api/books", headers=h).json()["books"]}
         new = Path(cfg.library_root).parent / "Elsewhere" / "Books"
+        import shutil
+        shutil.copytree(library, new)                                           # your books are there already
         r = c.put("/api/desktop/settings", headers=d, json={"books_root": str(new)})
         assert r.status_code == 200, r.text
-        assert (new / "josh" / "Andy Weir" / "Project Hail Mary.m4b").is_file()
-        phm = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Project Hail Mary")
-        assert books.file_path(phm, 0) == new / "josh" / "Andy Weir" / "Project Hail Mary.m4b"
+        assert (library / "Andy Weir" / "Project Hail Mary.m4b").is_file()     # the old folder isn't touched
+        after = {x["title"]: x["id"] for x in c.get("/api/books", headers=h).json()["books"]}
+        assert after == before                                                   # same books, same ids
+        assert books.file_path(after["Project Hail Mary"], 0) == new / "Andy Weir" / "Project Hail Mary.m4b"
         r = c.put("/api/desktop/settings", headers=d, json={"books_root": str(Path(cfg.library_root) / "books")})
         assert r.status_code == 400

@@ -60,7 +60,7 @@ def test_the_folder_is_its_own_and_a_scan_finds_books(monkeypatch, library):
         h = login(c)
         cfg = settings_mod.load()
         music = Path(cfg.library_root).resolve()
-        assert music not in library.resolve().parents and library.parent.name == "Dielify Audiobooks"
+        assert music not in library.resolve().parents and library.name == "Dielify Audiobooks"
         r = c.post("/api/books/scan", headers=h).json()
         assert r["added"] == 5
         shelf = c.get("/api/books", headers=h).json()

@@ -129,13 +129,10 @@ def _profiles(s: settings_mod.Settings) -> list[str]:
     as the sign-in / settings have it (checking "josh" against Josh.dpapi failed: the file
     is locked to its exact name)."""
     names: dict[str, str] = {}
-    for n in [*credstore.list_profiles(), s.active_profile]:
+    # (folders in the music folder used to count too; since 1.0.7 they're artists, not people)
+    for n in [*credstore.list_profiles(), s.active_profile, *(p["profile"] for p in library_mod.people()
+                                                              if p["role"] == "parent")]:
         names.setdefault(n.casefold(), n)
-    root = Path(s.library_root)
-    if root.exists():
-        for p in root.iterdir():
-            if p.is_dir() and not p.name.startswith("."):
-                names.setdefault(p.name.casefold(), p.name)
     return sorted(names.values(), key=str.casefold)
 
 
@@ -222,11 +219,7 @@ def setup_name(body: SetupName, s: Session = Depends(desktop_session)) -> Deskto
     if old.casefold() != name.casefold():
         with library_mod.connect() as conn:  # the old name was never used: nothing to carry over
             conn.execute("DELETE FROM people WHERE profile = ? COLLATE NOCASE", (old,))
-        try:
-            cfg.profile_library(old).rmdir()  # only if empty
-        except OSError:
-            pass
-    cfg.profile_library(name).mkdir(parents=True, exist_ok=True)
+    cfg.profile_library().mkdir(parents=True, exist_ok=True)  # one music folder (no per-person folders)
     settings_mod.set_value("active_profile", name)
     return _status()
 
@@ -330,13 +323,14 @@ def change(body: DesktopChange, s: Session = Depends(desktop_session)) -> Deskto
         if new == music or music in new.parents or new in music.parents:
             raise HTTPException(status.HTTP_400_BAD_REQUEST,
                                 "Keep audiobooks and music in separate folders (neither inside the other)")
-        old = Path(cur.books_root or cur.default_books_root())
         try:
             new.mkdir(parents=True, exist_ok=True)
-            if old.is_dir() and old.resolve() != new:
-                from .podcasts import _move_tree
-                _move_tree(old, new)
+            # audiobooks are your own files, often kept by another app (Libation...): never moved, Dielify just
+            # looks in the new folder
             settings_mod.set_value("books_root", str(new))
+            from . import books as books_mod
+            for st in books_mod.stores():
+                books_mod.scan(st)
         except OSError as e:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Can't use that folder: {e}") from e
     changes.pop("books_root", None)

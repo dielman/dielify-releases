@@ -94,12 +94,12 @@ def test_episodes_download_apart_from_music_and_play_from_the_pc(monkeypatch):
                 break
             time.sleep(0.05)
         path = podcasts.file_of("ep000000002", "josh")
-        assert path and path.parent.name == "Talk Talk" and path.parent.parent.name == "josh"
+        assert path and path.parent.name == "Talk Talk" and path.parent.parent.name == "Dielify Podcasts"
         # a folder of its own, never inside the music folder (Josh, 30 Nov: no bleed-over)
         from dielify import settings as settings_mod
         cfg = settings_mod.load()
         music = Path(cfg.library_root).resolve()
-        assert music not in path.resolve().parents and path.parent.parent.parent.name == "Dielify Podcasts"
+        assert music not in path.resolve().parents and path.parent.parent.name == "Dielify Podcasts"
         page = c.get("/api/podcasts/PLshow1", headers=h).json()
         assert [e["downloaded"] for e in page["episodes"]] == [True, False]
         assert c.post("/api/podcasts/episodes/ep000000002/download", headers=h, json={"show_id": "PLshow1"}).json()["already"]
@@ -423,7 +423,7 @@ def test_episodes_from_1_0_2_move_out_of_the_music_folder(monkeypatch):
         assert root == Path(cfg.library_root).parent / "Dielify Podcasts" and settings_mod.load().podcasts_root
         assert not (Path(cfg.library_root) / "josh" / "Podcasts").exists()  # nothing left in the music folder
         path = podcasts.file_of("ep000000002", "josh")
-        assert path == root / "josh" / "Talk Talk" / "Episode 2 [ep000000002].m4a" and path.read_bytes() == b"old episode"
+        assert path == root / "Talk Talk" / "Episode 2 [ep000000002].m4a" and path.read_bytes() == b"old episode"
         assert c.get("/api/podcasts/episodes/ep000000002/stream", headers=h).content == b"old episode"
         assert podcasts.ensure_folder() == root  # twice is fine
         # Settings > Podcasts folder: moved along; never inside the music folder
@@ -433,7 +433,7 @@ def test_episodes_from_1_0_2_move_out_of_the_music_folder(monkeypatch):
         r = c.put("/api/desktop/settings", headers=d, json={"podcasts_root": str(new)})
         assert r.status_code == 200, r.text
         assert r.json()["podcasts_root"] == str(new)
-        assert podcasts.file_of("ep000000002", "josh") == new / "josh" / "Talk Talk" / "Episode 2 [ep000000002].m4a"
+        assert podcasts.file_of("ep000000002", "josh") == new / "Talk Talk" / "Episode 2 [ep000000002].m4a"
         r = c.put("/api/desktop/settings", headers=d, json={"podcasts_root": str(Path(cfg.library_root) / "pods")})
         assert r.status_code == 400 and "separate" in r.json()["detail"]
 

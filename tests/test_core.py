@@ -41,7 +41,7 @@ def test_settings_defaults_and_roundtrip(tmp_path):
     s2 = settings.load()
     assert s2.library_root == str((tmp_path / "Music").resolve())
     assert s2.quality == "standard" and s2.cache_limit_gb == 50.0
-    assert s2.profile_library("josh") == (tmp_path / "Music").resolve() / "josh"
+    assert s2.profile_library("josh") == (tmp_path / "Music").resolve()   # no household subfolder (1.0.7)
 
 
 def test_settings_rejects_bad_values():

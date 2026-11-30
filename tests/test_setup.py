@@ -27,7 +27,7 @@ def test_a_new_install_gets_the_wizard_and_names_its_first_person(client, tmp_pa
     st = client.post("/api/desktop/setup/name", json={"name": "Sam"}, headers=client.desk).json()
     assert st["active_profile"] == "Sam"
     assert [p["profile"] for p in library.people()] == ["Sam"]
-    assert not (tmp_path / "Music" / "default").exists() and (tmp_path / "Music" / "Sam").is_dir()
+    assert (tmp_path / "Music").is_dir() and not (tmp_path / "Music" / "Sam").exists()   # no per-person folders
     st = client.post("/api/desktop/setup/done", headers=client.desk).json()
     assert not st["setup_needed"]
     # once set up, the wizard can't rename anyone
