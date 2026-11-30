@@ -24,3 +24,12 @@ def test_shared_rules_fixture_matches_the_pc():
     fx = json.loads((Path(__file__).parent / "fixtures" / "shared_rules.json").read_text(encoding="utf-8"))
     assert all(artist_key(n) == k for n, k in fx["artist_key"].items())
     assert all(split_artists(t) == p for t, p in fx["split_artists"].items())
+
+
+def test_no_two_api_types_share_a_name():
+    """Two modules with a model of the same name (book_api.Shelf vs custom_api.Shelf, 30 Nov) make FastAPI rename
+    both to dielify__module__Name, and the phone's ContractTest then can't find them. AddSongs is old and the phone
+    doesn't use it."""
+    names = create_app().openapi()["components"]["schemas"]
+    clashes = {n.rsplit("__", 1)[1] for n in names if n.startswith("dielify__")}
+    assert clashes <= {"AddSongs"}, f"give these models their own names: {sorted(clashes - {'AddSongs'})}"

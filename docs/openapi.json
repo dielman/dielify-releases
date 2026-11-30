@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.2"
+    "version": "1.0.3"
   },
   "paths": {
     "/api/auth/login": {
@@ -4456,7 +4456,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/dielify__podcast_api__ProgressOut"
+                  "$ref": "#/components/schemas/ProgressOut"
                 }
               }
             }
@@ -4619,7 +4619,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/dielify__book_api__Shelf"
+                  "$ref": "#/components/schemas/BookShelf"
                 }
               }
             }
@@ -5223,7 +5223,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/dielify__book_api__ProgressOut"
+                  "$ref": "#/components/schemas/BookProgressOut"
                 }
               }
             }
@@ -7758,6 +7758,70 @@
         ],
         "title": "BookPage"
       },
+      "BookProgressOut": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "title": "Position S"
+          },
+          "finished": {
+            "type": "boolean",
+            "title": "Finished"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_s",
+          "finished"
+        ],
+        "title": "BookProgressOut"
+      },
+      "BookShelf": {
+        "properties": {
+          "continue_listening": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Continue Listening"
+          },
+          "recently_added": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Recently Added"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/BookSummary"
+            },
+            "type": "array",
+            "title": "Books"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesSummary"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "needs_match": {
+            "type": "integer",
+            "title": "Needs Match",
+            "description": "Books waiting for someone to pick the right match (you can fix)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "continue_listening",
+          "recently_added",
+          "books",
+          "series",
+          "needs_match"
+        ],
+        "title": "BookShelf"
+      },
       "BookSummary": {
         "properties": {
           "id": {
@@ -9328,7 +9392,7 @@
         "properties": {
           "shelves": {
             "items": {
-              "$ref": "#/components/schemas/dielify__custom_api__Shelf"
+              "$ref": "#/components/schemas/Shelf"
             },
             "type": "array",
             "title": "Shelves"
@@ -11277,6 +11341,36 @@
         "type": "object",
         "title": "ProgressIn"
       },
+      "ProgressOut": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "title": "Position S"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "played": {
+            "type": "boolean",
+            "title": "Played"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_s",
+          "duration_s",
+          "played"
+        ],
+        "title": "ProgressOut"
+      },
       "RadioIn": {
         "properties": {
           "video_id": {
@@ -12193,6 +12287,27 @@
         },
         "type": "object",
         "title": "ShareIn"
+      },
+      "Shelf": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "Shelf"
       },
       "ShelfIn": {
         "properties": {
@@ -13424,70 +13539,6 @@
         "title": "YtArtist",
         "description": "A YouTube Music artist's page (Josh, 21 Nov: tapping an artist only searched their name)."
       },
-      "dielify__book_api__ProgressOut": {
-        "properties": {
-          "position_s": {
-            "type": "number",
-            "title": "Position S"
-          },
-          "finished": {
-            "type": "boolean",
-            "title": "Finished"
-          }
-        },
-        "type": "object",
-        "required": [
-          "position_s",
-          "finished"
-        ],
-        "title": "ProgressOut"
-      },
-      "dielify__book_api__Shelf": {
-        "properties": {
-          "continue_listening": {
-            "items": {
-              "$ref": "#/components/schemas/BookSummary"
-            },
-            "type": "array",
-            "title": "Continue Listening"
-          },
-          "recently_added": {
-            "items": {
-              "$ref": "#/components/schemas/BookSummary"
-            },
-            "type": "array",
-            "title": "Recently Added"
-          },
-          "books": {
-            "items": {
-              "$ref": "#/components/schemas/BookSummary"
-            },
-            "type": "array",
-            "title": "Books"
-          },
-          "series": {
-            "items": {
-              "$ref": "#/components/schemas/SeriesSummary"
-            },
-            "type": "array",
-            "title": "Series"
-          },
-          "needs_match": {
-            "type": "integer",
-            "title": "Needs Match",
-            "description": "Books waiting for someone to pick the right match (you can fix)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "continue_listening",
-          "recently_added",
-          "books",
-          "series",
-          "needs_match"
-        ],
-        "title": "Shelf"
-      },
       "dielify__custom_api__AddSongs": {
         "properties": {
           "track_ids": {
@@ -13506,27 +13557,6 @@
         ],
         "title": "AddSongs"
       },
-      "dielify__custom_api__Shelf": {
-        "properties": {
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Item"
-            },
-            "type": "array",
-            "title": "Items"
-          }
-        },
-        "type": "object",
-        "required": [
-          "title",
-          "items"
-        ],
-        "title": "Shelf"
-      },
       "dielify__playlist_api__AddSongs": {
         "properties": {
           "songs": {
@@ -13544,36 +13574,6 @@
           "songs"
         ],
         "title": "AddSongs"
-      },
-      "dielify__podcast_api__ProgressOut": {
-        "properties": {
-          "position_s": {
-            "type": "number",
-            "title": "Position S"
-          },
-          "duration_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duration S"
-          },
-          "played": {
-            "type": "boolean",
-            "title": "Played"
-          }
-        },
-        "type": "object",
-        "required": [
-          "position_s",
-          "duration_s",
-          "played"
-        ],
-        "title": "ProgressOut"
       }
     },
     "securitySchemes": {

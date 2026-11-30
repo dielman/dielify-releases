@@ -56,7 +56,7 @@ class SeriesSummary(BaseModel):
     next_book: str | None = Field(None, description="The first book you haven't finished")
 
 
-class Shelf(BaseModel):
+class BookShelf(BaseModel):
     continue_listening: list[BookSummary]
     recently_added: list[BookSummary]
     books: list[BookSummary]
@@ -131,7 +131,7 @@ class ProgressIn(BaseModel):
     finished: bool | None = Field(None, description="Mark finished / not finished (otherwise worked out)")
 
 
-class ProgressOut(BaseModel):
+class BookProgressOut(BaseModel):
     position_s: float
     finished: bool
 
@@ -266,8 +266,8 @@ def _visible_shelf(s: Session) -> list[dict]:
 
 # --- the shelf ---------------------------------------------------------------------------------------------
 
-@router.get("", response_model=Shelf)
-def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(session)) -> Shelf:
+@router.get("", response_model=BookShelf)
+def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(session)) -> BookShelf:
     """Your books: Continue listening, Recently added, every book (by author, series, title) and your series."""
     rows = _visible_shelf(s)
     sums = [_summary(r) for r in rows]
@@ -290,7 +290,7 @@ def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(sess
         nxt = next((b.id for b in bs if not b.finished), None)
         ser.append(SeriesSummary(name=name, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors, next_book=nxt))
     needs = sum(1 for r in rows if r["match_state"] == "needs" and _can_edit(s, r))
-    return Shelf(continue_listening=cont, recently_added=recent, books=ordered, series=ser, needs_match=needs)
+    return BookShelf(continue_listening=cont, recently_added=recent, books=ordered, series=ser, needs_match=needs)
 
 
 @router.get("/series", response_model=SeriesPage)
@@ -461,12 +461,12 @@ def stream(book_id: str, idx: int, s: Session = Depends(media_session)) -> Respo
     return FileResponse(p, media_type=books.CONTENT_TYPES.get(p.suffix.lower(), "application/octet-stream"))
 
 
-@router.put("/{book_id}/progress", response_model=ProgressOut)
-def set_progress(book_id: str, body: ProgressIn, s: Session = Depends(session)) -> ProgressOut:
+@router.put("/{book_id}/progress", response_model=BookProgressOut)
+def set_progress(book_id: str, body: ProgressIn, s: Session = Depends(session)) -> BookProgressOut:
     """Your place in the book (players send it every few seconds and on pause), or mark it finished / not finished.
     The same place on every device."""
     _book(s, book_id)
-    return ProgressOut(**books.save_progress(s.lib.profile, book_id, body.position_s, body.finished))
+    return BookProgressOut(**books.save_progress(s.lib.profile, book_id, body.position_s, body.finished))
 
 
 @router.delete("/{book_id}/progress", status_code=204)
