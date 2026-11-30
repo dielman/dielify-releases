@@ -63,6 +63,11 @@ Spanish one. Open Library gave 2 results. These are the kind of near-misses a pi
    the cover are ticked by default. Chapters only when the lengths match (otherwise they'd point at the wrong places).
 7. **Undo**: the file's own details are kept, so "Use my file's details again" puts them back. A match never changes
    your audio files.
+8. **Who is this for?** (Josh, 30 Nov): the last step of every import. It shows a tick box for each person in the
+   household: you, the other parents, each kid. The book goes on the shelves of the people ticked. A kid's tick still
+   follows that kid's rules (a book marked explicit says so next to the kid's name). It can be changed later on the
+   book page ("Shared with"). Books found by a scan, not imported, go on the shelf of the parent whose folder they're
+   in until someone shares them.
 
 ## 3. Import (upload)
 
@@ -70,7 +75,7 @@ Spanish one. Open Library gave 2 results. These are the kind of near-misses a pi
 |---|---|
 | Upload in the web app, drag and drop folders, many at once | **1.2-1**: drag files or folders onto the PC window, or "Add a book" to pick them; one folder = one book, loose files dropped together = one book (asks if that looks wrong). Copied into the audiobooks folder, then matched |
 | Upload from the phone app | **1.2-3** (pick files on the phone, they go to the PC) |
-| Who may upload: a permission per user | **1.2-1**, waiting for Josh: parents only (kids ask), or everyone |
+| Who may upload: a permission per user | **1.2-1**, Josh (30 Nov): **parents import**. Each import ends with **"Who is this for?"**: a tick box for every person in the household (parents and kids), and the book goes on the shelves of the people ticked |
 
 ## 4. Listening
 
@@ -91,18 +96,35 @@ Spanish one. Open Library gave 2 results. These are the kind of near-misses a pi
 
 | ABS | Dielify |
 |---|---|
-| Series pages (sorted by number, sub-series) | **1.2-2** |
+| Series pages (sorted by number, sub-series) | **1.2-1** (moved up, Josh 30 Nov), plus **Play series**, which Audiobookshelf doesn't have: see below |
 | Authors, narrators, genres, tags; filters and sorting | **1.2-2** |
 | Collections (your own groups of books) | **1.2-2** |
 | Playlists of books | **No** (books are never in music playlists: core rule). Collections and Up next cover it |
 | Search your books | **1.2-1** |
+
+### Play a series (Josh's requirement)
+
+Example: the Dungeon Crawler Carl series page lists every book in order (1, 2, 3 ...; decimal numbers such as 2.5
+for novellas fall in between; books without a number come last). Each book has its own Play button, and the page has
+**Play series** (shuffle doesn't apply to a series).
+
+- **Play series starts at the first book you haven't finished, at your place in it.** If you've finished every book,
+  it starts again from book 1.
+- **When a book ends**, it's marked finished and the next book starts from its beginning (or from your place, if
+  you'd started it before).
+- **Up next shows the series** as books with their chapters. Skipping goes to the next chapter, and at a book's last
+  chapter to the next book.
+- **Wherever it plays**: phone, TV, car and Play on all carry on through the series the same way.
+- **For kids**, books the kid isn't allowed (or that weren't shared with them) are left out of their series page and
+  Play series.
+- Continue series (step 2) is a shelf of series you're part-way through, with the next book to play.
 
 ## 6. People and permissions
 
 | ABS | Dielify |
 |---|---|
 | Per-user progress | **Have** (podcasts), **1.2-4** for books: everyone has their own place, bookmarks, finished shelf |
-| Permissions: download, update, delete, upload, explicit content, tag-limited access | **1.2-4**: parents and kids, as with music. Kids follow the parent's rules: explicit (from the provider's mark), blocked authors, word check, quiet hours, approval for imports. A parent can hide a book from a child |
+| Permissions: download, update, delete, upload, explicit content, tag-limited access | Imports, edits, matches and deletes: parents only (**1.2-1**). Kids (**1.2-4**): only books shared with them ("Who is this for?"), and the parent's rules as with music: explicit (from the provider's mark), blocked authors, word check, quiet hours |
 | Several libraries | **No** (one audiobooks folder per household, like music) |
 | Guest / admin accounts, OpenID sign-in | **No** (Dielify's people and phone logins) |
 

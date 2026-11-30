@@ -435,21 +435,25 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
    - **Scan**: a book is one .m4b / .m4a with chapters, an .mp3 with chapter marks, or a folder of files. Details
      come from the database, then OPF, desc.txt / reader.txt, tags, folder names. The cover comes from the folder or
      the file.
-   - **Import**: drag files or folders onto the PC window, or "Add a book".
+   - **Import** (parents only, Josh 30 Nov): drag files or folders onto the PC window, or "Add a book". Each import
+     ends with **"Who is this for?"**: a tick box for every person in the household (parents and kids); the book goes
+     on the ticked people's shelves (changeable later on the book page).
    - **Matching**: Audible (AU store first, then US) + Audnexus, iTunes, Open Library. Scored by length, title and
      author. Taken by itself only when clearly right; otherwise "Needs a match" and **a match screen that lists every
      result to pick from**, with search again, paste an ASIN / ISBN, choose fields, and undo. Chapters looked up for
      books without them.
+   - **Series** (Josh 30 Nov): series pages in book order, a Play button for each book and **Play series** (from the
+     first unfinished book at your place, then on through the rest; works on every device and in Play on).
    - **Book page and listening**: edit details; Books in the side bar; Continue listening and Recently added;
      chapters; your place on every device; speed; skip 15 / 30; a sleep timer to the end of a chapter; mark
      finished; search.
-2. **Browsing, bookmarks, stats**: series pages (several series per book, Continue series), authors (photo + bio),
+2. **Browsing, bookmarks, stats**: Continue series, authors (photo + bio),
    narrators, genres / tags, filters and sorting, collections; bookmarks with a note; a Finished shelf; listening stats
    (total, per book, per day / weekday, sessions), kept apart from music stats, recaps and mixes.
 3. **Phone, TV, car, Subsonic**: a Books tab on the phone (incl. importing from the phone and keeping a book for
    offline), books on the TV, Android Auto, phone cast, Subsonic apps (books as their own library).
-4. **Kids and the household**: the same rules as music (explicit from the provider's mark, blocked authors, word
-   check, quiet hours, approvals for imports, a parent can hide a book). One shared folder; each person has their own
+4. **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
+   the provider's mark, blocked authors, word check, quiet hours). One shared folder; each person has their own
    place, bookmarks and finished shelf.
 Later (not 1.2): live folder watching, reorder / turn off a book's files, edit many books at once, write details
 into the files, merge into one .m4b, a chapter editor.
@@ -460,7 +464,7 @@ Rules every step keeps (docs/RULES-CHECK-1.1.md): books are never music (no play
 discovery); a book moved to another device ("Play on") stays a book and starts at your place.
 
 Still to decide (asked when the step comes up):
-- Who may import: everyone, or parents only? (step 1 assumes parents + the PC; kids by asking.)
+- ~~Who may import~~: decided 30 Nov: parents import and tick who each book is for.
 - Android Auto shows at most 4 tabs (now Home, Library, Playlists, Podcasts): Books replaces one, or Podcasts
   becomes "Podcasts & books". (step 3)
 - Version numbers: 1.1.0 is waiting for Josh to try podcasts (1.0.2). Book steps go out as 1.1.x after that, then

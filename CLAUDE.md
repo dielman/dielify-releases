@@ -1104,6 +1104,10 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-11-30 (Josh): **audiobooks: parents import**, and every import ends with **"Who is this for?"** (tick boxes for
+  each parent and kid in the household; the book goes on those shelves), after picking the right match.
+  **Series pages with Play series** (e.g. Dungeon Crawler Carl: play the whole series in order, or any one book),
+  moved into 1.2 step 1. Parity with Audiobookshelf: docs/AUDIOBOOKS-PARITY.md.
 - 2026-11-30 (Josh): **podcasts (and later audiobooks) live in a folder of their own**, never inside the music folder,
   so nothing that reads the music folder sees them. Default beside the music folder; changeable in Settings.
 
