@@ -1136,7 +1136,8 @@ src/dielify/
   Books folder change never moves files. Josh's real layout: E:\Music\ymp\josh\ (2,125 artists, nothing else),
   Dielify Podcasts\Josh\, Dielify Audiobooks\ = Libation (Title [ASIN]\Title.m4b, AccountsSettings.json).
 
-- **Live folder watching (Josh, 1 Dec: picked from "what's next"; built, not released):** watch.py (new dependency
+- **Live folder watching (Josh, 1 Dec: picked from "what's next"; published as v1.0.8, 1 Dec; 324 tests; tag on c4801f3;
+  not yet tried on Josh's PC):** watch.py (new dependency
   watchdog 6, WindowsApiObserver = ReadDirectoryChangesW). Watches the music folder (scan = library_for(active
   profile).scan(), also once at start: songs copied in while closed) and the audiobooks folder (books Worker.kick:
   scan + match). Ignores .dielify-dl- / .dielify-import / .dielify-moving- paths, folder "modified" events, non-audio
