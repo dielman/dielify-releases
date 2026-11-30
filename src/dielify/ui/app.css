@@ -488,3 +488,19 @@ main.dropping { outline: 2px dashed var(--accent, #ff7a59); outline-offset: -8px
 .edit-row { display: grid; grid-template-columns: 180px 1fr; gap: 10px; align-items: center; margin: 6px 0; }
 .chapter-row { cursor: default; }
 button.attention { border: 1px solid var(--accent, #ff7a59); }
+
+/* Audiobooks step 2: filters, author photos, collections, listening stats */
+.book-filters { gap: 14px; margin: 0 0 12px; flex-wrap: wrap; align-items: center; }
+.book-filters select { margin-left: 4px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line, rgba(255,255,255,.1));
+  border-radius: 8px; padding: 6px 8px; font: inherit; }
+.card .art.round, .card img.art.round { border-radius: 50%; }
+button.ib.flip svg { transform: rotate(180deg); }
+.ib-space { display: inline-block; width: 34px; height: 34px; flex: none; }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin: 4px 0 8px; }
+.stat-tile { background: var(--surface-2); border-radius: var(--r-md, 12px); padding: 14px 16px; }
+.stat-big { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; }
+.book-bars { display: flex; align-items: flex-end; gap: 4px; height: 140px; padding: 8px 0 0; }
+.book-bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.book-bar span { width: 100%; min-height: 2px; background: var(--accent); border-radius: 4px 4px 0 0; opacity: .9; }
+.book-bar:hover span { opacity: 1; }
+.book-bar small { font-size: 11px; color: var(--muted); margin-top: 4px; height: 14px; }

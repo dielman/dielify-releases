@@ -146,7 +146,7 @@ src/dielify/
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
 | 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.19 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening, parity | **Done** 2026-11-30: **1.0.0 published** |
 | 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | All 6 built; published 1.0.1 (step 1) + **1.0.2** (steps 2-6). 1.1.0 once Josh has tried them |
-| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Step 1 published as **1.0.3** (30 Nov) |
+| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Step 1 published as **1.0.3** (30 Nov); step 2 built (PC) |
 
 ## Current status
 
@@ -1047,6 +1047,21 @@ src/dielify/
   tag on 4a54c00; not yet tried by Josh): audiobooks step 1. The phone contract test caught book_api's Shelf / ProgressOut
   clashing with custom_api / podcast_api models (FastAPI renamed both): now BookShelf / BookProgressOut, and
   tests/test_contract.py fails on any new model name clash.
+
+- **Audiobooks step 2 (Josh, 30 Nov; built, not released, 307 tests):** server 10afdf9 + PC screens. `booklog.py`: bookmarks
+  (book_bookmarks, note), listening sessions (book_sessions: players send listened_s = wall time really playing + device
+  with each saved place; same book + device within 10 min carries a session on; never music plays), stats (total,
+  today, 7 days, 30 days, weekdays, per book, sessions, finished, days in a row), collections (book_collections +
+  items, per person, ordered). `bookauthors.py`: Audnexus /authors?name= (exact name, most-cited ASIN) -> bio + photo
+  (<data>/book_authors/), book_authors table, 30 days; Worker.run_once after matching, author page kicks a lookup.
+  /api/books: GET /stats, /author?name=, /author/photo, /collections CRUD + books, /{id}/bookmarks; shelf has
+  continue_series (finished one, next not started), finished, collections. PC: Books tabs Home / All books (sort +
+  Show / Genre / Narrator filters) / Authors / Narrators / Genres / Collections / Stats; author page (round photo,
+  bio, series); collection page (Play collection from the first unfinished, move up/down, rename, delete; named
+  viewBookCollection: viewCollection is the YouTube album/playlist page); book page: author/narrator links,
+  Bookmarks (play from, edit note, delete, Bookmark this place while it plays), Add to a collection; player More menu
+  "Bookmark this place" (books only). Routes author:<name>, collection:<id>, bookstab:<tab>. Checked in the browser
+  on the test copy (build/dev_design.py has sample sessions, bookmarks, a collection, an author bio + photo).
 
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer

@@ -448,7 +448,7 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
    - **Book page and listening**: edit details; Books in the side bar; Continue listening and Recently added;
      chapters; your place on every device; speed; skip 15 / 30; a sleep timer to the end of a chapter; mark
      finished; search.
-2. **Browsing, bookmarks, stats**: Continue series, authors (photo + bio),
+2. (**built 30 Nov, not released**) **Browsing, bookmarks, stats** (PC; phones in step 3): Continue series, authors (photo + bio),
    narrators, genres / tags, filters and sorting, collections; bookmarks with a note; a Finished shelf; listening stats
    (total, per book, per day / weekday, sessions), kept apart from music stats, recaps and mixes.
 3. **Phone, TV, car, Subsonic**: a Books tab on the phone (incl. importing from the phone and keeping a book for

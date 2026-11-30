@@ -89,6 +89,7 @@ const ICONS = {
   shuffle: "M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z",
   devices: "M4 6h18V4H4c-1.1 0-2 .9-2 2v11H0v3h14v-3H4V6zm19 2h-6c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V9c0-.55-.45-1-1-1zm-1 9h-4v-7h4v7z",
   sync: "M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46C19.54 15.03 20 13.57 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74C4.46 8.97 4 10.43 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z",
+  bookmark: "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
   edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
   book: "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z",
   upload: "M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z",
@@ -415,36 +416,291 @@ const bookCard = (b) => h("div", { class: "card", onclick: () => viewBook(b.id) 
     b.series.length ? ` · ${b.series[0].name}${b.series[0].seq ? ` #${b.series[0].seq}` : ""}` : ""),
   b.match_state === "needs" ? h("div", { class: "s warn" }, "Needs a match") : h("div", { class: "s" }, bookBar(b)));
 
-async function viewBooks(q = null) {
-  enter(q ? `books:${q}` : "books", q ? `“${q}”` : "Books", () => viewBooks(q), !!q);
+// Books tabs (step 2): Home / All books (sort + filters) / Authors / Narrators / Genres / Collections / Stats
+let bookTab = "home";
+const bookFilter = { sort: "author", status: "all", genre: "", narrator: "" };
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const authorLink = (name) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); e.stopPropagation(); viewAuthor(name); } }, name);
+const narratorLink = (name) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); e.stopPropagation();
+  Object.assign(bookFilter, { status: "all", genre: "", narrator: name }); viewBooks(null, "all"); } }, name);
+// An author's photo, or the placeholder when there's none (yet)
+const photoArt = (src, ph) => { const ph_ = h("div", { class: "art round ph" }, ph);
+  const img = h("img", { class: "art round", src, alt: "", loading: "lazy", onerror: () => img.replaceWith(ph_) }); return img; };
+const linkList = (names, fn) => names.flatMap((n, i) => (i ? [", ", fn(n)] : [fn(n)]));
+const seriesCard = (x) => h("div", { class: "card", onclick: () => viewSeries(x.name) },
+  art(x.cover_url ? media(x.cover_url) : null, "📚"), h("div", { class: "t" }, x.name),
+  h("div", { class: "s" }, `${x.authors.join(", ")} · ${plural(x.books, "book")}`));
+const collectionCard = (x) => h("div", { class: "card", onclick: () => viewBookCollection(x.id) },
+  art(x.cover_url ? media(x.cover_url) : null, "🗂"), h("div", { class: "t" }, x.name),
+  h("div", { class: "s" }, plural(x.books, "book")));
+// a list of names (authors / narrators / genres) with how many of your books each has
+function nameCounts(list, pick) {
+  const m = new Map();
+  for (const b of list) for (const n of pick(b)) { const k = n.toLowerCase(); const e = m.get(k) || { name: n, books: [] }; e.books.push(b); m.set(k, e); }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+function sortBooks(list, how) {
+  const by = {
+    author: (a, b) => (a.authors[0] || "~").localeCompare(b.authors[0] || "~") || (a.series[0] ? a.series[0].name : a.title).localeCompare(b.series[0] ? b.series[0].name : b.title)
+      || (parseFloat(a.series[0] && a.series[0].seq) || 0) - (parseFloat(b.series[0] && b.series[0].seq) || 0) || a.title.localeCompare(b.title),
+    title: (a, b) => a.title.replace(/^(the|a|an) /i, "").localeCompare(b.title.replace(/^(the|a|an) /i, "")),
+    added: (a, b) => b.added_at - a.added_at,
+    listened: (a, b) => (b.listened_at || 0) - (a.listened_at || 0),
+    length: (a, b) => b.duration_s - a.duration_s,
+    year: (a, b) => (b.year || "0").localeCompare(a.year || "0"),
+  }[how] || (() => 0);
+  return [...list].sort(by);
+}
+function filteredBooks(all) {
+  const f = bookFilter;
+  let list = all.filter((b) => f.status === "all" || (f.status === "finished" ? b.finished : f.status === "started" ? !b.finished && b.position_s > 5 : !b.finished && b.position_s <= 5));
+  if (f.genre) list = list.filter((b) => b.genres.some((g) => g.toLowerCase() === f.genre.toLowerCase()));
+  if (f.narrator) list = list.filter((b) => b.narrators.some((g) => g.toLowerCase() === f.narrator.toLowerCase()));
+  return sortBooks(list, f.sort);
+}
+function bookFilters(all, redraw) {
+  const sel = (key, options) => {
+    const s = h("select", { onchange: () => { bookFilter[key] = s.value; redraw(); } }, options.map(([v, label]) => h("option", { value: v, ...(bookFilter[key] === v ? { selected: true } : {}) }, label)));
+    return s;
+  };
+  const genres = nameCounts(all, (b) => b.genres), narrators = nameCounts(all, (b) => b.narrators);
+  return h("div", { class: "row book-filters" },
+    h("label", { class: "small muted" }, "Sort ", sel("sort", [["author", "Author"], ["title", "Title"], ["added", "Recently added"], ["listened", "Recently listened"], ["length", "Longest first"], ["year", "Newest first"]])),
+    h("label", { class: "small muted" }, "Show ", sel("status", [["all", "All"], ["new", "Not started"], ["started", "Started"], ["finished", "Finished"]])),
+    genres.length ? h("label", { class: "small muted" }, "Genre ", sel("genre", [["", "Any"], ...genres.map((g) => [g.name, g.name])])) : null,
+    narrators.length ? h("label", { class: "small muted" }, "Narrator ", sel("narrator", [["", "Any"], ...narrators.map((g) => [g.name, g.name])])) : null,
+    bookFilter.status !== "all" || bookFilter.genre || bookFilter.narrator
+      ? h("button", { class: "link", onclick: () => { Object.assign(bookFilter, { status: "all", genre: "", narrator: "" }); redraw(); } }, "Clear filters") : null);
+}
+
+async function viewBooks(q = null, tab = q ? "all" : bookTab) {
+  if (!q) bookTab = tab;
+  enter(q ? `books:${q}` : `books:tab:${tab}`, q ? `“${q}”` : "Books", () => viewBooks(q, tab), !!q);
   show(skeleton());
   try {
     const s = await api(`/api/books${q ? `?q=${encodeURIComponent(q)}` : ""}`);
     bookBadge(s.needs_match);
-    const parent = true;  // the PC app is a parent's (kids accounts use their phones)
     const actions = h("div", { class: "row" },
       ibtn("upload", "Add a book", { class: "primary", onclick: () => pickBookFiles(false) }),
       ibtn("folder", "Add a folder", { onclick: () => pickBookFiles(true) }),
-      parent ? ibtn("sync", "Rescan", { onclick: async () => {
-        try { const r = await api("/api/books/scan", { method: "POST" }); toast(`Scanned: ${r.added} added, ${r.updated} changed, ${r.removed} removed`); viewBooks(q); }
+      ibtn("sync", "Rescan", { onclick: async () => {
+        try { const r = await api("/api/books/scan", { method: "POST" }); toast(`Scanned: ${r.added} added, ${r.updated} changed, ${r.removed} removed`); viewBooks(q, tab); }
         catch (e) { toast(e.message, 6000); }
-      } }) : null);
+      } }));
+    const TABS = [["home", "Home"], ["all", "All books"], ["authors", "Authors"], ["narrators", "Narrators"], ["genres", "Genres"], ["collections", "Collections"], ["stats", "Stats"]];
+    const tabs = q ? null : h("div", { class: "tabs" }, TABS.map(([t, label]) => h("button", { class: t === tab ? "active" : "", onclick: () => viewBooks(null, t) }, label)));
+    const head = [h("h1", {}, q ? `Books: “${q}”` : "Books"), actions, tabs];
+    const empty = h("p", { class: "muted" }, q ? "No books found." : "No audiobooks yet. Add a book, or drop its files on this page.");
+    if (tab === "all") {
+      const box = h("div", {});
+      const redraw = () => { const list = filteredBooks(s.books); box.replaceChildren(bookFilters(s.books, redraw),
+        h("p", { class: "muted small" }, plural(list.length, "book")), list.length ? h("div", { class: "grid" }, list.map(bookCard)) : empty); };
+      redraw();
+      return show(...head, box);
+    }
+    if (tab === "authors" || tab === "narrators" || tab === "genres") {
+      const list = nameCounts(s.books, (b) => (tab === "authors" ? b.authors : tab === "narrators" ? b.narrators : b.genres));
+      const open = (n) => (tab === "authors" ? viewAuthor(n.name) : (Object.assign(bookFilter, { status: "all", genre: tab === "genres" ? n.name : "", narrator: tab === "narrators" ? n.name : "" }), viewBooks(null, "all")));
+      return show(...head, list.length ? h("div", { class: "grid" }, list.map((n) => h("div", { class: "card", onclick: () => open(n) },
+        tab === "authors" ? photoArt(media(`/api/books/author/photo?name=${encodeURIComponent(n.name)}`), "✍") : art(n.books[0].cover_url ? media(n.books[0].cover_url) : null, "📖"),
+        h("div", { class: "t" }, n.name), h("div", { class: "s" }, plural(n.books.length, "book")))))
+        : h("p", { class: "muted" }, `No ${tab} yet.`));
+    }
+    if (tab === "collections") {
+      return show(...head, h("p", { class: "muted small" }, "Your own groups of books, in your order: a road trip, bedtime stories, a reading list. Play a collection to hear its books one after another."),
+        h("div", { class: "row" }, ibtn("add", "New collection", { class: "primary", onclick: () => newCollection([]) })),
+        s.collections.length ? h("div", { class: "grid" }, s.collections.map(collectionCard)) : h("p", { class: "muted" }, "No collections yet. Make one here, or use “Add to a collection” on a book."));
+    }
+    if (tab === "stats") return show(...head, await bookStatsBody());
     const needs = s.books.filter((b) => b.match_state === "needs");
-    const series = s.series.map((x) => h("div", { class: "card", onclick: () => viewSeries(x.name) },
-      art(x.cover_url ? media(x.cover_url) : null, "📚"), h("div", { class: "t" }, x.name),
-      h("div", { class: "s" }, `${x.authors.join(", ")} · ${x.books} book${x.books === 1 ? "" : "s"}`)));
-    show(h("h1", {}, q ? `Books: “${q}”` : "Books"), actions,
+    show(...head,
       h("p", { class: "muted small" }, "Drop audiobook files or folders anywhere on this page to add them. Dielify looks up the right book and you pick when it isn't sure."),
       needs.length ? [h("h2", {}, "Needs a match"), h("p", { class: "muted small" }, "Dielify found more than one possible book. Pick the right one."),
         h("div", { class: "grid" }, needs.map(bookCard))] : null,
       s.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "grid" }, s.continue_listening.map(bookCard))] : null,
-      series.length ? [h("h2", {}, "Series"), h("div", { class: "grid" }, series)] : null,
+      s.continue_series.length ? [h("h2", {}, "Continue series"), h("div", { class: "grid" }, s.continue_series.map((x) => {
+        const c = bookCard(x.book);
+        c.querySelector(".s").textContent = `Next in ${x.series.name}${x.book.series[0] && x.book.series[0].seq ? ` (#${x.book.series[0].seq})` : ""}`;
+        return c;
+      }))] : null,
+      s.series.length ? [h("h2", {}, "Series"), h("div", { class: "grid" }, s.series.map(seriesCard))] : null,
+      s.collections.length ? [h("h2", {}, "Your collections"), h("div", { class: "grid" }, s.collections.map(collectionCard))] : null,
       !q && s.recently_added.length ? [h("h2", {}, "Recently added"), h("div", { class: "grid" }, s.recently_added.slice(0, 12).map(bookCard))] : null,
-      h("h2", {}, q ? "Found" : "All books"),
-      s.books.length ? h("div", { class: "grid" }, s.books.map(bookCard))
-        : h("p", { class: "muted" }, q ? "No books found." : "No audiobooks yet. Add a book, or drop its files here."));
+      s.finished.length ? [h("div", { class: "row" }, h("h2", { style: "flex:1" }, "Finished"),
+        s.finished.length > 12 ? h("button", { class: "link", onclick: () => { Object.assign(bookFilter, { status: "finished", sort: "listened" }); viewBooks(null, "all"); } }, `See all ${s.finished.length}`) : null),
+      h("div", { class: "grid" }, s.finished.slice(0, 12).map(bookCard))] : null,
+      q ? [h("h2", {}, "Found"), s.books.length ? h("div", { class: "grid" }, s.books.map(bookCard)) : empty]
+        : !s.books.length ? empty : null);
   } catch (e) { failed(e); }
 }
+
+// --- an author: photo + bio (Audible, looked up by name), their series and books ---
+async function viewAuthor(name) {
+  enter(`author:${name}`, name, () => viewAuthor(name), true);
+  show(skeleton("list"));
+  try {
+    const a = await api(`/api/books/author?name=${encodeURIComponent(name)}`);
+    const inSeries = new Set(a.series.flatMap((x) => a.books.filter((b) => b.series.some((y) => y.name === x.name)).map((b) => b.id)));
+    const alone = a.books.filter((b) => !inSeries.has(b.id));
+    const left = a.books.filter((b) => !b.finished).reduce((n, b) => n + Math.max(0, b.duration_s - b.position_s), 0);
+    show(backButton("Books", () => go("books")),
+      h("div", { class: "hero round" }, art(a.photo_url ? media(a.photo_url) : null, "✍"),
+        h("div", {}, h("div", { class: "muted small" }, "AUTHOR"), h("h1", {}, a.name),
+          h("div", { class: "muted" }, `${plural(a.books.length, "book")} on your shelf${left ? ` · ${hrsMin(left)} left to hear` : ""}`))),
+      a.description ? h("p", { class: "muted pod-about" }, a.description)
+        : h("p", { class: "muted small" }, a.looked_up ? "Dielify couldn't find a bio for this author." : "Looking up a bio and photo… (open this page again in a minute)"),
+      a.series.length ? [h("h2", {}, "Series"), h("div", { class: "grid" }, a.series.map(seriesCard))] : null,
+      alone.length ? [h("h2", {}, a.series.length ? "Other books" : "Books"), h("div", { class: "grid" }, alone.map(bookCard))] : null);
+  } catch (e) { failed(e); }
+}
+
+// --- collections ---
+async function newCollection(bookIds) {
+  const name = prompt("Name the collection:", "");
+  if (!name || !name.trim()) return null;
+  try {
+    const c = await api("/api/books/collections", { method: "POST", body: { name: name.trim(), books: bookIds } });
+    toast(`Made “${c.name}”`);
+    return c;
+  } catch (e) { toast(e.message, 6000); return null; }
+}
+async function addToCollection(p) {
+  const cols = await api("/api/books/collections");
+  return new Promise((resolve) => {
+    const close = () => { box.remove(); resolve(); };
+    const add = async (c) => {
+      try { await api(`/api/books/collections/${c.id}/books`, { method: "POST", body: { books: [p.book.id] } }); toast(`Added to “${c.name}”`); close(); viewBook(p.book.id); }
+      catch (e) { toast(e.message, 6000); }
+    };
+    const box = h("div", { class: "modal", onclick: (e) => { if (e.target === box) close(); } },
+      h("div", { class: "panel" }, h("h2", {}, "Add to a collection"),
+        h("div", { class: "pick" }, cols.map((c) => h("button", { class: "pick-row", disabled: p.collections.includes(c.id), onclick: () => add(c) },
+          c.name, h("span", { class: "muted small" }, p.collections.includes(c.id) ? " · already in it" : ` · ${plural(c.books, "book")}`)))),
+        h("div", { class: "row", style: "margin-top:10px" },
+          h("button", { class: "primary", onclick: async () => { const c = await newCollection([p.book.id]); if (c) { close(); viewBook(p.book.id); } } }, "New collection"),
+          h("button", { onclick: close }, "Cancel"))));
+    document.body.append(box);
+  });
+}
+async function viewBookCollection(id) {
+  enter(`collection:${id}`, "Collection", () => viewBookCollection(id), true);
+  show(skeleton("list"));
+  try {
+    const c = await api(`/api/books/collections/${id}`);
+    const move = async (i, d) => {
+      const order = c.books.map((b) => b.id);
+      [order[i], order[i + d]] = [order[i + d], order[i]];
+      try { await api(`/api/books/collections/${id}`, { method: "PUT", body: { order } }); viewBookCollection(id); } catch (e) { toast(e.message, 6000); }
+    };
+    const total = c.books.reduce((n, b) => n + b.duration_s, 0);
+    show(backButton("Collections", () => viewBooks(null, "collections")),
+      h("div", { class: "hero" }, art(c.books[0] && c.books[0].cover_url ? media(c.books[0].cover_url) : null, "🗂"),
+        h("div", {}, h("div", { class: "muted small" }, "COLLECTION"), h("h1", {}, c.name),
+          c.description ? h("div", { class: "muted" }, c.description) : null,
+          h("div", { class: "muted small" }, `${plural(c.books.length, "book")}${total ? ` · ${hrsMin(total)}` : ""}`),
+          h("div", { class: "row", style: "margin-top:12px" },
+            c.books.length ? ibtn("play", "Play collection", { class: "primary", onclick: () => playBooks(c.books, c.name) }) : null,
+            moreButton([
+              ["edit", "Rename", async () => {
+                const name = prompt("New name:", c.name);
+                if (!name || !name.trim()) return;
+                try { await api(`/api/books/collections/${id}`, { method: "PUT", body: { name: name.trim() } }); viewBookCollection(id); } catch (e) { toast(e.message, 6000); }
+              }],
+              ["edit", "Change the description", async () => {
+                const description = prompt("Description:", c.description || "");
+                if (description === null) return;
+                try { await api(`/api/books/collections/${id}`, { method: "PUT", body: { description } }); viewBookCollection(id); } catch (e) { toast(e.message, 6000); }
+              }],
+              ["remove", "Delete collection", async () => {
+                if (!confirm(`Delete the collection “${c.name}”? Its books stay.`)) return;
+                try { await api(`/api/books/collections/${id}`, { method: "DELETE" }); toast("Deleted"); viewBooks(null, "collections"); } catch (e) { toast(e.message, 6000); }
+              }],
+            ])))),
+      c.books.length ? h("div", { class: "episodes" }, c.books.map((b, i) => h("div", { class: `episode${b.finished ? " played" : ""}`, onclick: () => viewBook(b.id) },
+        ib("play", b.position_s > 5 && !b.finished ? "Resume" : "Play", async () => playBook(await api(`/api/books/${b.id}`))),
+        art(b.cover_url ? media(b.cover_url) : null, "📖", "ep-art"),
+        h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, b.title),
+          h("div", { class: "muted small ep-meta" }, b.authors.join(", "), " · ", hrsMin(b.duration_s), " ", bookBar(b) || "")),
+        i > 0 ? ib("up", "Move up", () => move(i, -1)) : h("span", { class: "ib-space" }),
+        i < c.books.length - 1 ? ib("up", "Move down", () => move(i, 1), { class: "ib flip" }) : h("span", { class: "ib-space" }),
+        ib("remove", "Take out of the collection", async () => {
+          try { await api(`/api/books/collections/${id}/books/${b.id}`, { method: "DELETE" }); viewBookCollection(id); } catch (e) { toast(e.message, 6000); }
+        }))))
+        : h("p", { class: "muted" }, "No books in it yet. Use “Add to a collection” on a book's page."));
+  } catch (e) { failed(e); }
+}
+// Play several books one after another (a collection), from the first one you haven't finished, at your place.
+async function playBooks(list, label) {
+  let start = list.findIndex((b) => !b.finished);
+  if (start < 0) start = 0;
+  const pages = [];
+  for (const b of list.slice(start)) {
+    try { pages.push(await api(`/api/books/${b.id}`)); } catch { /* gone */ }
+  }
+  if (!pages.length) return;
+  const items = pages.flatMap((p) => bookParts(p));
+  items.forEach((x) => { if (x.book_id !== pages[0].book.id) delete x.start_at; });
+  playList(items, Math.max(0, items.findIndex((x) => "start_at" in x)));
+  toast(`Playing ${label}`);
+}
+
+// --- bookmarks ---
+async function addBookmark(bookId, pos) {
+  const note = prompt(`Bookmark at ${clock(pos)}. A note (optional):`, "");
+  if (note === null) return false;
+  try { await api(`/api/books/${bookId}/bookmarks`, { method: "POST", body: { position_s: Math.round(pos * 10) / 10, note } }); toast("Bookmarked"); return true; }
+  catch (e) { toast(e.message, 6000); return false; }
+}
+function bookmarkRows(p) {
+  const id = p.book.id;
+  return h("div", { class: "episodes" }, p.bookmarks.map((m) => {
+    const ch = chapterAt({ chapters: p.chapters, book_duration: p.book.duration_s }, m.position_s).ch;
+    return h("div", { class: "episode chapter-row" },
+      ib("play", "Play from here", () => (isBook() && player.current.book_id === id ? seekBook(m.position_s) : playBook(p, m.position_s))),
+      h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, m.note || "Bookmark"),
+        h("div", { class: "muted small" }, `${clock(m.position_s)}${ch && ch.title ? ` · ${ch.title}` : ""} · ${new Date(m.created_at * 1000).toLocaleDateString()}`)),
+      ib("edit", "Change the note", async () => {
+        const note = prompt("Note:", m.note);
+        if (note === null) return;
+        try { await api(`/api/books/${id}/bookmarks/${m.id}`, { method: "PUT", body: { note } }); viewBook(id); } catch (e) { toast(e.message, 6000); }
+      }),
+      ib("remove", "Delete the bookmark", async () => {
+        try { await api(`/api/books/${id}/bookmarks/${m.id}`, { method: "DELETE" }); viewBook(id); } catch (e) { toast(e.message, 6000); }
+      }));
+  }));
+}
+
+// --- listening stats (kept apart from music stats) ---
+async function bookStatsBody() {
+  const st = await api("/api/books/stats");
+  if (!st.sessions_count) return h("p", { class: "muted" }, "No listening yet. Your time with audiobooks shows here (it's kept apart from your music stats).");
+  const tile = (label, value) => h("div", { class: "stat-tile" }, h("div", { class: "muted small" }, label), h("div", { class: "stat-big" }, value));
+  const bars = (vals, labels, title) => {
+    const max = Math.max(1, ...vals);
+    return h("div", { class: "book-bars", role: "img", "aria-label": title },
+      vals.map((v, i) => h("div", { class: "book-bar", title: `${labels[i]}: ${hrsMin(v)}` },
+        h("span", { style: `height:${Math.round(100 * v / max)}%` }), h("small", {}, labels[i].length > 3 ? "" : labels[i]))));
+  };
+  const days = st.days.map((d) => d.seconds), dayNames = st.days.map((d) => new Date(`${d.day}T12:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }));
+  const wk = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  return [
+    h("div", { class: "stat-tiles" }, tile("Today", hrsMin(st.today_s)), tile("Last 7 days", hrsMin(st.week_s)), tile("All time", hrsMin(st.total_s)),
+      tile(st.finished_this_year ? `Finished (${st.finished_this_year} this year)` : "Finished", String(st.finished_count)),
+      tile("Days in a row", String(st.streak_days))),
+    h("h2", {}, "The last 30 days"), bars(days, dayNames, "Listening each day"),
+    h("h2", {}, "By day of the week"), bars(st.weekdays, wk, "Listening by weekday"),
+    st.books.length ? [h("h2", {}, "Most listened"), h("div", { class: "episodes" }, st.books.map((x) => h("div", { class: "episode", onclick: () => viewBook(x.book.id) },
+      art(x.book.cover_url ? media(x.book.cover_url) : null, "📖", "ep-art"),
+      h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, x.book.title), h("div", { class: "muted small" }, x.book.authors.join(", "))),
+      h("span", { class: "muted small" }, hrsMin(x.seconds)))))] : null,
+    h("h2", {}, "Recent sessions"),
+    h("div", { class: "episodes" }, st.sessions.map((x) => h("div", { class: "episode", ...(x.book ? { onclick: () => viewBook(x.book.id) } : {}) },
+      h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, x.book ? x.book.title : "A book that's gone"),
+        h("div", { class: "muted small" }, `${new Date(x.started_at * 1000).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}${x.device ? ` · ${x.device}` : ""} · ${clock(x.start_pos)} → ${clock(x.end_pos)}`)),
+      h("span", { class: "muted small" }, hrsMin(x.listened_s))))),
+  ];
+}
+
 function bookBadge(n) { const b = $("book-badge"); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); }
 async function refreshBookBadge() { try { bookBadge((await api("/api/books")).needs_match); } catch { /* fine */ } }
 setTimeout(refreshBookBadge, 3500);
@@ -471,8 +727,8 @@ async function viewBook(id, note = null) {
         h("div", {},
           h("div", { class: "muted small" }, "AUDIOBOOK"), h("h1", {}, b.title),
           b.subtitle ? h("div", { class: "muted" }, b.subtitle) : null,
-          h("div", {}, b.authors.join(", ") || "Unknown author"),
-          b.narrators.length ? h("div", { class: "muted small" }, `Narrated by ${b.narrators.join(", ")}`) : null,
+          h("div", {}, b.authors.length ? linkList(b.authors, authorLink) : "Unknown author"),
+          b.narrators.length ? h("div", { class: "muted small" }, "Narrated by ", ...linkList(b.narrators, narratorLink)) : null,
           seriesLinks.length ? h("div", { class: "small" }, ...seriesLinks.flatMap((a, i) => (i ? [" · ", a] : [a]))) : null,
           h("div", { class: "muted small" }, `${hrsMin(b.duration_s)} · ${p.chapters.length} chapter${p.chapters.length === 1 ? "" : "s"}`, " ", bookBar(b)),
           h("div", { class: "row", style: "margin-top:12px" },
@@ -480,6 +736,7 @@ async function viewBook(id, note = null) {
             b.finished ? ibtn("check", "Mark not finished", { onclick: () => mark(false) }) : ibtn("check", "Mark finished", { onclick: () => mark(true) }),
             p.can_edit ? ibtn("search", b.match_state === "needs" ? "Pick the right book" : "Match", { class: b.match_state === "needs" ? "attention" : "", onclick: () => matchDialog(id) }) : null,
             moreButton([
+              ["add", "Add to a collection", () => addToCollection(p)],
               p.can_edit ? ["edit", "Edit details", () => editBook(p)] : null,
               p.can_edit && parent && p.shared_with.length ? ["person", "Who is this for?", () => whoForDialog(p)] : null,
               p.matched_from && p.can_edit ? ["undo", "Use my file's details again", async () => {
@@ -498,6 +755,11 @@ async function viewBook(id, note = null) {
       p.matched_from ? h("p", { class: "muted small" }, `Details from ${p.matched_from}. Your audio files are unchanged.`) : null,
       p.description ? h("p", { class: "muted pod-about" }, p.description) : null,
       facts.length ? h("p", { class: "muted small" }, facts.join(" · ")) : null,
+      h("div", { class: "row" }, h("h2", { style: "flex:1" }, "Bookmarks"),
+        isBook() && player.current.book_id === id
+          ? ibtn("bookmark", "Bookmark this place", { onclick: async () => { if (await addBookmark(id, bookPos())) viewBook(id); } }) : null),
+      p.bookmarks.length ? bookmarkRows(p)
+        : h("p", { class: "muted small" }, "No bookmarks yet. While the book plays, use “Bookmark this place” here or in the player's More menu."),
       h("h2", {}, "Chapters"),
       h("div", { class: "episodes" }, p.chapters.map((c, i) => h("div", { class: "episode chapter-row" },
         ib("play", "Play from here", () => playBook(p, c.start_s)),
@@ -628,13 +890,21 @@ function saveBook(force, ended = false) {
   const lastPart = ended && !player.list.some((x, n) => n > player.index && x.book_id === t.book_id);
   const pos = t.offset_s + (ended ? audio.duration : audio.currentTime);
   player.list.forEach((x) => { if (x.book_id === t.book_id) x.resume_s = lastPart ? 0 : pos; });
-  api(`/api/books/${t.book_id}/progress`, { method: "PUT", body: { position_s: Math.round(pos), ...(lastPart ? { finished: true } : {}) } })
-    .catch(() => {});
+  const listened = Math.min(600, Math.round(bookHeard.s));
+  bookHeard.s = 0;
+  const device = (remote.devices.find((d) => d.device === remote.you) || {}).name || "This PC";
+  api(`/api/books/${t.book_id}/progress`, { method: "PUT", body: { position_s: Math.round(pos), listened_s: listened, device,
+    ...(lastPart ? { finished: true } : {}) } }).catch(() => {});
 }
 let shownChapter = null;
+// Listening stats: wall time the book really plays (not seeks), sent with the next saved place.
+const bookHeard = { s: 0, at: 0 };
 function bookTick() {
   const t = player.current;
-  if (!t || t.kind !== "book") return;
+  if (!t || t.kind !== "book") { bookHeard.at = 0; return; }
+  const now = Date.now();
+  if (!audio.paused && !elsewhere() && bookHeard.at) bookHeard.s += Math.min(2, (now - bookHeard.at) / 1000);
+  bookHeard.at = audio.paused ? 0 : now;
   const { ch, end } = chapterAt(t, bookPos());
   const label = ch ? ch.title : "";
   if (label !== shownChapter) {
@@ -2285,11 +2555,13 @@ const onAudio = (ev, fn) => audios.forEach((a) => a.addEventListener(ev, (e) => 
 $("btn-addpl").replaceChildren(icon("playlistAdd"), "Add to a playlist");
 $("btn-eq").replaceChildren(icon("equalizer"), "Equaliser");
 $("btn-np").replaceChildren(icon("expand"), "Now playing");
+$("btn-bookmark").replaceChildren(icon("bookmark"), "Bookmark this place");
+$("btn-bookmark").addEventListener("click", () => { if (isBook()) addBookmark(player.current.book_id, bookPos()); });
 document.querySelector(".vol-ico").replaceChildren(icon("volume"));
 $("side-new").replaceChildren(icon("add"));
 $("side-new").addEventListener("click", () => newPlaylist([]));
 // "More" in the player bar: add to playlist, sleep timer, equaliser, Now playing
-$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("more-menu").hidden = !$("more-menu").hidden; });
+$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("btn-bookmark").hidden = !isBook(); $("more-menu").hidden = !$("more-menu").hidden; });
 $("more-menu").addEventListener("click", () => setTimeout(() => { $("more-menu").hidden = true; }));
 document.addEventListener("mousedown", (e) => { if (!$("more-menu").contains(e.target) && e.target !== $("btn-more") && !$("btn-more").contains(e.target)) $("more-menu").hidden = true; });
 $("btn-eq").addEventListener("click", () => { settingsTab = 0; go("settings"); });
@@ -3516,6 +3788,9 @@ function openRoute(r) {
   if (what === "jam") return viewJam();
   if (what === "books") return go("books");
   if (what === "book") { go("books"); return viewBook(arg); }
+  if (what === "bookstab") { go("books"); return viewBooks(null, arg); }
+  if (what === "author") { go("books"); return viewAuthor(decodeURIComponent(r.slice(7))); }
+  if (what === "collection") { go("books"); return viewBookCollection(arg); }
   if (what === "nowplaying") { go("discover"); return setTimeout(openNowPlaying, 1500); }
   if (what === "help") return viewHelp(arg);
   return go(["discover", "stats", "settings", "downloads"].includes(what) ? what : "discover");
