@@ -151,7 +151,7 @@ src/dielify/
 | 8 | Listening features (Josh, 8 Nov) | 1 instant play + download, 2 play history + stats, 4 two-way playlist sync, 3 Dielify-made genre/vibe playlists, 5 outside discovery, 6 remote control between devices | In progress (branch `phase-8`) |
 | 9 | Road to 1.0 (Josh, 9 Nov) | Releases 0.9.1-0.9.19 in `docs/ROADMAP.md`: household + kids accounts first, then discovery, library, sound, phone, together, TV, hardening, parity | **Done** 2026-11-30: **1.0.0 published** |
 | 10 | 1.1 Podcasts (Josh, 29-30 Nov) | Steps 1-6 in `docs/ROADMAP.md`, released step by step (1.0.1, 1.0.2, ...) | All 6 built; published 1.0.1 (step 1) + **1.0.2** (steps 2-6). 1.1.0 once Josh has tried them |
-| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Step 1 published as **1.0.3** (30 Nov); step 2 built (PC) |
+| 11 | 1.2 Audiobooks (Josh, 30 Nov) | Steps 1-4 in `docs/ROADMAP.md` (own files + import, place / chapters / bookmarks / finished + stats, kids = music rules) | Steps 1-4 published (1.0.3-1.0.5); 1.0.7 = no household subfolders. 1.2.0 once Josh has tried them |
 
 ## Current status
 
@@ -1124,7 +1124,8 @@ src/dielify/
 - **Published v1.0.6** (30 Nov; Josh: "Publish as 1.0.6"; 314 tests, release checks clean; tag on f47ac59; not yet tried
   by Josh): episode release dates fixed everywhere, PC Podcasts rebuilt like the phone, PC Settings > Audiobooks folder.
 
-- **No household subfolders (Josh, 30 Nov; built, not released):** his Libation books sat straight in
+- **No household subfolders (Josh, 30 Nov; published as v1.0.7, 1 Dec; 320 tests, phone 12/12 flows; tag on 15d76e6;
+  not yet run on Josh's real folders: the first start after updating moves them):** his Libation books sat straight in
   E:\Music\Dielify Audiobooks and the scan only looked in ...\Josh\. Now settings.profile_library / podcasts_folder /
   books_folder = the folder itself; folders.flatten_all() at start (after podcasts.ensure_folder, before scans) renames
   <folder>/<household> to .dielify-moving-<name> and moves its contents up (same drive; clashes never overwritten,
