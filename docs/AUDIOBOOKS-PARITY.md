@@ -63,11 +63,15 @@ Spanish one. Open Library gave 2 results. These are the kind of near-misses a pi
    the cover are ticked by default. Chapters only when the lengths match (otherwise they'd point at the wrong places).
 7. **Undo**: the file's own details are kept, so "Use my file's details again" puts them back. A match never changes
    your audio files.
-8. **Who is this for?** (Josh, 30 Nov): the last step of every import. It shows a tick box for each person in the
-   household: you, the other parents, each kid. The book goes on the shelves of the people ticked. A kid's tick still
+8. **Who is this for?** (Josh, 30 Nov): the last step of a parent's import. It shows a tick box for each person in
+   the household: you, the other parents, each kid. The book goes on the shelves of the people ticked. A kid's tick still
    follows that kid's rules (a book marked explicit says so next to the kid's name). It can be changed later on the
    book page ("Shared with"). Books found by a scan, not imported, go on the shelf of the parent whose folder they're
    in until someone shares them.
+   **Kids can import too, but only into their own library** (Josh, 30 Nov): no "Who is this for?" step, the book goes
+   on that kid's shelf only. They pick the right match the same way. The files go in the household's audiobooks
+   folder like any import, and parents can see and remove them. The kid's rules still apply when they listen
+   (explicit mark, blocked authors, word check, quiet hours).
 
 ## 3. Import (upload)
 
@@ -75,7 +79,7 @@ Spanish one. Open Library gave 2 results. These are the kind of near-misses a pi
 |---|---|
 | Upload in the web app, drag and drop folders, many at once | **1.2-1**: drag files or folders onto the PC window, or "Add a book" to pick them; one folder = one book, loose files dropped together = one book (asks if that looks wrong). Copied into the audiobooks folder, then matched |
 | Upload from the phone app | **1.2-3** (pick files on the phone, they go to the PC) |
-| Who may upload: a permission per user | **1.2-1**, Josh (30 Nov): **parents import**. Each import ends with **"Who is this for?"**: a tick box for every person in the household (parents and kids), and the book goes on the shelves of the people ticked |
+| Who may upload: a permission per user | **1.2-1**, Josh (30 Nov): **everyone imports**. A parent's import ends with **"Who is this for?"**: a tick box for every person in the household (parents and kids), and the book goes on the shelves of the people ticked. **A kid's import goes into their own library only** |
 
 ## 4. Listening
 
@@ -124,7 +128,7 @@ for novellas fall in between; books without a number come last). Each book has i
 | ABS | Dielify |
 |---|---|
 | Per-user progress | **Have** (podcasts), **1.2-4** for books: everyone has their own place, bookmarks, finished shelf |
-| Permissions: download, update, delete, upload, explicit content, tag-limited access | Imports, edits, matches and deletes: parents only (**1.2-1**). Kids (**1.2-4**): only books shared with them ("Who is this for?"), and the parent's rules as with music: explicit (from the provider's mark), blocked authors, word check, quiet hours |
+| Permissions: download, update, delete, upload, explicit content, tag-limited access | Imports: everyone; kids into their own library only (**1.2-1**). Edits, matches and deletes of shared books: parents (**1.2-1**); kids can match and remove their own imports. Kids (**1.2-4**): only books shared with them or that they imported, and the parent's rules as with music: explicit (from the provider's mark), blocked authors, word check, quiet hours |
 | Several libraries | **No** (one audiobooks folder per household, like music) |
 | Guest / admin accounts, OpenID sign-in | **No** (Dielify's people and phone logins) |
 

@@ -435,9 +435,10 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
    - **Scan**: a book is one .m4b / .m4a with chapters, an .mp3 with chapter marks, or a folder of files. Details
      come from the database, then OPF, desc.txt / reader.txt, tags, folder names. The cover comes from the folder or
      the file.
-   - **Import** (parents only, Josh 30 Nov): drag files or folders onto the PC window, or "Add a book". Each import
-     ends with **"Who is this for?"**: a tick box for every person in the household (parents and kids); the book goes
-     on the ticked people's shelves (changeable later on the book page).
+   - **Import** (Josh 30 Nov): drag files or folders onto the PC window, or "Add a book". A parent's import ends with
+     **"Who is this for?"**: a tick box for every person in the household (parents and kids); the book goes on the
+     ticked people's shelves (changeable later on the book page). **Kids can import too, into their own library only**
+     (no "Who is this for?"; parents can see and remove it; the kid's rules still apply when listening).
    - **Matching**: Audible (AU store first, then US) + Audnexus, iTunes, Open Library. Scored by length, title and
      author. Taken by itself only when clearly right; otherwise "Needs a match" and **a match screen that lists every
      result to pick from**, with search again, paste an ASIN / ISBN, choose fields, and undo. Chapters looked up for
@@ -464,7 +465,8 @@ Rules every step keeps (docs/RULES-CHECK-1.1.md): books are never music (no play
 discovery); a book moved to another device ("Play on") stays a book and starts at your place.
 
 Still to decide (asked when the step comes up):
-- ~~Who may import~~: decided 30 Nov: parents import and tick who each book is for.
+- ~~Who may import~~: decided 30 Nov: everyone; parents tick who each book is for; kids import into their own
+  library only.
 - Android Auto shows at most 4 tabs (now Home, Library, Playlists, Podcasts): Books replaces one, or Podcasts
   becomes "Podcasts & books". (step 3)
 - Version numbers: 1.1.0 is waiting for Josh to try podcasts (1.0.2). Book steps go out as 1.1.x after that, then
