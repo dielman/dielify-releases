@@ -1107,7 +1107,7 @@ src/dielify/
   98 MB, APK 9.3 MB; tag on 6e82b50; not yet tried by Josh): audiobooks steps 3 + 4 (phone Books tab + ☰ menu, car tabs,
   TV, Subsonic books, household). 1.2.0 = the same once Josh has tried audiobooks (like 1.1.0 for podcasts).
 
-- **After 1.0.5 (30 Nov, Josh; built, not released, 314 tests, phone 12/12 flows):** (1) episode release dates: YouTube
+- **After 1.0.5 (30 Nov, Josh; published in 1.0.6, 314 tests, phone 12/12 flows):** (1) episode release dates: YouTube
   Music's line became 'views • 3d ago' and ytmusicapi took the views as the date. yt_adapter.patch_episode_dates (every
   copy of parse_episode, re-run at each YTMusicAdapter start = after ytmusicapi updates), episode_time() ('3d ago', 'Nov 9',
   'Nov 9, 2024'...), podcast_episodes.published_at (first worked out, kept; absolute dates win), API Episode.published_at,
@@ -1117,6 +1117,9 @@ src/dielify/
   the player, Up next, keep on PC, played), show page (Follow pill, Play, Newest / Oldest / Hide played, mark all played),
   episode page viewEpisode (notes with links via Bridge.open_url and time stamps that play from there), topic chips when
   you follow nothing; search is the top bar's box.
+
+- **Published v1.0.6** (30 Nov; Josh: "Publish as 1.0.6"; 314 tests, release checks clean; tag on f47ac59; not yet tried
+  by Josh): episode release dates fixed everywhere, PC Podcasts rebuilt like the phone, PC Settings > Audiobooks folder.
 
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
