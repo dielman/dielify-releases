@@ -451,10 +451,10 @@ Planned, in steps (each usable on its own). Compared with Audiobookshelf in docs
 2. (**published 30 Nov in 1.0.4**) **Browsing, bookmarks, stats** (PC; phones in step 3): Continue series, authors (photo + bio),
    narrators, genres / tags, filters and sorting, collections; bookmarks with a note; a Finished shelf; listening stats
    (total, per book, per day / weekday, sessions), kept apart from music stats, recaps and mixes.
-3. (**built 30 Nov, not released**) **Phone, TV, car, Subsonic** (Josh 30 Nov: Books tab in place of Downloads, which
+3. (**published 30 Nov in 1.0.5**) **Phone, TV, car, Subsonic** (Josh 30 Nov: Books tab in place of Downloads, which
    moved to a ☰ menu; car tabs Home, Music, Books, Podcasts): a Books tab on the phone (incl. importing from the phone and keeping a book for
    offline), books on the TV, Android Auto, phone cast, Subsonic apps (books as their own library).
-4. (**built 30 Nov, not released**) **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
+4. (**published 30 Nov in 1.0.5**) **Kids and the household**: kids see only books shared with them, under the same rules as music (explicit from
    the provider's mark, blocked authors, word check, quiet hours). One shared folder; each person has their own
    place, bookmarks and finished shelf.
 Later (not 1.2): live folder watching, reorder / turn off a book's files, edit many books at once, write details

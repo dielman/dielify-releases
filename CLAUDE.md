@@ -1103,6 +1103,10 @@ src/dielify/
   Household tab, Add to / Remove from my books, delete prompt names the others, a kid's Stats page shows their audiobooks.
   Phone: In your household row, Add to my books banner, Remove from my books. 1.2 steps 1-4 all built: 1.2.0 next.
 
+- **Published v1.0.5** (30 Nov; Josh: "Publish as 1.0.5"; 311 tests, phone 12/12 flows, release checks clean; installer
+  98 MB, APK 9.3 MB; tag on 6e82b50; not yet tried by Josh): audiobooks steps 3 + 4 (phone Books tab + ☰ menu, car tabs,
+  TV, Subsonic books, household). 1.2.0 = the same once Josh has tried audiobooks (like 1.1.0 for podcasts).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
