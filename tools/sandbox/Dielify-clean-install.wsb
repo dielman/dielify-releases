@@ -1,0 +1,17 @@
+<!-- A clean Windows to try a first install of Dielify (ROADMAP "Checks"). Double-click this file once Windows Sandbox
+     is turned on. The dist folder appears read-only on the sandbox's desktop as "dist"; everything done inside the
+     sandbox is thrown away when its window closes. -->
+<Configuration>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>E:\Legit\Code\ymp\dist</HostFolder>
+      <SandboxFolder>C:\Users\WDAGUtilityAccount\Desktop\dist</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <Networking>Enable</Networking>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <ClipboardRedirection>Enable</ClipboardRedirection>
+  <MemoryInMB>4096</MemoryInMB>
+</Configuration>

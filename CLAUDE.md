@@ -1226,6 +1226,12 @@ src/dielify/
   not seeks / cached addresses) and download requests -> 429 "Slow down" + Retry-After; the PC window isn't limited;
   /api/home/search counts once (Session.counted). Tests reset the limiter (conftest).
 
+- **Checks after 1.0.14 (1 Dec):** Josh's real server.log (25 Nov - 1 Dec, read-only, build/log_dpapi.ps1): no "Windows
+  error 13" any more (DPAPI warning fixed in 0.9.0 holds). Hidden copies under ...\Packages\Claude_pzs8sxrjxfjjc  LocalCache\Local: Dielify (98 MB: old db, settings, a credentials copy, logs, webview) and Dielify-release (the 3 release
+  key files, byte-identical to E:\Legit\Code\dielify-release-keys); also 69 test-copy folders in Temp
+  (dielify-design-*, 403 MB) and pytest-of-josh_ (109 MB). Not deleted (needs Josh's OK). Windows Sandbox isn't turned on
+  (no WindowsSandbox.exe); tools/sandbox/Dielify-clean-install.wsb maps dist\ read-only. Josh's Pixel wasn't on adb.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
