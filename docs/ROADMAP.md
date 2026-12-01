@@ -556,7 +556,7 @@ app).
   with Gemini / Google Assistant (the emulator can only send what Google would send).
 
 **Next, one release each:**
-1. **Live radio** (Josh: "next", 1 Dec; built, not released): stations from radio-browser.info (free, no account),
+1. **Live radio** (Josh: "next", 1 Dec; published as 1.1.2): stations from radio-browser.info (free, no account),
    played through the PC (Icecast streams relayed with their song names taken out; HLS stations such as ABC's triple j
    joined into one AAC stream by FFmpeg, nothing re-encoded), hearts = your stations, recently played, popular near you
    (Windows' region), genres, search; the song on air (stream titles, or ABC's plays API for ABC stations); "Save the

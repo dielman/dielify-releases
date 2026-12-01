@@ -1281,7 +1281,9 @@ src/dielify/
   "MemoryError" once (not looked into). Emulator lessons: `adb shell am ... --es query` needs the words quoted for the
   device shell; a second adb device (Josh plugged in a Samsung SM-A156E) breaks the flows: set ANDROID_SERIAL.
 
-- **Live radio (Josh, 1 Dec: "next"; built, not released):** radio.py (directory client: radio-browser.info mirrors
+- **Published v1.1.2** (1 Dec; Josh: "Publish 1.1.2"; 370 tests, phone 19/19 flows, 224 phone libraries clean; tag on
+  95d6bfe; not yet tried by Josh; car + TV radio screens not seen on a screen): live radio below.
+- **Live radio (Josh, 1 Dec: "next"; released as 1.1.2):** radio.py (directory client: radio-browser.info mirrors
   de1/de2/fi1/nl1/at1, lists cached 6 h in memory, stations kept in radio_stations; streams via rss.open_url so every
   address + redirect must be public; ICY metadata parsed and stripped; HLS = Python fetches the pieces (checked
   addresses) and pipes them through `ffmpeg -f mpegts -i pipe:0 -c:a copy -f adts`; MAX_STREAMS 8; on air: stream
