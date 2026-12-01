@@ -1254,6 +1254,11 @@ src/dielify/
   audiobooks, home). The app's update screen gets the short --notes; the release page gets docs/RELEASE-NOTES-1.1.md via
   gh release edit (images from raw.githubusercontent.com at the tag).
 
+- **Published v1.1.0** (1 Dec; tag + main on edd8925; release checks clean; not yet tried by Josh): podcasts + audiobooks +
+  1.0.15. Release page titled "Dielify 1.1 — Podcasts & Audiobooks" with docs/RELEASE-NOTES-1.1.md (pictures load from
+  raw.githubusercontent.com at v1.1.0, checked); main fast-forwarded to it (README with the banner); repo description,
+  homepage (latest release) and topics set. GitHub's social preview image can only be set in the repo's Settings page.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
