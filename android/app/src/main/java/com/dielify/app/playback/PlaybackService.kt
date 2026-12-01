@@ -1074,6 +1074,128 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** A whole audiobook, starting at your place (from the PC, else the copy kept on this phone). */
+    private suspend fun bookFromPlace(id: String): MediaSession.MediaItemsWithStartPosition {
+        val page = runCatching { dielify.server.book(id) }.getOrNull() ?: com.dielify.app.saved.BookStore.page(id)
+            ?: throw IllegalStateException("Book not reachable")
+        val at = if (page.book.finished) 0.0 else page.book.positionS
+        val idx = page.files.indexOfLast { it.startS <= at + 0.01 }.coerceAtLeast(0)
+        return MediaSession.MediaItemsWithStartPosition(MediaItems.fromBook(page), idx,
+            ((at - (page.files.getOrNull(idx)?.startS ?: 0.0)) * 1000).toLong().coerceAtLeast(0))
+    }
+
+    private fun startAt(items: List<MediaItem>, index: Int = 0, posMs: Long = 0L) =
+        MediaSession.MediaItemsWithStartPosition(items.map { MediaItems.restore(it) }, index, posMs)
+
+    /**
+     * Voice play: what the words asked for, in this order of trust: the kind they named (podcast, book, playlist,
+     * album, artist, song), then a name that matches one of your playlists, albums, artists, books or shows exactly,
+     * then songs. Nothing found for the named kind = try the words as a whole.
+     */
+    private suspend fun voice(q: VoiceQuery): MediaSession.MediaItemsWithStartPosition {
+        val server = dielify.server
+        suspend fun <T> best(list: List<T>?, name: String, min: Int, key: (T) -> String): T? =
+            list.orEmpty().map { it to VoiceQuery.fit(name, key(it)) }.filter { it.second >= min }.maxByOrNull { it.second }?.first
+
+        // your library's search matches the words as written; spoken words say "and" for "&" and drop punctuation,
+        // so try those too, then the longest word (the results are checked with VoiceQuery.fit either way)
+        val libCache = HashMap<String, com.dielify.app.net.LibrarySearch?>()
+        suspend fun lib(name: String): com.dielify.app.net.LibrarySearch {
+            val tries = listOf(name, name.replace(" and ", " & "),
+                name.split(' ').filter { it.length >= 3 }.maxByOrNull { it.length } ?: name).distinct()
+            val artists = LinkedHashMap<Long, com.dielify.app.net.Artist>()
+            val albums = LinkedHashMap<Long, com.dielify.app.net.Album>()
+            val tracks = LinkedHashMap<Long, Track>()
+            for (t in tries) {
+                val r = libCache.getOrPut(t) {
+                    runCatching { server.search(t) }.onFailure { android.util.Log.w("Dielify", "Voice: search \"$t\" failed: $it") }.getOrNull()
+                } ?: continue
+                r.artists.forEach { artists[it.id] = it }; r.albums.forEach { albums[it.id] = it }; r.tracks.forEach { tracks[it.id] = it }
+            }
+            return com.dielify.app.net.LibrarySearch(artists.values.toList(), albums.values.toList(), tracks.values.toList())
+        }
+
+        suspend fun resume(): MediaSession.MediaItemsWithStartPosition {
+            lastSession.load()?.let { (items, i, pos) -> return MediaSession.MediaItemsWithStartPosition(items, i, pos) }
+            val mix = runCatching { server.forYou().nowMix?.tracks }.getOrNull().orEmpty()
+            if (mix.isNotEmpty()) return startAt(songs(mix))
+            val any = runCatching { server.recentAlbums().take(3).flatMap { server.album(it.id).tracks } }.getOrDefault(emptyList())
+            return startAt(songs(any.shuffled()))
+        }
+        suspend fun playlist(name: String, min: Int): MediaSession.MediaItemsWithStartPosition? {
+            val pl = best(runCatching { server.playlists() }.getOrNull(), name, min) { it.name } ?: return null
+            val entries = runCatching { server.playlist(pl.id).entries.map { it.item } }.getOrNull() ?: return null
+            return ytSongs(entries).takeIf { it.isNotEmpty() }?.let { startAt(it) }
+        }
+        suspend fun album(name: String, min: Int, youtube: Boolean): MediaSession.MediaItemsWithStartPosition? {
+            val lib = lib(name)
+            best(lib.albums, name, min) { it.name }?.let { a ->
+                runCatching { songs(server.album(a.id).tracks) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return startAt(it) }
+            }
+            if (!youtube) return null
+            val yt = best(runCatching { server.ytSearch(name, "album") }.getOrNull()?.filter { it.type == "album" }, name, 1) { it.title }
+                ?: return null
+            return runCatching { ytSongs(server.ytAlbum(yt.id).tracks) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { startAt(it) }
+        }
+        suspend fun artist(name: String, min: Int, youtube: Boolean): MediaSession.MediaItemsWithStartPosition? {
+            val lib = lib(name)
+            best(lib.artists, name, min) { it.name }?.let { a ->
+                val tracks = runCatching {
+                    server.artist(a.id).albums.take(12).flatMap { server.album(it.id).tracks }
+                }.getOrDefault(emptyList())
+                if (tracks.isNotEmpty()) return startAt(songs(tracks.shuffled()))
+            }
+            if (!youtube) return null
+            val yt = best(runCatching { server.ytSearch(name, "artist") }.getOrNull()?.filter { it.type == "artist" }, name, 2) { it.title }
+                ?: return null
+            val top = runCatching { server.ytArtist(yt.id) }.getOrNull() ?: return null
+            val all = top.allSongsPlaylist?.let { id -> runCatching { server.ytPlaylist(id).tracks }.getOrNull() }
+            return ytSongs(all ?: top.topSongs).takeIf { it.isNotEmpty() }?.let { startAt(it.shuffled()) }
+        }
+        suspend fun book(name: String, min: Int): MediaSession.MediaItemsWithStartPosition? {
+            val books = runCatching { server.searchAll(name).books }.getOrNull()
+            val b = best(books, name, min) { it.title } ?: return null
+            return runCatching { bookFromPlace(b.id) }.getOrNull()
+        }
+        suspend fun podcast(name: String, min: Int): MediaSession.MediaItemsWithStartPosition? {
+            val mine = runCatching { server.podcasts().shows }.getOrNull()
+            val show = best(mine, name, min) { it.title }
+                ?: best(runCatching { server.searchAll(name).shows }.getOrNull(), name, maxOf(min, 2)) { it.title }
+                ?: return null
+            val page = runCatching { server.podcast(show.id) }.getOrNull() ?: return null
+            // the episode you're in the middle of, else the newest you haven't heard, else the newest
+            val eps = page.episodes
+            val pick = eps.firstOrNull { it.positionS > 5 && !it.played } ?: eps.firstOrNull { !it.played } ?: eps.firstOrNull()
+                ?: return null
+            val item = episodeNode(pick, page.show)
+            return MediaSession.MediaItemsWithStartPosition(listOf(MediaItems.restore(item)), 0, episodeStart[item.mediaId] ?: 0L)
+        }
+        suspend fun matching(name: String): MediaSession.MediaItemsWithStartPosition? {
+            val found = search(name).filter { it.mediaMetadata.isPlayable == true && !MediaItems.isEpisode(it) }
+            return found.takeIf { it.isNotEmpty() }?.let { startAt(it) }
+        }
+
+        val n = q.name
+        android.util.Log.i("Dielify", "Voice: $q")
+        val got = when (q.kind) {
+            VoiceQuery.Kind.RESUME -> return resume()
+            VoiceQuery.Kind.PODCAST -> podcast(n, 1)
+            VoiceQuery.Kind.BOOK -> book(n, 1)
+            VoiceQuery.Kind.PLAYLIST -> playlist(n, 1)
+            VoiceQuery.Kind.ALBUM -> album(n, 1, youtube = true)
+            VoiceQuery.Kind.ARTIST -> artist(n, 1, youtube = true)
+            VoiceQuery.Kind.SONG -> matching(n)
+            VoiceQuery.Kind.ANY -> null
+        }
+        android.util.Log.i("Dielify", "Voice: ${q.kind} \"$n\" -> ${got?.mediaItems?.size ?: "nothing, trying the words as a whole"}")
+        if (got != null) return got
+        val w = q.words
+        // the words as a whole: an exact name first, then songs
+        return playlist(w, 3) ?: album(w, 3, youtube = false) ?: artist(w, 3, youtube = false)
+            ?: book(w, 3) ?: podcast(w, 3) ?: matching(w) ?: artist(w, 2, youtube = true)
+            ?: throw IllegalStateException("Nothing found for \"$w\"")
+    }
+
     private val searchResults = ConcurrentHashMap<String, List<MediaItem>>()
     /** Tiles that play a whole list (mediaId -> its songs). */
     private val collections = ConcurrentHashMap<String, List<MediaItem>>()
@@ -1258,21 +1380,24 @@ class PlaybackService : MediaLibraryService() {
             startIndex: Int,
             startPositionMs: Long,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-            // "Hey Google, play <something> on Dielify": the car sends only the words
-            val spoken = mediaItems.singleOrNull()?.requestMetadata?.searchQuery
-            if (spoken != null && mediaItems[0].mediaId.isEmpty()) return later {
-                val songs = search(spoken).filter { it.mediaMetadata.isPlayable == true }
-                MediaSession.MediaItemsWithStartPosition(songs.map { MediaItems.restore(it) }, 0, 0L)
+            // "Hey Google, play <something> on Dielify" (phone: VoicePlayActivity; car: the session): only words,
+            // sometimes with a hint in the extras
+            val asked = mediaItems.singleOrNull()?.takeIf { it.mediaId.isEmpty() }?.requestMetadata
+            if (asked != null && (asked.searchQuery != null || asked.extras != null)) {
+                val x = asked.extras
+                val q = VoiceQuery.parse(asked.searchQuery, x?.getString(android.provider.MediaStore.EXTRA_MEDIA_FOCUS),
+                    x?.getString(android.provider.MediaStore.EXTRA_MEDIA_ARTIST),
+                    x?.getString(android.provider.MediaStore.EXTRA_MEDIA_ALBUM),
+                    x?.getString(android.provider.MediaStore.EXTRA_MEDIA_PLAYLIST))
+                val p = mediaSession.player
+                if (q.kind == VoiceQuery.Kind.RESUME && p.mediaItemCount > 0) return Futures.immediateFuture(
+                    MediaSession.MediaItemsWithStartPosition((0 until p.mediaItemCount).map(p::getMediaItemAt),
+                        p.currentMediaItemIndex, p.currentPosition))
+                return later { voice(q) }
             }
             // An audiobook tile: the whole book, from your place
             if (mediaItems.size == 1 && mediaItems[0].mediaId.startsWith(CAR_BOOK)) return later {
-                val id = mediaItems[0].mediaId.removePrefix(CAR_BOOK)
-                val page = runCatching { dielify.server.book(id) }.getOrNull() ?: com.dielify.app.saved.BookStore.page(id)
-                    ?: throw IllegalStateException("Book not reachable")
-                val at = if (page.book.finished) 0.0 else page.book.positionS
-                val idx = page.files.indexOfLast { it.startS <= at + 0.01 }.coerceAtLeast(0)
-                MediaSession.MediaItemsWithStartPosition(MediaItems.fromBook(page), idx,
-                    ((at - (page.files.getOrNull(idx)?.startS ?: 0.0)) * 1000).toLong().coerceAtLeast(0))
+                bookFromPlace(mediaItems[0].mediaId.removePrefix(CAR_BOOK))
             }
             // A "play the whole list" tile (Made for right now)
             if (mediaItems.size == 1) collections[mediaItems[0].mediaId]?.let { all ->

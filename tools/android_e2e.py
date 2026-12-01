@@ -288,6 +288,7 @@ def run() -> list[tuple[str, bool, str]]:
             return "(found the audiobook)"
         step("Search: finds a book", search_everything)
 
+
         def car_thumbs():
             out = adb("shell", "dumpsys", "media_session")
             if "Thumbs up" not in out and "Liked" not in out:
@@ -475,6 +476,25 @@ def run() -> list[tuple[str, bool, str]]:
             to_tabs()
             return f"(played and paused at {b['position_s']:.0f} s, saved on the PC; {stats['today_s']:.0f} s in today's stats)"
         step("Books: play a book, place + listening time saved", books_on_phone)
+        def voice(words: str, expect: str) -> str:
+            """What Google sends for "Hey Google, play <words> on Dielify", with Dielify in the background."""
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+            adb("logcat", "-c", check=False)
+            adb("shell", "am", "start", "-a", "android.media.action.MEDIA_PLAY_FROM_SEARCH", "-n",
+                f"{APP}/com.dielify.app.playback.VoicePlayActivity", "--es", "query", f"'{words}'")  # quoted: the device shell splits words
+            for _ in range(40):
+                out = adb("shell", "dumpsys", "media_session", check=False)
+                m = re.search(r"package=" + re.escape(APP) + r".*?metadata: [^\n]*description=([^\n]*)", out, re.S)
+                if media_state() == "PLAYING" and m and m.group(1).lower().startswith(expect.lower()):
+                    adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+                    return f"(playing {expect!r})"
+                time.sleep(1)
+            said = [x for x in adb("logcat", "-d", "-s", "Dielify", check=False).splitlines() if "Voice:" in x][-3:]
+            raise AssertionError(f"not playing {expect!r} (media session: {media_state()}); app said: {said}")
+        step("Voice: play an audiobook", lambda: voice("the audiobook Project Hail Mary", "Project Hail Mary"))
+        step("Voice: play an album", lambda: voice("the album Dust and Diesel", "Dust & Diesel"))
+        step("Voice: play an artist", lambda: voice("songs by Mara Okafor", ""))
+        step("Voice: play a song by name", lambda: voice("Velvet Hour", "Velvet Hour"))
     finally:
         pc.kill()
         adb("shell", "am", "force-stop", APP, check=False)

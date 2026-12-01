@@ -60,6 +60,19 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+        <!-- "Hey Google, play <something> on Dielify" on the phone (the car asks the playback service directly) -->
+        <activity
+            android:name=".playback.VoicePlayActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Dielify.Invisible"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="com.dielify.voice">
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <!-- Google TV: its own front door with TV screens (tv/TvActivity.kt) -->
         <activity
             android:name=".tv.TvActivity"
