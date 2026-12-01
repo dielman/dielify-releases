@@ -1318,7 +1318,8 @@ src/dielify/
   137+140 offered; FFmpeg joined faster than real time. Test copy (build/dev_design.py) serves a generated test
   video on 127.0.0.1:4797 with Range; checked: PC plays + seeks, phone emulator plays (screenshot).
 
-- **Audiobooks: who is this for + missing series books (Josh, 2 Dec; built, not released, 377 tests):** Josh: "I
+- **Published v1.1.4** (2 Dec; Josh: "Publish 1.1.4"; tag on fb11011; not yet tried by Josh): below.
+- **Audiobooks: who is this for + missing series books (Josh, 2 Dec; released as 1.1.4, 377 tests):** Josh: "I
   CAN'T define what books are on the child's shelf" ... "should have been in numerous versions ago, we talked about
   this" (the 30 Nov decision: only drag-and-drop imports asked, one book at a time in a hidden menu). Now: books.who_pending
   (migration): set by scan for books found after the first look (books.ask_who; only households of 2+) and by a
