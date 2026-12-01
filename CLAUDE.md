@@ -1394,6 +1394,9 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-12-01 (Josh): **no alarms** ("skip alarms, not practical"); Google's Clock can't use Dielify playlists (music
+  alarms only from YouTube Music / Spotify / Pandora / Calm).
+
 - 2026-12-01 (Josh): after 1.1: **live radio, music videos (streamed, never saved), alarms + bedtime (and the phone's
   Clock app using Dielify songs / playlists), voice play on the phone**. Not: tempo mixes, browser access, **scrobbling
   ever**.

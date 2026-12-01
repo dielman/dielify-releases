@@ -571,12 +571,9 @@ app).
    remix, live or fan uploads). Picture (H.264 up to 1080p) and sound (AAC) relayed separately with seeking; phones
    and TVs play them together; the PC window gets them joined by FFmpeg (copied, a seek restarts it). The music pauses
    while a video plays. Kids: same rules as songs, never in quiet hours. Nothing is downloaded.
-3. **Alarm + bedtime**: wake up to a playlist, a mix, a song or the radio (volume rises gently); a bedtime setting for
-   kids (story or calm mix + sleep timer the parent sets). **Josh: the phone's Clock app must be able to use Dielify
-   songs / playlists for its alarms too.** To check on the Pixel first: Google Clock takes other apps' music only from
-   partner apps (Spotify, YouTube Music, ...), but its "Your sounds" picker takes a file from any app that shares one, so
-   songs kept on the phone can be offered there; a whole playlist probably can't. Tell Josh what's possible before
-   building.
+3. ~~Alarm + bedtime~~: **skipped (Josh, 1 Dec: "skip alarms, not practical")**, after finding that Google's Clock
+   takes music alarms only from YouTube Music, Spotify, Pandora and Calm (single files via "Add new"). Don't build
+   alarms. Kids' bedtime (part of the same idea) not asked about separately.
 
 **Not doing (Josh, 1 Dec):** tempo / workout mixes, Dielify in any browser over Tailscale, **scrobbling (ever)**.
 
