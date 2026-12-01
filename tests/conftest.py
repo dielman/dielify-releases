@@ -26,6 +26,8 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(watch, "ENABLED", False)
     from dielify import ratelimit
     ratelimit.limiter.reset()   # per-device limits (1.0.14) start fresh in every test
+    from dielify import bookseries   # Audible's series lists are on the internet: unknown in tests
+    monkeypatch.setattr(bookseries, "_members", lambda asins, name: None)
     from dielify import radio   # the radio directory is on the internet: an empty pretend one (test_radio.py has its own)
     radio._lists.clear()
     radio._on_air.clear()

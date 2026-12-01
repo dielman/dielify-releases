@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.1.2"
+    "version": "1.1.3"
   },
   "paths": {
     "/api/auth/login": {
@@ -5568,6 +5568,78 @@
             }
           }
         }
+      }
+    },
+    "/api/books/sharing": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Sharing",
+        "description": "Every book of the household and whose shelf it's on (parents).",
+        "operationId": "sharing_api_books_sharing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sharing"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Change Sharing",
+        "description": "Put books on / take them off people's shelves, many at once (parents). A changed or answered new book stops\nasking. A child's place and bookmarks stay if a book is taken away and given back.",
+        "operationId": "change_sharing_api_books_sharing_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SharingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sharing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/books/{book_id}": {
@@ -13174,6 +13246,90 @@
         ],
         "title": "Me"
       },
+      "MissingBook": {
+        "properties": {
+          "asin": {
+            "type": "string",
+            "title": "Asin"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors",
+            "default": []
+          },
+          "released": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Released"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url",
+            "description": "Audible's cover (https)"
+          },
+          "link": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link",
+            "description": "The book on Audible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asin",
+          "title"
+        ],
+        "title": "MissingBook",
+        "description": "A book of the series that isn't in your books (Audible's catalogue)."
+      },
       "MixStatus": {
         "properties": {
           "mixes": {
@@ -15438,6 +15594,15 @@
             ],
             "title": "Start Book",
             "description": "Play series starts here: the first book you haven't finished"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingBook"
+            },
+            "type": "array",
+            "title": "Missing",
+            "description": "The series' books you don't have (Audible; empty if unknown)",
+            "default": []
           }
         },
         "type": "object",
@@ -15612,6 +15777,175 @@
         },
         "type": "object",
         "title": "ShareIn"
+      },
+      "Sharing": {
+        "properties": {
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/SharingPerson"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "books": {
+            "items": {
+              "$ref": "#/components/schemas/SharingBook"
+            },
+            "type": "array",
+            "title": "Books"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting",
+            "description": "New books waiting for 'Who is this for?'",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "people",
+          "books"
+        ],
+        "title": "Sharing"
+      },
+      "SharingBook": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors",
+            "default": []
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRef"
+            },
+            "type": "array",
+            "title": "Series",
+            "default": []
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "explicit": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explicit"
+          },
+          "new": {
+            "type": "boolean",
+            "title": "New",
+            "description": "Turned up lately and waits for 'Who is this for?'",
+            "default": false
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Whose shelves it's on",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "SharingBook"
+      },
+      "SharingChange": {
+        "properties": {
+          "book_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Book Id"
+          },
+          "person": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Person"
+          },
+          "on": {
+            "type": "boolean",
+            "title": "On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "book_id",
+          "person",
+          "on"
+        ],
+        "title": "SharingChange"
+      },
+      "SharingIn": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/SharingChange"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Changes",
+            "default": []
+          },
+          "answered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 5000,
+            "title": "Answered",
+            "description": "New books to stop asking about (kept as they are)",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "SharingIn"
+      },
+      "SharingPerson": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "SharingPerson"
       },
       "Shelf": {
         "properties": {

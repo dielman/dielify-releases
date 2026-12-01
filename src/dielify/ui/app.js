@@ -646,6 +646,15 @@ function bookFilters(all, redraw) {
       ? h("button", { class: "link", onclick: () => { Object.assign(bookFilter, { status: "all", genre: "", narrator: "" }); redraw(); } }, "Clear filters") : null);
 }
 
+async function whoBanner() {
+  try {
+    const d = await api("/api/books/sharing");
+    if (!d.waiting || d.people.length < 2) return null;
+    return h("div", { class: "panel notice-strip" }, icon("person", "ico lead"),
+      h("span", { style: "flex:1" }, `${d.waiting} new book${d.waiting === 1 ? "" : "s"}: who ${d.waiting === 1 ? "is it" : "are they"} for?`),
+      h("button", { class: "primary", onclick: () => sharingDialog(true) }, "Choose"));
+  } catch { return null; }   // a kid, or no books
+}
 async function viewBooks(q = null, tab = q ? "all" : bookTab) {
   if (!q) bookTab = tab;
   enter(q ? `books:${q}` : `books:tab:${tab}`, q ? `“${q}”` : "Books", () => viewBooks(q, tab), !!q);
@@ -665,7 +674,7 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
       ...(house.length ? [["household", `Household (${house.length})`]] : []), ["stats", "Stats"]];
     if (tab === "household" && !house.length) tab = bookTab = "home";
     const tabs = q ? null : h("div", { class: "tabs" }, TABS.map(([t, label]) => h("button", { class: t === tab ? "active" : "", onclick: () => viewBooks(null, t) }, label)));
-    const head = [h("h1", {}, q ? `Books: “${q}”` : "Books"), actions, tabs];
+    const head = [h("h1", {}, q ? `Books: “${q}”` : "Books"), q ? null : await whoBanner(), actions, tabs];
     const empty = h("p", { class: "muted" }, q ? "No books found." : "No audiobooks yet. Add a book, or drop its files on this page.");
     if (tab === "all") {
       const box = h("div", {});
@@ -959,6 +968,7 @@ async function viewBook(id, note = null) {
           h("div", { class: "row", style: "margin-top:12px" },
             ibtn("play", resume ? "Resume" : "Play", { class: "primary", onclick: () => playBook(p) }),
             b.finished ? ibtn("check", "Mark not finished", { onclick: () => mark(false) }) : ibtn("check", "Mark finished", { onclick: () => mark(true) }),
+            p.can_edit && parent && p.shared_with.length > 1 ? ibtn("person", "Who is this for?", { onclick: () => whoForDialog(p) }) : null,
             p.can_edit ? ibtn("search", b.match_state === "needs" ? "Pick the right book" : "Match", { class: b.match_state === "needs" ? "attention" : "", onclick: () => matchDialog(id) }) : null,
             moreButton([
               ["add", "Add to a collection", () => addToCollection(p)],
@@ -967,7 +977,6 @@ async function viewBook(id, note = null) {
               p.can_edit ? ["queueMusic", "The book's files", () => bookFilesDialog(p)] : null,
               p.can_edit ? ["upload", "Write the details into the files", () => writeBookFiles(p)] : null,
               p.can_edit && p.files.length > 1 ? ["book", "Merge into one .m4b", () => mergeBook(p)] : null,
-              p.can_edit && parent && p.shared_with.length ? ["person", "Who is this for?", () => whoForDialog(p)] : null,
               p.matched_from && p.can_edit ? ["undo", "Use my file's details again", async () => {
                 try { await api(`/api/books/${id}/match`, { method: "DELETE" }); toast("Back to your file's details"); viewBook(id); } catch (e) { toast(e.message, 6000); }
               }] : null,
@@ -1129,6 +1138,11 @@ async function editBook(p) {
 }
 
 // --- a series: every book in order, Play each or Play series ---
+const seqNum = (q) => { const n = parseFloat(q); return Number.isFinite(n) ? n : 1e6; };
+function openLink(url) {
+  const app = desktopApp();
+  if (app && app.open_url) app.open_url(url); else window.open(url, "_blank", "noopener");
+}
 async function viewSeries(name) {
   enter(`series:${name}`, name, () => viewSeries(name), true);
   show(skeleton("list"));
@@ -1140,19 +1154,28 @@ async function viewSeries(name) {
     show(backButton("Books", () => go("books")),
       h("div", { class: "hero" }, bookCover(first),
         h("div", {}, h("div", { class: "muted small" }, "SERIES"), h("h1", {}, s.name),
-          h("div", { class: "muted" }, `${first.authors.join(", ")} · ${s.books.length} book${s.books.length === 1 ? "" : "s"}`),
+          h("div", { class: "muted" }, `${first.authors.join(", ")} · ${(s.missing || []).length ? `${s.books.length} of ${s.books.length + s.missing.length} books` : `${s.books.length} book${s.books.length === 1 ? "" : "s"}`}`),
           h("div", { class: "muted small" }, allDone ? "You've finished every book" : startAt ? `Play series starts at “${startAt.title}”${startAt.position_s > 5 ? `, where you stopped` : ""}` : ""),
           h("div", { class: "row", style: "margin-top:12px" },
             ibtn("play", "Play series", { class: "primary", onclick: () => playSeries(s) })))),
-      h("div", { class: "episodes" }, s.books.map((b) => {
-        const seq = (b.series.find((x) => x.name.toLowerCase() === s.name.toLowerCase()) || {}).seq;
-        return h("div", { class: `episode${b.finished ? " played" : ""}`, onclick: () => viewBook(b.id) },
+      h("div", { class: "episodes" }, [
+        ...s.books.map((b) => ({ seq: (b.series.find((x) => x.name.toLowerCase() === s.name.toLowerCase()) || {}).seq, b })),
+        ...(s.missing || []).map((m) => ({ seq: m.seq, m })),
+      ].sort((x, y) => seqNum(x.seq) - seqNum(y.seq)).map(({ seq, b, m }) => b
+        ? h("div", { class: `episode${b.finished ? " played" : ""}`, onclick: () => viewBook(b.id) },
           ib("play", b.position_s > 5 && !b.finished ? "Resume" : "Play", async () => playBook(await api(`/api/books/${b.id}`))),
           h("span", { class: "series-seq" }, seq ? `#${seq}` : "–"),
           art(b.cover_url ? media(b.cover_url) : null, "📖", "ep-art"),
           h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, b.title),
-            h("div", { class: "muted small ep-meta" }, hrsMin(b.duration_s), " ", bookBar(b) || "")));
-      })));
+            h("div", { class: "muted small ep-meta" }, hrsMin(b.duration_s), " ", bookBar(b) || "")))
+        // a book of the series you don't have (Josh, 2 Dec 2026): shown in its place, greyed, with a link to Audible
+        : h("div", { class: "episode missing", title: "Not in your library" },
+          h("span", { class: "missing-icon", title: "Not in your library" }, "+"),
+          h("span", { class: "series-seq" }, seq ? `#${seq}` : "–"),
+          art(m.cover_url, "📖", "ep-art"),
+          h("div", { class: "ep-body" }, h("div", { class: "ep-title" }, m.title, h("span", { class: "tag missing-tag" }, "Not in your library")),
+            h("div", { class: "muted small ep-meta" }, [m.released ? `Out ${m.released.slice(0, 4)}` : "", m.authors.join(", ")].filter(Boolean).join(" · "),
+              m.link ? [" · ", h("button", { class: "link small", onclick: (e) => { e.stopPropagation(); openLink(m.link); } }, "On Audible")] : null))))));
   } catch (e) { failed(e); }
 }
 
@@ -1402,6 +1425,66 @@ function matchDialog(id, importing = false) {
   });
 }
 
+// --- who is this for, every book at once (Josh, 2 Dec 2026: Settings > Audiobooks) ---------------------------------
+async function sharingDialog(newOnly = false) {
+  let data;
+  try { data = await api("/api/books/sharing"); } catch (e) { return toast(e.message, 6000); }
+  const people = data.people;
+  let showNew = newOnly && data.waiting > 0, query = "";
+  const list = h("div", { class: "share-list", style: `--n:${people.length}` });
+  const count = h("span", { class: "muted small" });
+  const send = async (changes, answered = []) => {
+    try { data = await api("/api/books/sharing", { method: "PUT", body: { changes, answered } }); }
+    catch (e) { toast(e.message, 6000); }
+    paint();
+  };
+  const seriesOf = (b) => (b.series[0] && b.series[0].name) || "";
+  const label = (b) => [b.authors.join(", "), b.series[0] ? `${b.series[0].name}${b.series[0].seq ? " #" + b.series[0].seq : ""}` : ""].filter(Boolean).join(" · ");
+  const head = h("div", { class: "share-row share-head" }, h("div", { class: "share-book" }, "Book"),
+    ...people.map((p) => h("div", { class: "share-cell", title: p.role === "child" ? "kids account" : "" }, p.name, p.role === "child" ? h("div", { class: "muted small" }, "kid") : null)));
+  function paint() {
+    const q = query.trim().toLowerCase();
+    const shown = data.books.filter((b) => (!showNew || b.new) &&
+      (!q || [b.title, ...b.authors, seriesOf(b)].some((x) => x.toLowerCase().includes(q))));
+    count.textContent = `${shown.length} book${shown.length === 1 ? "" : "s"}${data.waiting ? ` · ${data.waiting} new` : ""}`;
+    newBtn.textContent = showNew ? "Show all books" : `New books only (${data.waiting})`;
+    newBtn.hidden = !data.waiting && !showNew;
+    const rows = [];
+    let group = null;
+    for (const b of shown) {
+      const g = seriesOf(b) || (b.authors[0] ? `${b.authors[0]} (not in a series)` : "Other books");
+      if (g !== group) {   // a whole series (or an author's other books) for one person at once
+        group = g;
+        const inGroup = shown.filter((x) => (seriesOf(x) || (x.authors[0] ? `${x.authors[0]} (not in a series)` : "Other books")) === g);
+        rows.push(h("div", { class: "share-row share-group" }, h("div", { class: "share-book" }, g, h("span", { class: "muted small" }, ` · ${inGroup.length}`)),
+          ...people.map((p) => {
+            const all = inGroup.every((x) => x.people.includes(p.name));
+            return h("div", { class: "share-cell" }, h("button", { class: "link small", title: `${all ? "Take all of these off" : "Give all of these to"} ${p.name}`,
+              onclick: () => send(inGroup.filter((x) => x.people.includes(p.name) === all).map((x) => ({ book_id: x.id, person: p.name, on: !all }))) },
+              all ? "untick all" : "tick all"));
+          })));
+      }
+      rows.push(h("div", { class: "share-row" + (b.new ? " share-new" : "") },
+        h("div", { class: "share-book" }, b.cover_url ? h("img", { src: media(b.cover_url, 80), class: "share-cover" }) : h("div", { class: "share-cover" }),
+          h("div", { style: "min-width:0" }, h("div", { class: "t" }, b.title, b.new ? h("span", { class: "tag" }, "new") : null,
+            b.explicit ? h("span", { class: "tag warn" }, "explicit") : null), h("div", { class: "muted small" }, label(b))),
+          b.new ? h("button", { class: "link small", title: "Keep it as it is and stop asking", onclick: () => send([], [b.id]) }, "Keep as is") : null),
+        ...people.map((p) => h("div", { class: "share-cell" }, h("input", { type: "checkbox", checked: b.people.includes(p.name),
+          title: p.role === "child" && b.explicit ? `${p.name} only sees it if her controls allow explicit` : `${p.name}`,
+          onchange: (e) => send([{ book_id: b.id, person: p.name, on: e.target.checked }]) })))));
+    }
+    list.replaceChildren(head, ...(rows.length ? rows : [h("p", { class: "muted", style: "padding:12px" }, showNew ? "No new books waiting." : "No books match.")]));
+  }
+  const search = h("input", { type: "search", placeholder: "Find a book, author or series", style: "max-width:320px" });
+  search.addEventListener("input", () => { query = search.value; paint(); });
+  const newBtn = h("button", { onclick: () => { showNew = !showNew; paint(); } });
+  const box = modal("Who is this for?", h("p", { class: "muted small" },
+    "Tick a book for each person it's for. Kids only ever see their own books (and only those their controls allow). Changes save at once."),
+    h("div", { class: "row", style: "margin:8px 0" }, search, newBtn, count), list);
+  box.classList.add("wide");
+  paint();
+}
+
 // --- who is this for (Josh: a parent ticks each person; a kid's import is theirs only) ---
 function whoForDialog(p, importing = false) {
   return new Promise((resolve) => {
@@ -1419,7 +1502,13 @@ function whoForDialog(p, importing = false) {
             try { await api(`/api/books/${p.book.id}/shelf`, { method: "PUT", body: { people } }); toast("Saved"); close(); if (!importing) viewBook(p.book.id); }
             catch (e) { toast(e.message, 6000); }
           } }, "Save"),
-          h("button", { onclick: close }, importing ? "Just me" : "Cancel"))));
+          h("button", { onclick: async () => {
+            if (importing) {   // "Just me" answers the question (it stops asking)
+              const me = (p.shared_with.find((x) => x.has_it) || p.shared_with[0] || {}).name;
+              try { await api(`/api/books/${p.book.id}/shelf`, { method: "PUT", body: { people: me ? [me] : [] } }); } catch { /* asked again later */ }
+            }
+            close();
+          } }, importing ? "Just me" : "Cancel"))));
     document.body.append(box);
   });
 }
@@ -2724,15 +2813,25 @@ async function viewSettings() {
           if (dir) saveSettings({ podcasts_root: dir }, "Podcasts folder changed: episodes moved there");
         } }, "Change…") : null,
         app ? h("button", { onclick: () => app.open_podcasts() }, "Open") : null),
-      // Audiobooks too (1.2): Author/Series/Book inside; drop your own book folders in it and Rescan on the Books page
+      setting("Quality", "", select("quality", { auto: "Best available (Premium: ~256 kbps)", high: "High", standard: "Standard (up to ~160 kbps)" }, s.quality)),
+      setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
+
+    // Audiobooks (Josh, 2 Dec 2026): the folder, and who each book is for, all books at once
+    let sharingInfo = null;
+    try { sharingInfo = await api("/api/books/sharing"); } catch { /* fine: no books yet */ }
+    const audiobooks = h("div", { class: "panel" }, h("h2", {}, "Audiobooks"),
+      // Author/Series/Book inside, or however another app (Libation) keeps them; new books show up by themselves
       setting("Audiobooks folder", s.books_root,
         app ? h("button", { onclick: async () => {
           const dir = await app.pick_folder();
           if (dir) saveSettings({ books_root: dir }, "Audiobooks folder changed: your books moved there");
         } }, "Change…") : null,
         app ? h("button", { onclick: () => app.open_books() }, "Open") : null),
-      setting("Quality", "", select("quality", { auto: "Best available (Premium: ~256 kbps)", high: "High", standard: "Standard (up to ~160 kbps)" }, s.quality)),
-      setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
+      sharingInfo && sharingInfo.people.length > 1 ? setting("Who is this for?",
+        sharingInfo.waiting ? `${sharingInfo.waiting} new book${sharingInfo.waiting === 1 ? "" : "s"} waiting for an answer. `
+          + "Tick each book for the people it's for: kids see only their own." : "Tick each book for the people it's for: kids see only their own.",
+        h("button", { class: sharingInfo.waiting ? "primary" : "", onclick: () => sharingDialog(!!sharingInfo.waiting) },
+          sharingInfo.waiting ? "Choose for the new books" : "Choose…")) : null);
 
     const windows = h("div", { class: "panel" }, h("h2", {}, "Windows"),
       setting("Start with Windows", s.start_with_windows ? "On: Dielify starts in the tray when you sign in" : "Off",
@@ -2805,6 +2904,7 @@ async function viewSettings() {
     const sections = [
       ["Playback", [playbackPanel()]],
       ["Music & YouTube", [youtube, music]],
+      ["Audiobooks", [audiobooks]],
       ["People & phones", [peoplePanel(s), phones, tvsPanel()]],
       ["Your taste", [ratingsPanel(), tastePanel(), await newReleasesPanel()]],
       ["This PC", [windows, backups, about]],

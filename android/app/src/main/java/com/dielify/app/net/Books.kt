@@ -108,7 +108,23 @@ data class BookPage(
 data class HouseholdBook(val book: BookSummary, val people: List<String>, @SerialName("imported_by") val importedBy: String? = null)
 
 @Serializable
-data class SeriesPage(val name: String, val books: List<BookSummary>, @SerialName("start_book") val startBook: String? = null)
+data class SeriesPage(
+    val name: String, val books: List<BookSummary>, @SerialName("start_book") val startBook: String? = null,
+    val missing: List<MissingBook> = emptyList(),   // the series' books you don't have (Audible), 2 Dec 2026
+)
+
+/** A book of a series that isn't in your books (Audible's catalogue). */
+@Serializable
+data class MissingBook(
+    val asin: String,
+    val title: String,
+    val subtitle: String? = null,
+    val seq: String? = null,
+    val authors: List<String> = emptyList(),
+    val released: String? = null,
+    @SerialName("cover_url") val coverUrl: String? = null,
+    val link: String? = null,
+)
 
 @Serializable
 data class AuthorPage(

@@ -661,3 +661,27 @@ body.live #t-dur { color: var(--accent); font-weight: 700; letter-spacing: .05em
 .video-box .v-time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 96px; }
 .video-box:not(:hover) .v-top, .video-box:not(:hover) .v-bar { opacity: 0; }
 .card.video .art { aspect-ratio: 16 / 9; }
+
+/* Who is this for? every book at once (2 Dec 2026) */
+.modal.wide .panel { width: min(1000px, 94vw); max-height: 88vh; display: flex; flex-direction: column; }
+.share-list { overflow-y: auto; border-top: 1px solid var(--line, rgba(255,255,255,.08)); }
+.share-row { display: grid; grid-template-columns: 1fr repeat(var(--n, 4), 92px); align-items: center; gap: 8px; padding: 6px 4px;
+  border-bottom: 1px solid var(--line, rgba(255,255,255,.06)); }
+.share-row .share-book { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.share-row .share-book .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.share-cell { text-align: center; }
+.share-cell input { width: 18px; height: 18px; }
+.share-head { position: sticky; top: 0; background: var(--surface, #16171b); font-weight: 700; z-index: 1; }
+.share-group { background: var(--surface-2); font-weight: 600; }
+.share-new { background: rgba(255, 90, 95, .08); }
+.share-cover { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--surface-2); flex: none; }
+.tag { margin-left: 6px; font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--accent); color: #fff; }
+.tag.warn { background: #b26a00; }
+.notice-strip { display: flex; align-items: center; gap: 10px; }
+
+/* a series' books you don't have (2 Dec 2026) */
+.episode.missing { opacity: .55; cursor: default; }
+.episode.missing:hover { opacity: .8; }
+.episode .missing-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px dashed var(--muted);
+  color: var(--muted); font-size: 20px; flex: none; }
+.tag.missing-tag { background: transparent; border: 1px solid var(--muted); color: var(--muted); }

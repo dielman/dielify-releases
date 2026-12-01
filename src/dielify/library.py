@@ -518,6 +518,12 @@ CREATE TABLE IF NOT EXISTS premium_state (
     changed_at REAL,
     checked_at REAL
 );
+-- A series' books on Audible (bookseries.py), for the ones you don't have; kept a week.
+CREATE TABLE IF NOT EXISTS book_series_catalog (
+    series_key TEXT PRIMARY KEY,
+    members    TEXT NOT NULL,           -- JSON list: asin, seq, title, authors, released, cover, link
+    fetched_at REAL NOT NULL
+);
 -- Live radio (radio.py): stations as the directory described them (kept for favourites), and each person's own.
 CREATE TABLE IF NOT EXISTS radio_stations (
     id        TEXT PRIMARY KEY,         -- radio-browser.info's station uuid
@@ -585,6 +591,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE playlists ADD COLUMN mix_key TEXT")
         conn.execute("ALTER TABLE playlists ADD COLUMN description TEXT")
     tcols = {r[1] for r in conn.execute("PRAGMA table_info(tracks)")}
+    bcols = {r[1] for r in conn.execute("PRAGMA table_info(books)")}
+    if bcols and "who_pending" not in bcols:  # 2 Dec 2026: a new book waits for "Who is this for?" (Josh)
+        conn.execute("ALTER TABLE books ADD COLUMN who_pending INTEGER NOT NULL DEFAULT 0")
     if "upgrade_tried_at" not in tcols:  # 21 Nov 2026: when a full-quality copy was last tried (upgrades.py)
         conn.execute("ALTER TABLE tracks ADD COLUMN upgrade_tried_at REAL")
     if "rules" not in pcols:  # 0.9.6: smart playlists (smart.py)

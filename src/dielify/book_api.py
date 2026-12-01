@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import bookauthors, booklog, bookmatch, books
+from . import bookseries, bookauthors, booklog, bookmatch, books
 from .custom_api import Session, _quiet, media_session, session
 from .library import people
 
@@ -163,10 +163,23 @@ class BookPage(BaseModel):
     others: list[str] = Field([], description="Who else in the household has it (parents only)")
 
 
+class MissingBook(BaseModel):
+    """A book of the series that isn't in your books (Audible's catalogue)."""
+    asin: str
+    title: str
+    subtitle: str | None = None
+    seq: str | None = None
+    authors: list[str] = []
+    released: str | None = None
+    cover_url: str | None = Field(None, description="Audible's cover (https)")
+    link: str | None = Field(None, description="The book on Audible")
+
+
 class SeriesPage(BaseModel):
     name: str
     books: list[BookSummary] = Field(description="In series order (unnumbered last)")
     start_book: str | None = Field(None, description="Play series starts here: the first book you haven't finished")
+    missing: list[MissingBook] = Field([], description="The series' books you don't have (Audible; empty if unknown)")
 
 
 class ProgressIn(BaseModel):
@@ -578,19 +591,25 @@ def remove_from_collection(cid: str, book_id: str, s: Session = Depends(session)
 def series_page(name: str = Query(min_length=1, max_length=300), s: Session = Depends(session)) -> SeriesPage:
     """A series' books in order (2.5 between 2 and 3; unnumbered last), and where Play series starts."""
     want = books.series_key(name)
-    out = []
+    out, have = [], []
     for r in _visible_shelf(s):
         d = books.details(r)
         seq = next((x.get("seq") for x in d["series"] if books.series_key(x.get("name") or "") == want), "absent")
         if seq != "absent":
             out.append((books.seq_value(seq), d["title"].casefold(), _summary(r)))
+            have.append(d)
     if not out:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Series not found")
     out.sort(key=lambda x: (x[0], x[1]))
     bs = [x[2] for x in out]
     start = next((b.id for b in bs if not b.finished), bs[0].id)
     real = next((x.name for b in bs for x in b.series if books.series_key(x.name) == want), name)
-    return SeriesPage(name=real, books=bs, start_book=start)
+    missing = [] if s.kid else [MissingBook(asin=m["asin"], title=m["title"], subtitle=m.get("subtitle"), seq=m.get("seq"),
+                                            authors=m.get("authors") or [], released=m.get("released"),
+                                            cover_url=m.get("cover") if str(m.get("cover") or "").startswith("https://") else None,
+                                            link=m.get("link"))
+                                for m in bookseries.missing(real, have)]
+    return SeriesPage(name=real, books=bs, start_book=start, missing=missing)
 
 
 @router.get("/household", response_model=list[HouseholdBook])
@@ -698,6 +717,93 @@ def finish_import(import_id: str, request: Request, s: Session = Depends(session
             pass
         pages.append(_page(s, books.row(bid), note))
     return ImportDone(books=pages)
+
+
+# --- who is this for: every book at once (Josh, 2 Dec 2026: "a settings section ... with all books selectable") -------
+
+class SharingBook(BaseModel):
+    id: str
+    title: str
+    authors: list[str] = []
+    series: list[SeriesRef] = []
+    cover_url: str | None = None
+    explicit: bool | None = None
+    new: bool = Field(False, description="Turned up lately and waits for 'Who is this for?'")
+    people: list[str] = Field([], description="Whose shelves it's on")
+
+
+class SharingPerson(BaseModel):
+    name: str
+    role: str
+
+
+class Sharing(BaseModel):
+    people: list[SharingPerson]
+    books: list[SharingBook]
+    waiting: int = Field(0, description="New books waiting for 'Who is this for?'")
+
+
+class SharingChange(BaseModel):
+    book_id: str = Field(max_length=64)
+    person: str = Field(max_length=100)
+    on: bool
+
+
+class SharingIn(BaseModel):
+    changes: list[SharingChange] = Field([], max_length=5000)
+    answered: list[str] = Field([], max_length=5000, description="New books to stop asking about (kept as they are)")
+
+
+def _sharing(s: Session) -> Sharing:
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can share books")
+    with books.connect() as conn:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM books WHERE store = ?", (s.lib.store,))]
+        shelves: dict[str, list[str]] = {}
+        for r in conn.execute("SELECT book_id, profile FROM book_shelf"):
+            shelves.setdefault(r[0], []).append(r[1])
+    out = []
+    for r in rows:
+        d = books.details(r)
+        out.append(SharingBook(id=r["id"], title=d["title"], authors=d["authors"],
+                               series=[SeriesRef(name=x["name"], seq=x.get("seq")) for x in d["series"] if x.get("name")],
+                               cover_url=_cover_url(r), explicit=d.get("explicit"), new=bool(r.get("who_pending")),
+                               people=sorted(shelves.get(r["id"], []), key=str.casefold)))
+    out.sort(key=lambda b: (not b.new, (b.authors[0] if b.authors else "").casefold(),
+                            books.series_key(b.series[0].name) if b.series else "",
+                            books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
+    return Sharing(people=[SharingPerson(name=p["profile"], role=p["role"]) for p in _household(s)], books=out,
+                   waiting=sum(1 for b in out if b.new))
+
+
+@router.get("/sharing", response_model=Sharing)
+def sharing(s: Session = Depends(session)) -> Sharing:
+    """Every book of the household and whose shelf it's on (parents)."""
+    return _sharing(s)
+
+
+@router.put("/sharing", response_model=Sharing)
+def change_sharing(body: SharingIn, s: Session = Depends(session)) -> Sharing:
+    """Put books on / take them off people's shelves, many at once (parents). A changed or answered new book stops
+    asking. A child's place and bookmarks stay if a book is taken away and given back."""
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can share books")
+    names = {p["profile"].casefold(): p["profile"] for p in _household(s)}
+    with books.connect() as conn:
+        mine = {r[0] for r in conn.execute("SELECT id FROM books WHERE store = ?", (s.lib.store,))}
+    for c in body.changes:
+        if c.person.casefold() not in names:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Not in your household: {c.person}")
+        if c.book_id not in mine:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Book not found")
+    for c in body.changes:
+        who = names[c.person.casefold()]
+        if c.on:
+            books.shelve([c.book_id], [who], by=s.lib.profile)
+        else:
+            books.unshelve(c.book_id, who)
+    books.answered(sorted({c.book_id for c in body.changes} | {b for b in body.answered if b in mine}))
+    return _sharing(s)
 
 
 # --- one book ---------------------------------------------------------------------------------------------

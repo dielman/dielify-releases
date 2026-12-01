@@ -99,6 +99,7 @@ class ContractTest {
         "StationOut" to Station.serializer(), "StationList" to StationList.serializer(), "RadioHome" to RadioHome.serializer(),
         "OnAirOut" to OnAir.serializer(), "SaveResult" to RadioSaveResult.serializer(),
         "VideoInfo" to VideoInfo.serializer(), "VideoFor" to VideoFor.serializer(),
+        "MissingBook" to MissingBook.serializer(),
         "SeriesRef" to SeriesRef.serializer(), "Chapter" to BookChapter.serializer(), "BookSummary" to BookSummary.serializer(),
         "SeriesSummary" to SeriesSummary.serializer(), "ContinueSeries" to ContinueSeries.serializer(),
         "CollectionSummary" to CollectionSummary.serializer(), "BookShelf" to BookShelf.serializer(),

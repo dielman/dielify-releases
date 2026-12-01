@@ -538,6 +538,7 @@ def scan(store: str, only: str | None = None) -> dict:
         with connect() as conn:
             known = {r["id"]: dict(r) for r in conn.execute("SELECT id, relpath, file_meta, cover, updated_at FROM books "
                                                              "WHERE store = ?", (store,))}
+        first_look = not known   # the books already in the folder when Dielify first looked don't ask
         for rel, files in found:
             bid = book_id(store, rel)
             newest = max((f.stat().st_mtime for f in files), default=0)
@@ -583,6 +584,8 @@ def scan(store: str, only: str | None = None) -> dict:
                 removed = len(gone)
     if new_ids and only is None:  # found by a scan: on the shelf of the parent whose folder it is
         shelve(new_ids, [owner_of(store)], by=None)
+        if not first_look:   # a book that turned up later (e.g. Libation put it there): "Who is this for?" (Josh, 2 Dec)
+            ask_who(store, new_ids)
     if added or updated or removed:
         log.info("Books (%s): %d added, %d updated, %d removed", store, added, updated, removed)
     return {"added": added, "updated": updated, "removed": removed, "new": new_ids}
@@ -673,10 +676,57 @@ def shelve(ids: list[str], profiles: list[str], by: str | None) -> None:
 
 
 def set_shelf(bid: str, profiles: list[str], by: str) -> None:
-    """Exactly these people have the book (who it's for)."""
+    """Exactly these people have the book (who it's for). Answers its "Who is this for?"."""
     with connect() as conn:
         conn.execute("DELETE FROM book_shelf WHERE book_id = ?", (bid,))
     shelve([bid], profiles, by)
+    answered([bid])
+
+
+def unshelve(bid: str, profile: str) -> None:
+    with connect() as conn:
+        conn.execute("DELETE FROM book_shelf WHERE book_id = ? AND profile = ?", (bid, profile))
+
+
+WHO_NOTICE = "books-who:"
+
+
+def ask_who(store: str, ids: list[str]) -> None:
+    """New books wait for a parent's "Who is this for?" (only when the household has more than one person)."""
+    household = [p for p in people() if p["store"].casefold() == store.casefold()]
+    if len(household) < 2 or not ids:
+        return
+    with connect() as conn:
+        conn.executemany("UPDATE books SET who_pending = 1 WHERE id = ?", [(b,) for b in ids])
+    _who_notice(store)
+
+
+def answered(ids: list[str]) -> None:
+    if not ids:
+        return
+    with connect() as conn:
+        stores = {r[0] for r in conn.execute(f"SELECT store FROM books WHERE id IN ({','.join('?' * len(ids))})", ids)}
+        conn.executemany("UPDATE books SET who_pending = 0 WHERE id = ?", [(b,) for b in ids])
+    for st in stores:
+        _who_notice(st)
+
+
+def waiting_for_who(store: str) -> list[str]:
+    with connect() as conn:
+        return [r[0] for r in conn.execute("SELECT id FROM books WHERE store = ? AND who_pending = 1 ORDER BY added_at",
+                                           (store,))]
+
+
+def _who_notice(store: str) -> None:
+    from . import notices
+    n = len(waiting_for_who(store))
+    if n == 0:
+        notices.remove(WHO_NOTICE + store.casefold())
+        return
+    notices.post(WHO_NOTICE + store.casefold(), store,
+                 f"{n} new audiobook{'s' if n != 1 else ''}: who {'are they' if n != 1 else 'is it'} for?",
+                 "Choose who gets them: Settings > Audiobooks > Who is this for? (or the banner on the Books page).",
+                 level=notices.INFO)
 
 
 def shelf_of(bid: str) -> list[str]:
@@ -876,6 +926,8 @@ def finish_import(profile: str, iid: str) -> list[str]:
     shutil.rmtree(src, ignore_errors=True)
     if not ids:
         raise BookError("No audiobook in there: Dielify takes " + ", ".join(sorted(AUDIO)))
+    if person(imp["profile"])["role"] != "child":   # a parent's import waits for "Who is this for?" until answered
+        ask_who(imp["store"], ids)
     return ids
 
 

@@ -1318,6 +1318,22 @@ src/dielify/
   137+140 offered; FFmpeg joined faster than real time. Test copy (build/dev_design.py) serves a generated test
   video on 127.0.0.1:4797 with Range; checked: PC plays + seeks, phone emulator plays (screenshot).
 
+- **Audiobooks: who is this for + missing series books (Josh, 2 Dec; built, not released, 377 tests):** Josh: "I
+  CAN'T define what books are on the child's shelf" ... "should have been in numerous versions ago, we talked about
+  this" (the 30 Nov decision: only drag-and-drop imports asked, one book at a time in a hidden menu). Now: books.who_pending
+  (migration): set by scan for books found after the first look (books.ask_who; only households of 2+) and by a
+  parent's import; cleared by set_shelf / the sharing PUT / "Keep as is". Notice "books-who:<store>" (parents). GET/PUT
+  /api/books/sharing (every book x person, many changes at once, `answered`). PC: Settings > Audiobooks (the folder
+  moved here + Who is this for? pop-out sharingDialog: search, grouped by series / author with tick all / untick all,
+  New only, Keep as is), Books page banner whoBanner, book page button (not in More), import "Just me" answers. Phone:
+  book page Group icon button (was in the menu); its import already asked. Missing series books: bookseries.py (Audible
+  AU then US: a book's ASIN -> its series' id -> relationships -> products; table book_series_catalog, a week); GET
+  /api/books/series has `missing` (not for kids); PC + phone series pages show them in order, greyed, "Not in your
+  library", year, On Audible; header "3 of 8 books". Checked live: DCC from B08V7VS8H2 -> 8 books with covers. Josh's
+  real library (read-only, build/db_books_dupes.py): DCC 3-8 are on disk twice, DL/*.m4b (20 Jul) and Matt Dinniman/
+  Dungeon Crawler Carl/<book>/ (21 Jul ~3 am, copied by another tool), ~6.6 GB; not Dielify's doing. Also two
+  Audible editions each of Leviathan Wakes, Life the Universe and Everything, The Martian; Thrawn: Alliances twice.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

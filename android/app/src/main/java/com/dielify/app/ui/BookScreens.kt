@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.DownloadForOffline
@@ -75,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -434,6 +436,10 @@ fun BookScreen(vm: AppViewModel, page: Screen.BookPage) {
                                 else Icon(Icons.Outlined.CheckCircle, "Mark finished")
                             }
                             if (now) IconButton(onClick = { vm.askBookmark.value = true }) { Icon(Icons.Filled.BookmarkAdd, "Bookmark this place") }
+                            // who it's for: its own button (Josh, 2 Dec: it hid in the menu)
+                            if (bp.canEdit && bp.sharedWith.size > 1) IconButton(onClick = { whoFor = bp }) {
+                                Icon(Icons.Filled.Group, "Who is this for?")
+                            }
                             BookMenu(vm, bp, onWhoFor = { whoFor = bp }, onCollection = { toCollection = bp }) { version++ }
                         }
                     }
@@ -543,7 +549,6 @@ private fun BookMenu(vm: AppViewModel, bp: BookPage, onWhoFor: () -> Unit, onCol
         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Add to a collection") }, onClick = { menu = false; onCollection() })
-            if (bp.canEdit && bp.sharedWith.size > 1) DropdownMenuItem(text = { Text("Who is this for?") }, onClick = { menu = false; onWhoFor() })
             if (bp.onMyShelf) DropdownMenuItem(text = { Text("Remove from my books") }, onClick = {
                 menu = false
                 scope.launch {
@@ -664,7 +669,8 @@ fun BookSeriesScreen(vm: AppViewModel, page: Screen.BookSeriesPage) {
                         Spacer(Modifier.height(14.dp))
                         Text("SERIES", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
                         Text(s.name, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                        Quiet(listOfNotNull(s.books.firstOrNull()?.authors?.joinToString(", "), "${s.books.size} books").joinToString(" · "))
+                        Quiet(listOfNotNull(s.books.firstOrNull()?.authors?.joinToString(", "),
+                            if (s.missing.isEmpty()) "${s.books.size} books" else "${s.books.size} of ${s.books.size + s.missing.size} books").joinToString(" · "))
                         Quiet(when {
                             s.books.all { it.finished } -> "You've finished every book"
                             start != null -> "Play series starts at “${start.title}”" + if (start.started) ", where you stopped" else ""
@@ -674,8 +680,16 @@ fun BookSeriesScreen(vm: AppViewModel, page: Screen.BookSeriesPage) {
                         BigPlay(label = "Play series") { vm.playBooks(s.books.map { it.id }, "the ${s.name} series") }
                     }
                 }
-                items(s.books, key = { it.id }) { b ->
-                    BookRow(vm, b, lead = b.series.firstOrNull { it.name.equals(s.name, true) }?.seq?.let { "#$it" } ?: "–")
+                // yours and the ones you don't have, in series order (Josh, 2 Dec 2026)
+                val seqOf = { q: String? -> q?.toDoubleOrNull() ?: 1e6 }
+                val rows: List<Pair<Double, Any>> = (s.books.map { b -> seqOf(b.series.firstOrNull { it.name.equals(s.name, true) }?.seq) to b } +
+                    s.missing.map { m -> seqOf(m.seq) to m }).sortedBy { it.first }
+                items(rows.size, key = { i -> (rows[i].second as? com.dielify.app.net.BookSummary)?.id ?: ("m" + (rows[i].second as com.dielify.app.net.MissingBook).asin) }) { i ->
+                    when (val x = rows[i].second) {
+                        is com.dielify.app.net.BookSummary ->
+                            BookRow(vm, x, lead = x.series.firstOrNull { it.name.equals(s.name, true) }?.seq?.let { "#$it" } ?: "–")
+                        is com.dielify.app.net.MissingBook -> MissingBookRow(x)
+                    }
                 }
             }
         }
@@ -865,4 +879,23 @@ fun BookmarkDialog(vm: AppViewModel) {
         confirmButton = { TextButton(onClick = { vm.askBookmark.value = false; vm.bookmarkHere(note) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = { vm.askBookmark.value = false }) { Text("Cancel") } },
     )
+}
+
+
+/** A book of the series you don't have: greyed, "Not in your library", tap = the book on Audible. */
+@Composable
+private fun MissingBookRow(m: com.dielify.app.net.MissingBook) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.fillMaxWidth().clickable(enabled = m.link != null) {
+        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(m.link))) }
+    }.padding(horizontal = 16.dp, vertical = 8.dp).graphicsLayer { alpha = 0.5f }, verticalAlignment = Alignment.CenterVertically) {
+        Text(m.seq?.let { "#$it" } ?: "–", Modifier.width(36.dp), style = MaterialTheme.typography.labelLarge)
+        Thumb(m.coverUrl, 52.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull("Not in your library", m.released?.take(4)?.let { "out $it" }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
