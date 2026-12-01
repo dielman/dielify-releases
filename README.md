@@ -1,14 +1,29 @@
+<p align="center">
+  <img src="docs/media/1.1/hero.jpg" alt="Dielify: your music, podcasts and audiobooks" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/dielman/dielify-releases/releases/latest"><b>Download the latest version</b></a> ·
+  <a href="docs/RELEASE-NOTES-1.1.md">What's new in 1.1</a> ·
+  <a href="docs/ROADMAP.md">Roadmap</a>
+</p>
+
 # Dielify
 
 Your own music service, running on your Windows PC. Dielify signs in to YouTube Music (Premium),
 downloads the songs you want into your own music folder (full tags and cover art, no re-encoding),
-and plays them on the PC, on Android phones, on Android / Google TVs and in the car with Android Auto.
-At home over Wi-Fi, away from home over Tailscale, and offline from the phone.
+and since 1.1 it also looks after your **podcasts** and **audiobooks**. Play it all on the PC, on
+Android phones, on Android / Google TVs and in the car with Android Auto: at home over Wi-Fi, away
+from home over Tailscale, and offline from the phone.
 
 Nothing is exposed to the internet: phones reach the PC on your home network or through Tailscale only.
 
 ## What it does
 
+- **Podcasts** (new in 1.1): follow shows from YouTube Music or any RSS link; the newest episodes download
+  by themselves; your place, speed and skip-silences follow you from phone to PC to car.
+- **Audiobooks** (new in 1.1): your own audiobook files, matched with Audible's details,
+  chapters and series; Play series, bookmarks, collections, a shelf for each person in the family.
 - **Listen**: play anything on YouTube Music straight away (streamed through the PC, downloaded in the
   background) or from your library. Shuffle, repeat, Up next, sleep timer, equaliser, even-out volume,
   thumbs up / down and "never play". Picks up where you left off.
@@ -24,6 +39,11 @@ Nothing is exposed to the internet: phones reach the PC on your home network or 
   keys and media controls, Android Auto.
 - **Looks after itself**: updates itself (PC, phone, TV), keeps its YouTube parts working when YouTube
   changes, daily backups, Settings > Maintenance to see how it's doing.
+
+<p align="center">
+  <img src="docs/media/1.1/podcasts.jpg" alt="Podcasts" width="49%">
+  <img src="docs/media/1.1/audiobooks.jpg" alt="Audiobooks" width="49%">
+</p>
 
 ## Get it
 
@@ -45,7 +65,7 @@ what's working; Settings > About shows where the data and log files are.
 
 ## More
 
-- [Release notes for 1.0](docs/RELEASE-NOTES-1.0.md) and the [roadmap](docs/ROADMAP.md)
+- Release notes: [1.1](docs/RELEASE-NOTES-1.1.md), [1.0](docs/RELEASE-NOTES-1.0.md); the [roadmap](docs/ROADMAP.md)
 - [Security review](docs/SECURITY-REVIEW-0.9.11.md), [code review](docs/CODE-REVIEW-0.9.17.md),
   [feature parity](docs/PARITY-1.0.md)
 - [Developing Dielify](docs/DEVELOPING.md) (building, testing, the phase-by-phase guide) and

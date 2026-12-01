@@ -1248,6 +1248,12 @@ src/dielify/
   (DNS rebinding). Book import bytes counted as they arrive (parallel uploads passed 8 GB). A synced-playlist move whose
   successor is gone goes to the end instead of being dropped. RemoteClient.pending expires after 30 s. Blend refusal text.
 
+- **1.1.0 (1 Dec, Josh: "Publish as 1.1"):** = 1.0.15 + release presentation. Fresh screenshots (docs/design/v1.1: PC via
+  build/shots.py, phone from the emulator with demo status bar; the test copy got drawn book covers and followed shows
+  first; app.js openRoute now takes podcasts / show:<id>), tools/make_showcase.py -> docs/media/1.1 (hero, podcasts,
+  audiobooks, home). The app's update screen gets the short --notes; the release page gets docs/RELEASE-NOTES-1.1.md via
+  gh release edit (images from raw.githubusercontent.com at the tag).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
@@ -1330,6 +1336,10 @@ src/dielify/
 
 ## Decisions log
 
+- 2026-12-01 (Josh): **podcasts and audiobooks ship together as 1.1.0** ("Publish as 1.1, the podcast and audiobook
+  updates"), not 1.1.0 + 1.2.0 separately; 1.0.15's fixes are in it. The GitHub page should "look amazing": release
+  pictures from real screenshots of the test copy (tools/make_showcase.py -> docs/media/<version>/), illustrated notes
+  (docs/RELEASE-NOTES-1.1.md) on the release page, the README with the banner on main.
 - 2026-12-01 (Josh): **plan for after 1.2** = docs/ROADMAP.md "After 1.2" (1.0.11 small gaps, 1.0.12 playlist
   order, 1.0.13 phone stays reachable, 1.0.14 who can connect + device CLI + rate limits, then checks). Not doing:
   audiobook editing off the PC, **Wake-on-LAN (never asked for it; don't raise it again)**, a PC cache limit (drop

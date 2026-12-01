@@ -4229,6 +4229,8 @@ function openRoute(r) {
   if (what === "library") return go("library", arg || undefined);
   if (what === "recap") { view = "stats"; document.querySelectorAll(".side button[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === "stats")); return viewRecap(); }
   if (what === "jam") return viewJam();
+  if (what === "podcasts") return go("podcasts");
+  if (what === "show") { go("podcasts"); return viewShow(arg); }
   if (what === "books") return go("books");
   if (what === "book") { go("books"); return viewBook(arg); }
   if (what === "bookstab") { go("books"); return viewBooks(null, arg); }
