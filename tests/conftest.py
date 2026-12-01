@@ -26,6 +26,11 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(watch, "ENABLED", False)
     from dielify import ratelimit
     ratelimit.limiter.reset()   # per-device limits (1.0.14) start fresh in every test
+    from dielify import radio   # the radio directory is on the internet: an empty pretend one (test_radio.py has its own)
+    radio._lists.clear()
+    radio._on_air.clear()
+    monkeypatch.setattr(radio, "_get", lambda path, params=None, http=None: [])
+    monkeypatch.setattr(radio, "count_play", lambda station_id, http=None: None)
     yield tmp_path / "appdata"
     _wait_for_background_jobs()
 

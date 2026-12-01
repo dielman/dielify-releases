@@ -98,7 +98,7 @@ def test_one_search_finds_music_podcasts_and_books(monkeypatch, library):  # noq
         c.post("/api/books/scan", headers=h)
         r = c.get("/api/home/search", headers=h, params={"q": "Hail"}).json()
         assert [b["title"] for b in r["books"]] == ["Project Hail Mary"]
-        assert set(r) == {"library", "songs", "albums", "artists", "shows", "books"}
+        assert set(r) == {"library", "songs", "albums", "artists", "shows", "books", "stations"}
         r = c.get("/api/home/search", headers=h, params={"q": "talk"}).json()
         assert [x["title"] for x in r["shows"]] == ["Talk Talk"] and r["books"] == []
         assert c.get("/api/home/search", headers=h, params={"q": ""}).status_code == 422

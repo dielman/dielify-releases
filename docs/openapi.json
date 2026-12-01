@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.0.14"
+    "version": "1.1.1"
   },
   "paths": {
     "/api/auth/login": {
@@ -6816,6 +6816,375 @@
         }
       }
     },
+    "/api/radio/home": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Home",
+        "operationId": "home_api_radio_home_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RadioHome"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/radio/search": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Search",
+        "operationId": "search_api_radio_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": "",
+              "title": "Q"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 40,
+              "default": "",
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2,
+              "default": "",
+              "title": "Country"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/favourites": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Favourites",
+        "operationId": "favourites_api_radio_favourites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/radio/stations/{station_id}": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Station",
+        "operationId": "station_api_radio_stations__station_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/stations/{station_id}/favourite": {
+      "put": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Favourite",
+        "operationId": "favourite_api_radio_stations__station_id__favourite_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Station Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Favourite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/stations/{station_id}/now": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Now",
+        "operationId": "now_api_radio_stations__station_id__now_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnAirOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/stations/{station_id}/save": {
+      "post": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Save",
+        "description": "The song on air: found on YouTube Music (artist must match) and downloaded like any other song.",
+        "operationId": "save_api_radio_stations__station_id__save_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/radio/stations/{station_id}/stream": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Stream",
+        "description": "The station, live, as one audio stream (no seeking). Radio isn't counted as music plays.",
+        "operationId": "stream_api_radio_stations__station_id__stream_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "station_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Station Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "audio/*": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/continue": {
       "get": {
         "tags": [
@@ -11461,6 +11830,19 @@
         ],
         "title": "EpisodeDownload"
       },
+      "Favourite": {
+        "properties": {
+          "favourite": {
+            "type": "boolean",
+            "title": "Favourite"
+          }
+        },
+        "type": "object",
+        "required": [
+          "favourite"
+        ],
+        "title": "Favourite"
+      },
       "FilesIn": {
         "properties": {
           "order": {
@@ -12217,6 +12599,15 @@
             "title": "Picks",
             "description": "The parent's picks: YouTube items (album, artist, playlist, song)",
             "default": []
+          },
+          "radio_stations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Radio Stations",
+            "description": "Live radio stations she may play (radio-browser ids); none = no radio",
+            "default": []
           }
         },
         "type": "object",
@@ -12817,6 +13208,57 @@
           "tracks"
         ],
         "title": "NowMixOut"
+      },
+      "OnAirOut": {
+        "properties": {
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "What the station says is playing, e.g. 'Artist - Title'"
+          },
+          "artist": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artist"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "type": "object",
+        "title": "OnAirOut"
       },
       "OutsideDiscovery": {
         "properties": {
@@ -13813,6 +14255,74 @@
         ],
         "title": "ProgressOut"
       },
+      "RadioHome": {
+        "properties": {
+          "favourites": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Favourites"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Recent"
+          },
+          "near_you": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Near You",
+            "description": "Most played stations in this PC's country"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "description": "Two letters, from Windows' region"
+          },
+          "popular": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Popular",
+            "description": "Most played everywhere"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "kid": {
+            "type": "boolean",
+            "title": "Kid",
+            "description": "A kids account: only the stations a parent picked (no search)",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "favourites",
+          "recent",
+          "near_you",
+          "popular",
+          "genres"
+        ],
+        "title": "RadioHome"
+      },
       "RadioIn": {
         "properties": {
           "video_id": {
@@ -14417,6 +14927,35 @@
         ],
         "title": "RssLink"
       },
+      "SaveResult": {
+        "properties": {
+          "song": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Item"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The song on YouTube Music, if found"
+          },
+          "queued": {
+            "type": "boolean",
+            "title": "Queued",
+            "default": false
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "SaveResult"
+      },
       "ScanResult": {
         "properties": {
           "added": {
@@ -14515,6 +15054,15 @@
             "type": "array",
             "title": "Books",
             "description": "Your audiobooks"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Stations",
+            "description": "Live radio stations (1.1.2)",
+            "default": []
           }
         },
         "type": "object",
@@ -15324,6 +15872,121 @@
           "video_id"
         ],
         "title": "StatSong"
+      },
+      "StationList": {
+        "properties": {
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationOut"
+            },
+            "type": "array",
+            "title": "Stations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stations"
+        ],
+        "title": "StationList"
+      },
+      "StationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "radio-browser.info station id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "favicon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Favicon",
+            "description": "The station's logo (from the station's own site; may be missing)"
+          },
+          "homepage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Homepage"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "default": []
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "countrycode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Countrycode"
+          },
+          "codec": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Codec"
+          },
+          "bitrate": {
+            "type": "integer",
+            "title": "Bitrate",
+            "default": 0
+          },
+          "favourite": {
+            "type": "boolean",
+            "title": "Favourite",
+            "default": false
+          },
+          "stream_url": {
+            "type": "string",
+            "title": "Stream Url",
+            "description": "Play it: relative to the PC, needs your key like other media"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "stream_url"
+        ],
+        "title": "StationOut"
       },
       "Stats": {
         "properties": {

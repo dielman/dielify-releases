@@ -1281,6 +1281,23 @@ src/dielify/
   "MemoryError" once (not looked into). Emulator lessons: `adb shell am ... --es query` needs the words quoted for the
   device shell; a second adb device (Josh plugged in a Samsung SM-A156E) breaks the flows: set ANDROID_SERIAL.
 
+- **Live radio (Josh, 1 Dec: "next"; built, not released):** radio.py (directory client: radio-browser.info mirrors
+  de1/de2/fi1/nl1/at1, lists cached 6 h in memory, stations kept in radio_stations; streams via rss.open_url so every
+  address + redirect must be public; ICY metadata parsed and stripped; HLS = Python fetches the pieces (checked
+  addresses) and pipes them through `ffmpeg -f mpegts -i pipe:0 -c:a copy -f adts`; MAX_STREAMS 8; on air: stream
+  title or ABC plays API (abc_key: triple j / unearthed / double j / jazz / classic / country); home_country =
+  GetUserDefaultGeoName) + radio_api.py (/api/radio: home, search, favourites, stations/{id}[/favourite|/now|/save|
+  /stream]) + tables radio_stations / radio_favourites / radio_recent; kids.Controls.radio_stations (none = no radio);
+  remote songs carry "radio"; Subsonic getInternetRadioStations = favourites with the stations' own URLs. Live trial:
+  triple j NSW first bytes 0.6 s, on air from ABC; SBS PopAsia (Icecast AAC) plays, sends no titles. PC: Music >
+  Radio tab (radioBody), stationCard with heart, Home "Your radio stations", search section, body.live (LIVE, no
+  seek), "Save the song on air" in More, pollOnAir every 15 s, reconnect 3 times on ended, kid Radio panel. Phone:
+  net/Radio.kt, MediaItems.fromStation ("radio-<id>", MEDIA_TYPE_RADIO_STATION), DataSpec.FLAG_DONT_CACHE_IF_LENGTH_
+  UNKNOWN for /api/radio/ URIs (never in the song cache), Prefetcher skips them, notMusic() for plays/thumbs/playlists,
+  on-air artist line every 15 s via replaceMediaItem, rejoin on STATE_ENDED (3 tries), RadioScreens.kt (Music > Radio,
+  StationRow/Tile/Shelf, FavouriteStationsShelf on Home), Now playing LIVE + "Save the song on air". Car: Music >
+  Radio. TV: Home row + Music > Radio, TvNowPlaying LIVE.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

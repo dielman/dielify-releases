@@ -174,6 +174,7 @@ fun TvHome(vm: AppViewModel, nav: TvNav) {
             item { TvShelf("Recently added", d.recent, { it.id }) { AlbumCard(vm, nav, it) } }
             item { TvShelf("More like your top songs", d.forYou?.moreLike.orEmpty(), { it.id }) { ItemCard(nav, vm, it) } }
             item { TvShelf("Your playlists", d.playlists, { it.id }) { PlaylistCard(vm, nav, it) } }
+            item { TvStationsShelf(vm, nav) }
             // what's new for you in podcasts and books (all of them: the Podcasts and Books pages)
             item { TvShelf("New episodes", d.newEpisodes, { it.episode.id }) { n -> EpisodeCard(vm, nav, n) } }
             d.books?.let { s -> item { TvShelf("Next in your series", s.continueSeries.map { it.book }, { "n" + it.id }) { b -> BookCard(nav, b) } } }
@@ -192,7 +193,7 @@ fun TvLibrary(vm: AppViewModel, nav: TvNav) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize().padding(top = TvPadV)) {
         Row(Modifier.padding(horizontal = TvPadH).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Albums", "Artists", "Playlists").forEachIndexed { i, label ->
+            listOf("Albums", "Artists", "Playlists", "Radio").forEachIndexed { i, label ->
                 TvButton(label, primary = tab == i) { tab = i }
             }
         }
@@ -211,6 +212,13 @@ fun TvLibrary(vm: AppViewModel, nav: TvNav) {
                         TvCard(a.name, "${a.albumCount} album${if (a.albumCount == 1) "" else "s"}", round = true,
                             onClick = { nav.open(TvPage.Artist(a.id, a.name)) }) { Cover(vm, a.imageUrl ?: a.coverUrl, null, pixels = 400) }
                     }
+                }
+            }
+            3 -> TvLoaded("radio", { vm.server.radioHome() }) { r ->
+                val list = (r.favourites + r.recent + r.nearYou).distinctBy { it.id }
+                if (list.isEmpty()) TvMessage(if (r.kid) "No stations yet: ask a parent to pick some." else "The radio directory isn't answering right now.")
+                else LazyVerticalGrid(GridCells.Adaptive(132.dp), grid, contentPadding = pad, horizontalArrangement = gap, verticalArrangement = gap) {
+                    items(list.size, key = { list[it].id }) { i -> TvStationCard(vm, nav, list, i) }
                 }
             }
             else -> TvLoaded("playlists", { vm.server.playlists() }) { list ->
@@ -569,4 +577,23 @@ fun TvPodcast(vm: AppViewModel, nav: TvNav, p: TvPage.Podcast) {
             }
         }
     }
+}
+
+
+// --- live radio -------------------------------------------------------------------------------
+
+@Composable
+fun TvStationCard(vm: AppViewModel, nav: TvNav, list: List<com.dielify.app.net.Station>, index: Int) {
+    val st = list[index]
+    TvCard(st.name, st.about, onClick = { nav.playAnd { vm.playStations(list, index) } }) {
+        com.dielify.app.ui.StationArt(st.favicon, null, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+fun TvStationsShelf(vm: AppViewModel, nav: TvNav) {
+    val list by androidx.compose.runtime.produceState(emptyList<com.dielify.app.net.Station>()) {
+        value = runCatching { vm.server.radioFavourites().stations }.getOrDefault(emptyList())
+    }
+    TvShelf("Your radio stations", list, { it.id }) { st -> TvStationCard(vm, nav, list, list.indexOf(st)) }
 }

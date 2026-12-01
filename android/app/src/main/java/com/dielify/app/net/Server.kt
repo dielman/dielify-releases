@@ -310,6 +310,17 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun podcast(id: String): PodShowPage = get("api/podcasts/$id")
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
     suspend fun podcastHome(): PodcastHome = get("api/podcasts/home")
+
+    // Live radio (1 Dec 2026)
+    suspend fun radioHome(): RadioHome = get("api/radio/home")
+    suspend fun radioSearch(q: String = "", tag: String = ""): StationList =
+        get("api/radio/search?q=" + Uri.encode(q) + "&tag=" + Uri.encode(tag))
+    suspend fun radioFavourites(): StationList = get("api/radio/favourites")
+    suspend fun station(id: String): Station = get("api/radio/stations/" + Uri.encode(id))
+    suspend fun setStationFavourite(id: String, on: Boolean): Station = json.decodeFromString(send("PUT",
+        "api/radio/stations/" + Uri.encode(id) + "/favourite", json.encodeToString(StationFavourite.serializer(), StationFavourite(on))))
+    suspend fun onAir(id: String): OnAir = get("api/radio/stations/" + Uri.encode(id) + "/now")
+    suspend fun saveOnAir(id: String): RadioSaveResult = json.decodeFromString(send("POST", "api/radio/stations/" + Uri.encode(id) + "/save"))
     suspend fun homeContinue(): ContinueList = get("api/home/continue")
     suspend fun podcastLater(): List<PodNewEpisode> = get("api/podcasts/later")
     suspend fun setLater(id: String, on: Boolean) {

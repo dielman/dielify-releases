@@ -86,6 +86,27 @@ object MediaItems {
     fun isBook(item: MediaItem?) = item?.mediaId?.startsWith(BOOK_PREFIX) == true
     /** Spoken word: podcast episodes and audiobooks. */
     fun isSpoken(item: MediaItem?) = isEpisode(item) || isBook(item)
+
+    /** A live radio station (1 Dec 2026): "radio-<station id>". Never music: no plays, thumbs, playlists or cache. */
+    const val RADIO_PREFIX = "radio-"
+    fun isRadio(item: MediaItem?) = item?.mediaId?.startsWith(RADIO_PREFIX) == true
+    fun stationId(item: MediaItem?): String? = item?.mediaId?.takeIf { it.startsWith(RADIO_PREFIX) }?.removePrefix(RADIO_PREFIX)
+    /** Not a song: podcast episodes, audiobooks and radio (no plays, thumbs or playlists). */
+    fun notMusic(item: MediaItem?) = isSpoken(item) || isRadio(item)
+    fun stationUri(id: String) = mediaUri("/api/radio/stations/$id/stream")
+    fun isStationUri(uri: Uri) = uri.scheme == Server.MEDIA_SCHEME && uri.path?.startsWith("/api/radio/") == true
+    const val STATION_NAME = "station_name"
+    fun fromStation(st: com.dielify.app.net.Station): MediaItem = stationItem(st.id, st.name, st.favicon)
+    fun stationItem(id: String, name: String, favicon: String?, onAir: String? = null): MediaItem = MediaItem.Builder()
+        .setMediaId(RADIO_PREFIX + id)
+        .setUri(stationUri(id))
+        .setMediaMetadata(MediaMetadata.Builder()
+            .setTitle(name).setArtist(onAir ?: "Live radio").setStation(name)
+            .setArtworkUri(favicon?.takeIf { it.startsWith("https://") }?.let(Uri::parse))
+            .setExtras(android.os.Bundle().apply { putString(STATION_NAME, name) })
+            .setIsPlayable(true).setIsBrowsable(false)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION).build())
+        .build()
     fun bookUri(bookId: String, part: Int) = mediaUri("/api/books/$bookId/files/$part/stream")
     const val BOOK_OFFSET = "book_offset"      // where this file starts in the whole book (seconds)
     const val BOOK_LENGTH = "book_length"      // the whole book's length (seconds)
@@ -209,6 +230,7 @@ object MediaItems {
 
     /** A song sent by another device (remote control). */
     fun fromSong(s: RemoteSong): MediaItem? {
+        if (s.radio != null) return stationItem(s.radio, s.title, s.thumbnail)
         if (s.bookId != null) {
             val part = s.part ?: 0
             return MediaItem.Builder().setMediaId("$BOOK_PREFIX${s.bookId}:$part").setUri(bookUri(s.bookId, part))
@@ -246,6 +268,10 @@ object MediaItems {
 
     fun toSong(i: MediaItem): RemoteSong {
         val m = i.mediaMetadata
+        stationId(i)?.let { id ->
+            return RemoteSong(radio = id, title = m.extras?.getString(STATION_NAME) ?: m.title?.toString() ?: "",
+                thumbnail = m.artworkUri?.takeIf { it.scheme == "https" }?.toString())
+        }
         return RemoteSong(
             trackId = trackId(i), videoId = episodeId(i) ?: videoId(i), title = m.title?.toString() ?: "",
             artist = m.artist?.toString(), album = m.albumTitle?.toString(),
@@ -262,6 +288,7 @@ object MediaItems {
         val base = if (item.mediaMetadata.title == null && known != null) known else item
         if (base.localConfiguration != null) return base
         bookPart(base)?.let { (id, part) -> return base.buildUpon().setUri(bookUri(id, part)).build() }
+        stationId(base)?.let { return base.buildUpon().setUri(stationUri(it)).build() }
         if (base.mediaId.startsWith(EP_PREFIX)) {
             return base.buildUpon().setUri(episodeUri(base.mediaId.removePrefix(EP_PREFIX))).build()
         }
@@ -306,7 +333,13 @@ class PlaybackService : MediaLibraryService() {
         val songs = dielify.songCache
         val dataSource = ResolvingDataSource.Factory(DefaultDataSource.Factory(this, songs.forPlayer(network))) { spec ->
             val local = MediaItems.localFile(spec.uri, saved)
-            if (local != null) spec.withUri(Uri.fromFile(local)) else spec
+            when {
+                local != null -> spec.withUri(Uri.fromFile(local))
+                // a live station never ends: never kept in the song cache (it would fill it, then replay old radio)
+                MediaItems.isStationUri(spec.uri) ->
+                    spec.buildUpon().setFlags(spec.flags or androidx.media3.datasource.DataSpec.FLAG_DONT_CACHE_IF_LENGTH_UNKNOWN).build()
+                else -> spec
+            }
         }
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSource))
@@ -353,6 +386,7 @@ class PlaybackService : MediaLibraryService() {
         local = player
         startSleepTimer(player)
         startEpisodes(player)
+        startRadio(player)
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 dielify.endless.onTransition(player, mediaItem, scope)
@@ -456,19 +490,19 @@ class PlaybackService : MediaLibraryService() {
             .setSessionCommand(THUMB_DOWN_COMMAND)
             .setSlots(androidx.media3.session.CommandButton.SLOT_OVERFLOW)
             .build()
-        return if (MediaItems.isSpoken(p.currentMediaItem)) listOf(b, r) else listOf(b, r, up, down)
+        return if (MediaItems.notMusic(p.currentMediaItem)) listOf(b, r) else listOf(b, r, up, down)
     }
 
     private fun currentRating(p: Player): Int {
         val m = p.currentMediaItem ?: return 0
-        if (MediaItems.isSpoken(m)) return NOT_RATED_EPISODE  // its own value: the buttons change for episodes
+        if (MediaItems.notMusic(m)) return NOT_RATED_EPISODE  // its own value: the buttons change for episodes
         return dielify.ratings.songValue(MediaItems.videoId(m), MediaItems.trackId(m))
     }
 
     private fun rateCurrent(value: Int) {
         val p = session?.player ?: return
         val m = p.currentMediaItem ?: return
-        if (MediaItems.isSpoken(m)) return  // podcasts and books aren't music
+        if (MediaItems.notMusic(m)) return  // podcasts, books and radio aren't music
         val now = currentRating(p)
         val v = if (value == Ratings.UP && now == Ratings.UP) 0 else value  // thumbs up again = take it back
         scope.launch {
@@ -608,6 +642,40 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             runCatching {
                 dielify.server.bookProgress(id, com.dielify.app.net.BookProgressIn(maxOf(0.0, pos), finished, heard, device.take(60)))
+            }
+        }
+    }
+
+    /** Live radio: what's on air goes under the station's name (here, lock screen, car) every 15 s while it plays. */
+    private fun startRadio(player: ExoPlayer) {
+        // a live station never ends: the stream dropped, so join it again (3 tries, counted again after a minute)
+        var drops = 0
+        var since = 0L
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state != Player.STATE_ENDED || !MediaItems.isRadio(player.currentMediaItem)) return
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - since > 60_000) drops = 0
+                since = now
+                if (++drops > 3) return
+                scope.launch {
+                    kotlinx.coroutines.delay(2_000)
+                    if (!MediaItems.isRadio(player.currentMediaItem)) return@launch
+                    player.seekToDefaultPosition(); player.prepare(); player.play()
+                }
+            }
+        })
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                val item = player.currentMediaItem
+                val id = MediaItems.stationId(item) ?: continue
+                if (!player.isPlaying) continue
+                val line = runCatching { dielify.server.onAir(id).line }.getOrNull() ?: "Live radio"
+                val now = player.currentMediaItem
+                if (now?.mediaId != item?.mediaId || now?.mediaMetadata?.artist?.toString() == line) continue
+                player.replaceMediaItem(player.currentMediaItemIndex,
+                    now!!.buildUpon().setMediaMetadata(now.mediaMetadata.buildUpon().setArtist(line).build()).build())
             }
         }
     }
@@ -1014,8 +1082,18 @@ class PlaybackService : MediaLibraryService() {
                 folder(ALBUMS, "Albums"),
                 folder(ARTISTS, "Artists", children = list),
                 folder(PLAYLISTS, "Playlists"),
+                folder(RADIO, "Radio", children = list),
                 folder(PHONE, "On this phone"),
             )
+            parentId == RADIO -> coroutineScope {   // live radio: your stations, recently played, popular near you
+                val home = runCatching { server.radioHome() }.getOrNull()
+                if (home == null) emptyList() else {
+                    val recent = home.recent.filter { r -> home.favourites.none { it.id == r.id } }
+                    remember(home.favourites.map(MediaItems::fromStation), "Your stations") +
+                        remember(recent.map(MediaItems::fromStation), "Recently played") +
+                        remember(home.nearYou.take(20).map(MediaItems::fromStation), if (home.kid) "Your stations" else "Popular near you")
+                }
+            }
             parentId == RECENT -> runCatching { server.recentAlbums().take(100).map { albumItem(it) } }.getOrDefault(emptyList())
             parentId == ALBUMS -> runCatching { server.albums().map { albumItem(it) } }.getOrDefault(emptyList())
             parentId == ARTISTS -> runCatching { server.artists().map(::artistItem) }.getOrDefault(emptyList())
@@ -1447,7 +1525,7 @@ class PlaybackService : MediaLibraryService() {
             val played = (heardMs / 1000).toInt()
             heardMs = 0
             if (item == null || played < 1) return
-            if (MediaItems.isSpoken(item)) return  // podcasts and books aren't music: no stats, history or recaps
+            if (MediaItems.notMusic(item)) return  // podcasts, books, radio aren't music: no stats, history or recaps
             val m = item.mediaMetadata
             dielify.plays.add(
                 com.dielify.app.net.PlayReport(
@@ -1514,6 +1592,7 @@ class PlaybackService : MediaLibraryService() {
         const val ALBUMS = "albums"
         const val ARTISTS = "artists"
         const val PHONE = "phone"
+        const val RADIO = "radio"
         const val NOW_MIX = "now-mix"
         const val ALBUM = "album:"
         const val ARTIST = "artist:"

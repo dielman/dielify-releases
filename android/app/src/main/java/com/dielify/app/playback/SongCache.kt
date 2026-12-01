@@ -128,6 +128,7 @@ class Prefetcher(
             index = timeline.getNextWindowIndex(index, repeat, player.shuffleModeEnabled)
             if (index == androidx.media3.common.C.INDEX_UNSET || !seen.add(index)) break
             val uri = player.getMediaItemAt(index).localConfiguration?.uri ?: continue
+            if (MediaItems.isStationUri(uri)) continue   // live radio: nothing to fetch ahead
             if (MediaItems.localFile(uri, saved) == null) out += uri
         }
         return out

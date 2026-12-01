@@ -267,7 +267,7 @@ fun LibraryScreen(vm: AppViewModel) {
                 val link by vm.server.link.collectAsStateWithLifecycle()
                 // More than one person on the PC: a Household tab (their songs you can add).
                 val me by produceState<Me?>(null, link) { value = runCatching { vm.server.me() }.getOrNull() ?: value }
-                val tabs = listOf("Albums", "Artists", "Playlists", "Recent") +
+                val tabs = listOf("Albums", "Artists", "Playlists", "Radio", "Recent") +
                     (if (me?.shared == true) listOf("Household") else emptyList()) + "On phone"
                 val savedCount = vm.savedSongs.collectAsStateWithLifecycle().value.size
                 if (tab > tabs.lastIndex) tab = tabs.lastIndex
@@ -288,7 +288,8 @@ fun LibraryScreen(vm: AppViewModel) {
                     0 -> Loaded(vm, "albums", { vm.server.albums() }) { AlbumGrid(vm, it) }
                     1 -> Loaded(vm, "artists", { vm.server.artists() }) { ArtistList(vm, it) }
                     2 -> PlaylistsTab(vm)
-                    3 -> Loaded(vm, "recent", { vm.server.recentAlbums() }) { AlbumGrid(vm, it) }
+                    3 -> RadioTab(vm)
+                    4 -> Loaded(vm, "recent", { vm.server.recentAlbums() }) { AlbumGrid(vm, it) }
                     tabs.lastIndex -> SavedAlbums(vm)
                     else -> HouseholdTab(vm)
                 }

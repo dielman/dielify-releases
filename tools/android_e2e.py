@@ -476,6 +476,40 @@ def run() -> list[tuple[str, bool, str]]:
             to_tabs()
             return f"(played and paused at {b['position_s']:.0f} s, saved on the PC; {stats['today_s']:.0f} s in today's stats)"
         step("Books: play a book, place + listening time saved", books_on_phone)
+        def radio():
+            """Live radio (1 Dec 2026): Music > Radio, find a station, it plays live, the heart keeps it (real directory)."""
+            to_tabs()
+            tap("Music", last=True)
+            scroll = 0
+            while not any(n["text"] == "Radio" for n in screen()) and scroll < 3:
+                adb("shell", "input", "swipe", "900", "300", "200", "300"); scroll += 1   # the tab row scrolls sideways
+            tap("Radio")
+            type_into("Find a station by name", "triple j")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")   # close the keyboard
+            tap("ABC triple j (NSW)", timeout=40)
+            for _ in range(30):
+                out = adb("shell", "dumpsys", "media_session", check=False)
+                m = re.search(r"package=" + re.escape(APP) + r".*?metadata: [^\n]*description=([^\n]*)", out, re.S)
+                if media_state() == "PLAYING" and m and "triple j" in m.group(1).lower():
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError(f"the station didn't play (media session: {media_state()})")
+            hearts = [n for n in screen() if n["desc"] == "Add to your stations"]
+            if not hearts:
+                raise AssertionError("no heart buttons on the Radio page")
+            key_ = api(key, "/api/radio/favourites")
+            n0 = len(key_["stations"])
+            adb("shell", "input", "tap", str(hearts[0]["x"]), str(hearts[0]["y"]))
+            time.sleep(2)
+            n1 = len(api(key, "/api/radio/favourites")["stations"])
+            adb("shell", "input", "keyevent", "KEYCODE_MEDIA_PAUSE")
+            if n1 != n0 + 1:
+                raise AssertionError(f"the heart didn't keep the station ({n0} -> {n1})")
+            to_tabs()
+            return "(played live; hearted)"
+        step("Radio: find a station, it plays live, the heart keeps it", radio)
+
         def voice(words: str, expect: str) -> str:
             """What Google sends for "Hey Google, play <words> on Dielify", with Dielify in the background."""
             adb("shell", "input", "keyevent", "KEYCODE_HOME")

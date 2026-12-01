@@ -40,6 +40,7 @@ data class RemoteSong(
     val episode: Boolean = false,   // a podcast episode (videoId = the episode)
     val bookId: String? = null,     // one file of an audiobook (1.2; the PC plays books, phones from step 3)
     val part: Int? = null,
+    val radio: String? = null,      // a live radio station (its id; title = the station's name)
 )
 
 @Serializable

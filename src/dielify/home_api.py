@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field  # noqa: F401
 from .book_api import BookSummary
 from .custom_api import Album, Item as YTItem, LibrarySearch, Session, _album_out, session
 from .podcast_api import NewEpisode, Show
+from .radio_api import StationOut
 from .library import connect
 
 router = APIRouter(prefix="/api/home", tags=["home"])
@@ -73,6 +74,7 @@ class SearchAll(BaseModel):
     artists: list[YTItem] = Field(description="YouTube Music artists")
     shows: list[Show] = Field(description="Podcasts")
     books: list[BookSummary] = Field(description="Your audiobooks")
+    stations: list[StationOut] = Field([], description="Live radio stations (1.1.2)")
 
 
 @router.get("/search", response_model=SearchAll)
@@ -84,6 +86,7 @@ def search_all(q: str = Query(min_length=1, max_length=200), s: Session = Depend
     from .book_api import shelf
     from .custom_api import _limit, library_search, yt_search
     from .podcast_api import search_shows
+    from .radio_api import search as radio_search
 
     _limit(s, "search")   # one search, though it asks YouTube for songs, albums and artists
     s.counted = True
@@ -95,6 +98,7 @@ def search_all(q: str = Query(min_length=1, max_length=200), s: Session = Depend
         "artists": lambda: yt_search(q, "artist", 6, s).items,
         "shows": lambda: search_shows(q, s).shows[:8],
         "books": lambda: shelf(q, s).books[:12],
+        "stations": lambda: radio_search(q, "", "", s).stations[:8],
     }
     empty = {"library": LibrarySearch(artists=[], albums=[], tracks=[])}
     with ThreadPoolExecutor(len(jobs)) as pool:

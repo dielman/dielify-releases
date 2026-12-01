@@ -70,6 +70,8 @@ const ICONS = {
   add: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
   link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
   tv: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
+  heart: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
+  heartOutline: "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
   radio: "M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z",
   album: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z",
   person: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
@@ -1445,10 +1447,14 @@ async function viewLibrary(tab = libTab) {
     const shared = (status.people || []).length > 1;
     if (tab === "household" && !shared) tab = libTab = "albums";
     const tabs = h("div", { class: "tabs" },
-      ["albums", "artists", "playlists", "recent", ...(shared ? ["household"] : [])].map((t) => h("button", { class: t === tab ? "active" : "", onclick: () => viewLibrary(t) },
-        { albums: "Albums", artists: "Artists", playlists: "Playlists", recent: "Recently played", household: "Household" }[t])));
+      ["albums", "artists", "playlists", "radio", "recent", ...(shared ? ["household"] : [])].map((t) => h("button", { class: t === tab ? "active" : "", onclick: () => viewLibrary(t) },
+        { albums: "Albums", artists: "Artists", playlists: "Playlists", radio: "Radio", recent: "Recently played", household: "Household" }[t])));
     let body;
-    if (tab === "household") {
+    if (tab === "radio") {
+      show(welcome(), h("h1", {}, "Library"), tabs, skeleton());
+      body = await radioBody();
+      if (view !== "library" || libTab !== "radio") return;
+    } else if (tab === "household") {
       body = await householdBody();
       if (view !== "library" || libTab !== "household") return;
     } else if (tab === "playlists") {
@@ -1499,6 +1505,80 @@ async function viewLibrary(tab = libTab) {
   } catch (e) { failed(e); }
 }
 const empty = (msg) => h("p", { class: "muted" }, msg || "No music yet. Find some in Discover.");
+
+// --- live radio (radio_api.py): stations from radio-browser.info, played through the PC ------------------------------
+const stationTrack = (st) => ({ id: null, video_id: null, radio: st.id, kind: "station", title: st.name,
+  artist: "Live radio", album: "", stream_url: st.stream_url || `/api/radio/stations/${st.id}/stream`, cover_url: null,
+  thumb: st.favicon || null, duration_s: null, gain_db: null, favourite: !!st.favourite });
+const isStation = () => !elsewhere() && player.current && player.current.kind === "station";
+function playStations(list, i) { playList(list.map(stationTrack), i); }
+async function setFavouriteStation(st, on) {
+  try {
+    await api(`/api/radio/stations/${st.id}/favourite`, { method: "PUT", body: { favourite: on } });
+    st.favourite = on;
+    if (player.current && player.current.radio === st.id) player.current.favourite = on;
+    toast(on ? `${st.name}: in your stations` : `${st.name}: taken out of your stations`);
+  } catch (e) { toast(e.message, 6000); }
+}
+function stationCard(st, list, i) {
+  const heart = ib(st.favourite ? "heart" : "heartOutline", st.favourite ? "Take out of your stations" : "Add to your stations",
+    async (e) => { e.stopPropagation(); await setFavouriteStation(st, !st.favourite); heart.replaceChildren(icon(st.favourite ? "heart" : "heartOutline")); heart.classList.toggle("on", st.favourite); });
+  heart.classList.add("card-heart"); heart.classList.toggle("on", st.favourite);
+  const pic = st.favicon ? art(st.favicon, "📻") : h("div", { class: "art station-art" }, icon("radio"));
+  return h("div", { class: "card station", onclick: () => playStations(list, i) },
+    cardPlay(() => playStations(list, i)), heart, pic,
+    h("div", { class: "t" }, st.name),
+    h("div", { class: "s" }, [st.tags.slice(0, 2).join(", "), st.countrycode].filter(Boolean).join(" · ") || "Live radio"));
+}
+const stationGrid = (list) => h("div", { class: "grid" }, list.map((st, i) => stationCard(st, list, i)));
+async function radioBody() {
+  const r = await api("/api/radio/home");
+  const results = h("div", {});
+  const find = async (params, label) => {
+    results.replaceChildren(h("h2", {}, label), skeleton());
+    try {
+      const { stations } = await api(`/api/radio/search?${new URLSearchParams(params)}`);
+      results.replaceChildren(h("h2", {}, label), stations.length ? stationGrid(stations) : h("p", { class: "muted" }, "No stations found."));
+    } catch (e) { results.replaceChildren(h("h2", {}, label), h("p", { class: "muted" }, e.message)); }
+  };
+  const input = h("input", { type: "search", placeholder: r.kid ? "Find one of your stations" : "Find a station by name", style: "max-width:360px" });
+  let timer = null;
+  input.addEventListener("input", () => { clearTimeout(timer); const q = input.value.trim();
+    timer = setTimeout(() => q ? find({ q }, `Stations called “${q}”`) : results.replaceChildren(), 350); });
+  const section = (title, list, note) => list.length ? [h("h2", {}, title), note ? h("p", { class: "muted small" }, note) : null, stationGrid(list)] : null;
+  return [
+    h("p", { class: "muted small" }, r.kid ? "The radio stations picked for you." :
+      "Live radio from around the world, played through this PC. Heart a station to keep it in your stations (and in the car)."),
+    input, results,
+    section("Your stations", r.favourites),
+    section("Recently played", r.recent.filter((x) => !r.favourites.some((f) => f.id === x.id))),
+    r.genres.length ? [h("h2", {}, "Genres"), h("div", { class: "chips" }, r.genres.map((g) =>
+      h("button", { class: "chip", onclick: () => find({ tag: g, ...(r.country ? {} : {}) }, `${g[0].toUpperCase()}${g.slice(1)} stations`) }, g)))] : null,
+    section(r.kid ? "Your stations" : r.country ? "Popular near you" : "Popular", r.near_you),
+    r.country ? section("Popular everywhere", r.popular) : null,
+    !r.favourites.length && !r.near_you.length && !r.popular.length
+      ? h("p", { class: "muted" }, r.kid ? "No stations yet: ask a parent to pick some." : "The radio directory isn't answering right now.") : null,
+  ];
+}
+// What's on air: the song name, every 15 s while a station plays here.
+async function pollOnAir() {
+  const t = player.current;
+  if (!t || t.kind !== "station" || elsewhere() || audio.paused) return;
+  try {
+    const now = await api(`/api/radio/stations/${t.radio}/now`);
+    const text = now.title ? [now.title, now.artist].filter(Boolean).join(" · ") : "Live radio";
+    if (player.current === t && t.artist !== text) { t.artist = text; t.on_air = now; paintBar(); }
+  } catch { /* keep the last one */ }
+}
+setInterval(pollOnAir, 15000);
+async function saveOnAir() {
+  const t = player.current;
+  if (!t || t.kind !== "station") return toast("No radio station is playing");
+  try {
+    const r = await api(`/api/radio/stations/${t.radio}/save`, { method: "POST" });
+    toast(r.message, 5000);
+  } catch (e) { toast(e.message, 6000); }
+}
 
 // Household: songs already on this PC that someone else in the household has and you don't.
 // Adding one puts it in your library straight away (no download).
@@ -1712,9 +1792,12 @@ async function viewDiscover() {
     if (status.offline) return show(h("h1", {}, "Home"), carry, offlineNotice());
     if (needsSignIn()) return show(h("h1", {}, "Home"), carry, welcome());
     show(skeleton());
-    const [home, charts, forYou, mixStatus, fresh] = await Promise.all([api("/api/discover/home?shelves=8"),
+    const [home, charts, forYou, mixStatus, fresh, stations] = await Promise.all([api("/api/discover/home?shelves=8"),
       api("/api/discover/charts").catch(() => null), api("/api/discover/for-you").catch(() => null),
-      api("/api/mixes").catch(() => null), api("/api/discover/new").catch(() => null)]);
+      api("/api/mixes").catch(() => null), api("/api/discover/new").catch(() => null),
+      api("/api/radio/favourites").catch(() => null)]);
+    const stationShelf = stations && stations.stations.length ? [h("h2", {}, "Your radio stations"),
+      h("div", { class: "shelf" }, stations.stations.map((st, i) => stationCard(st, stations.stations, i)))] : null;
     const newShelf = fresh && fresh.items.length ? [h("h2", {}, "New for you",
       h("span", { class: "muted small" }, ` · from the ${fresh.watching === 1 ? "artist" : fresh.watching + " artists"} you follow or play most`)),
     h("div", { class: "shelf" }, fresh.items.map((it) =>
@@ -1738,7 +1821,7 @@ async function viewDiscover() {
     const endless = h("div", { class: "row", style: "margin:4px 0 8px" },
       h("button", { onclick: () => startEndless() }, icon("shuffle", "ico lead"), "Never-ending discovery"),
       h("span", { class: "muted small" }, "New songs like yours. Thumbs down removes one."));
-    if (view === "discover") show(discoverHero(forYou, fresh), carry, endless, forYou && forYou.now_mix ? null : nowMix, newShelf, madeForYou, mine, shelves, chartShelf);
+    if (view === "discover") show(discoverHero(forYou, fresh), carry, endless, forYou && forYou.now_mix ? null : nowMix, newShelf, madeForYou, stationShelf, mine, shelves, chartShelf);
   } catch (e) { failed(e); }
 }
 
@@ -1785,6 +1868,7 @@ async function viewSearch(q = "") {
         lib.albums.length ? h("div", { class: "shelf" }, lib.albums.map(albumCard)) : null]) : null,
       r.books.length ? sec("Your audiobooks", () => go("books", q), h("div", { class: "shelf" }, r.books.map(bookCard))) : null,
       r.shows.length ? sec("Podcasts", () => go("podcasts", q), h("div", { class: "shelf" }, r.shows.map(showTile))) : null,
+      (r.stations || []).length ? sec("Radio stations", null, h("div", { class: "shelf" }, r.stations.map((st, i) => stationCard(st, r.stations, i)))) : null,
       r.songs.length ? sec("Songs on YouTube Music", () => viewYtSearch(q), h("div", { class: "shelf" }, r.songs.map(ytCard))) : null,
       r.albums.length ? sec("Albums on YouTube Music", () => viewYtSearch(q, "album"), h("div", { class: "shelf" }, r.albums.map(ytCard))) : null,
       r.artists.length ? sec("Artists", () => viewYtSearch(q, "artist"), h("div", { class: "shelf" }, r.artists.map(ytCard))) : null,
@@ -2918,10 +3002,34 @@ async function kidTab(name) {
       : h("p", { class: "muted" }, "Nothing picked yet."),
     h("div", { class: "row", style: "margin-top:10px" }, q, kind, h("button", { onclick: find }, "Search")), results);
 
+  // Live radio: only the stations picked here
+  const stationResults = h("div", {});
+  const sq = h("input", { type: "search", placeholder: "Find a radio station by name", style: "max-width:360px" });
+  const findStation = async () => {
+    if (!sq.value.trim()) return;
+    stationResults.replaceChildren(h("p", { class: "muted" }, "Searching…"));
+    try {
+      const { stations } = await api(`/api/radio/search?q=${encodeURIComponent(sq.value.trim())}`);
+      stationResults.replaceChildren(...(stations.length ? stations.slice(0, 15).map((st) => h("div", { class: "job" },
+        h("div", {}, h("div", {}, st.name), h("div", { class: "muted small" }, [st.tags.slice(0, 3).join(", "), st.country].filter(Boolean).join(" · "))),
+        c.radio_stations.includes(st.id) ? h("span", { class: "muted small" }, "Picked")
+          : h("button", { onclick: () => save({ radio_stations: [...c.radio_stations, st.id] }, `${name} can listen to ${st.name}`) }, "Allow")))
+        : [h("p", { class: "muted" }, "No stations found.")]));
+    } catch (e) { stationResults.replaceChildren(h("p", { class: "warn" }, e.message)); }
+  };
+  sq.addEventListener("keydown", (e) => { if (e.key === "Enter") findStation(); });
+  const pickedStations = await Promise.all(c.radio_stations.map((id) => api(`/api/radio/stations/${id}`).catch(() => ({ id, name: "A station" }))));
+  const radioPanel = h("div", { class: "panel" }, h("h2", {}, "Radio"),
+    h("p", { class: "muted small" }, `${name} can only listen to the stations you allow here (none = no radio), never in quiet hours.`),
+    pickedStations.length ? pickedStations.map((st) => h("div", { class: "job" }, h("div", {}, st.name),
+      h("button", { onclick: () => save({ radio_stations: c.radio_stations.filter((x) => x !== st.id) }, "Removed") }, "Remove")))
+      : h("p", { class: "muted" }, "No stations allowed yet."),
+    h("div", { class: "row", style: "margin-top:10px" }, sq, h("button", { onclick: findStation }, "Search")), stationResults);
+
   const intro = h("div", { class: "panel" }, h("h2", {}, `${name}'s controls`),
     h("p", { class: "muted" }, `${name} uses this PC's music and your YouTube sign-in behind the scenes, but never sees your YouTube. `
       + "Everything they get goes through these controls. Changes apply at once."));
-  return [intro, content, getting, when, picks];
+  return [intro, content, getting, when, picks, radioPanel];
 }
 
 async function addChild() {
@@ -2999,11 +3107,13 @@ $("btn-eq").replaceChildren(icon("equalizer"), "Equaliser");
 $("btn-np").replaceChildren(icon("expand"), "Now playing");
 $("btn-bookmark").replaceChildren(icon("bookmark"), "Bookmark this place");
 $("btn-bookmark").addEventListener("click", () => { if (isBook()) addBookmark(player.current.book_id, bookPos()); });
+$("btn-saveair").replaceChildren(icon("download"), "Save the song on air");
+$("btn-saveair").addEventListener("click", () => saveOnAir());
 document.querySelector(".vol-ico").replaceChildren(icon("volume"));
 $("side-new").replaceChildren(icon("add"));
 $("side-new").addEventListener("click", () => newPlaylist([]));
 // "More" in the player bar: add to playlist, sleep timer, equaliser, Now playing
-$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("btn-bookmark").hidden = !isBook(); $("more-menu").hidden = !$("more-menu").hidden; });
+$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("btn-bookmark").hidden = !isBook(); $("btn-saveair").hidden = !isStation(); $("more-menu").hidden = !$("more-menu").hidden; });
 $("more-menu").addEventListener("click", () => setTimeout(() => { $("more-menu").hidden = true; }));
 document.addEventListener("mousedown", (e) => { if (!$("more-menu").contains(e.target) && e.target !== $("btn-more") && !$("btn-more").contains(e.target)) $("more-menu").hidden = true; });
 $("btn-eq").addEventListener("click", () => { settingsTab = 0; go("settings"); });
@@ -3147,7 +3257,7 @@ let heard = 0, lastTick = null, startedAt = null;
 function reportPlay() {
   const t = player.current;
   if (!t || startedAt === null || heard < 1) return;
-  if (t.kind === "episode" || t.kind === "book") return;  // podcasts and books aren't music: no stats, history or recaps
+  if (t.kind === "episode" || t.kind === "book" || t.kind === "station") return;  // podcasts, books, radio: no stats, history or recaps
   const play = { track_id: t.id || null, video_id: t.video_id || null, title: t.title,
     artist: t.artist || null, album: t.album || null, duration_s: Math.round(audio.duration) || null,
     played_s: Math.round(heard), started_at: startedAt,
@@ -3342,11 +3452,14 @@ function showSong(song) {  // song: {title, artist, album, cover (our cover url)
   else if (song && song.thumb) cover.src = song.thumb;
 }
 function showTime(posS, durS, playing) {
+  const live = isStation() || (elsewhere() && nowSong() && liveElsewhere());
+  document.body.classList.toggle("live", !!live);
+  if (live) { durS = 0; posS = 0; }
   const want = playing ? "pause" : "play";
   if ($("btn-play").dataset.icon !== want) { $("btn-play").replaceChildren(icon(want)); $("btn-play").dataset.icon = want; }
   $("btn-play").title = playing ? "Pause" : "Play";
   $("t-cur").textContent = dur(posS) || "0:00";
-  $("t-dur").textContent = dur(durS) || "0:00";
+  $("t-dur").textContent = live ? "LIVE" : dur(durS) || "0:00";
   if (!seeking) $("seek").value = durS ? Math.round((posS / durS) * 1000) : 0;
   fill($("seek"));
   document.body.classList.toggle("paused", !playing);
@@ -3409,7 +3522,13 @@ function systemMedia(song, playing, posS, durS) {
     try { navigator.mediaSession.setPositionState({ duration: durS, position: Math.min(posS, durS), playbackRate: 1 }); } catch { /* fine */ }
   }
 }
+function liveElsewhere() {
+  const st = (elsewhere() || {}).state || {};
+  const s = st.queue && st.index >= 0 ? st.queue[st.index] : null;
+  return !!(s && s.radio);
+}
 function seekTo(s) {
+  if (isStation()) return;
   const d = elsewhere();
   if (d) return control({ action: "seek", position_ms: Math.max(0, Math.round(s * 1000)) });
   if (player.current && audio.duration) audio.currentTime = Math.max(0, Math.min(s, audio.duration - 0.5));
@@ -3495,6 +3614,7 @@ $("btn-addpl").addEventListener("click", () => {
   const s = st && st.queue && st.index >= 0 ? st.queue[st.index] : null;
   const t = d ? (s && { video_id: s.video_id, title: s.title, artist: s.artist, album: s.album, kind: s.episode ? "episode" : null })
     : player.current;
+  if (t && (t.kind === "station" || (d && s && s.radio))) return toast("Radio stations can't go in playlists: heart them instead.");
   if (t && (t.kind === "episode" || t.kind === "book")) return toast(`${t.kind === "book" ? "Audiobooks" : "Podcast episodes"} can't go in playlists.`);
   if (!t || !t.video_id) return toast(t ? "Only songs from YouTube Music can go in a playlist." : "Nothing playing");
   addToPlaylist([{ type: "song", id: t.video_id, title: t.title, artists: t.artist ? [t.artist] : [], album: t.album || null }]);
@@ -3502,6 +3622,12 @@ $("btn-addpl").addEventListener("click", () => {
 onAudio("play", () => { if (eq.ctx && eq.ctx.state === "suspended") eq.ctx.resume().catch(() => {}); if (!elsewhere()) paintBar(); });
 onAudio("pause", () => { if (!elsewhere()) paintBar(); });
 onAudio("ended", () => {
+  if (isStation()) {  // a live station never ends: the connection dropped, so join it again (3 tries)
+    const t = player.current;
+    t.retries = (t.retries || 0) + 1;
+    if (t.retries <= 3) { setTimeout(() => { if (player.current === t) playAt(player.index); }, 2000); return; }
+    toast(`${t.title} stopped sending: try again later`, 6000);
+  }
   reportPlay();
   saveEpisode(true, true);
   saveBook(true, true);  // the last part of a book: finished
@@ -3531,7 +3657,7 @@ $("seek").addEventListener("change", (e) => {
   if (d) {
     const st = d.state || {};
     if (st.duration_ms) control({ action: "seek", position_ms: Math.round((e.target.value / 1000) * st.duration_ms) });
-  } else if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration;
+  } else if (audio.duration && isFinite(audio.duration) && !isStation()) audio.currentTime = (e.target.value / 1000) * audio.duration;
 });
 $("volume").addEventListener("input", (e) => {
   const v = e.target.value / 100;
@@ -3571,9 +3697,10 @@ function songOut(t) {
     artist: t.artist || undefined, album: t.album || undefined, thumbnail: t.thumb || undefined,
     gain_db: typeof t.gain_db === "number" ? t.gain_db : undefined,
     duration_s: t.duration_s || undefined, episode: t.kind === "episode" || undefined,
-    book_id: t.book_id || undefined, part: t.book_id ? t.part : undefined };
+    book_id: t.book_id || undefined, part: t.book_id ? t.part : undefined, radio: t.radio || undefined };
 }
 function remoteTrack(s) {
+  if (s.radio) return stationTrack({ id: s.radio, name: s.title || "Radio", favicon: s.thumbnail || null });
   if (s.episode) {  // a podcast episode: its own stream, your place in it, never a music play
     return { id: null, video_id: s.video_id, title: s.title || "", artist: s.artist || "", album: s.album || "",
       stream_url: `/api/podcasts/episodes/${encodeURIComponent(s.video_id)}/stream`, cover_url: null,
@@ -3792,11 +3919,11 @@ function nowSong() {
     const st = d.state || {};
     const s = st.queue && st.index >= 0 ? st.queue[st.index] : null;
     return s && { video_id: s.video_id || null, id: s.track_id || null, title: s.title, artist: s.artist || "",
-      episode: !!s.episode };
+      episode: !!s.episode || !!s.radio };
   }
   const t = player.current;
   return t && { video_id: t.video_id || null, id: t.id || null, title: t.title, artist: t.artist || "",
-    episode: t.kind === "episode" || t.kind === "book" };
+    episode: t.kind === "episode" || t.kind === "book" || t.kind === "station" };
 }
 // Thumbs are for music: off while a podcast episode plays (here or on the active device).
 function paintThumbs() {

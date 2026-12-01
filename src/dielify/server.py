@@ -162,6 +162,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     app.include_router(podcast_router)
     from .book_api import router as book_router
     app.include_router(book_router)
+    from .radio_api import router as radio_router
+    app.include_router(radio_router)
     from .home_api import router as home_router
     app.include_router(home_router)
     app.include_router(remote_router)

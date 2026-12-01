@@ -67,7 +67,8 @@ fun TvNowPlaying(vm: AppViewModel, nav: TvNav) {
             horizontalArrangement = Arrangement.spacedBy(40.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.fillMaxHeight(0.8f).aspectRatio(1f).shadow(40.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
                 .background(Color.White.copy(alpha = 0.08f))) {
-                AsyncImage(upNext.now?.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                if (p.stationId != null) com.dielify.app.ui.StationArt(p.artUrl, null, Modifier.fillMaxSize())
+                else AsyncImage(upNext.now?.art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(p.title, style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -77,10 +78,11 @@ fun TvNowPlaying(vm: AppViewModel, nav: TvNav) {
                 Spacer(Modifier.height(10.dp))
                 val (ms, total) = pos
                 val frac = if (total > 0) (ms / 1000f / total).coerceIn(0f, 1f) else 0f
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
+                if (p.stationId != null) Text("●  LIVE", style = MaterialTheme.typography.titleMedium, color = com.dielify.app.ui.Accent)
+                else Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f))) {
                     Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color.White))
                 }
-                Row(Modifier.fillMaxWidth()) {
+                if (p.stationId == null) Row(Modifier.fillMaxWidth()) {
                     Text(formatDuration(ms / 1000), color = Color.White.copy(alpha = 0.7f))
                     Spacer(Modifier.weight(1f))
                     Text(formatDuration(total.toLong()), color = Color.White.copy(alpha = 0.7f))

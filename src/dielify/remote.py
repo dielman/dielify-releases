@@ -61,11 +61,11 @@ MAX_QUEUE = 1000
 PAUSE_GRACE_S = 3.0
 MAX_MESSAGE = 512 * 1024
 SONG_KEYS = ("track_id", "video_id", "title", "artist", "album", "duration_s", "thumbnail", "gain_db", "episode",
-             "book_id", "part")  # book_id + part: one file of an audiobook (1.2)
+             "book_id", "part", "radio")  # book_id + part: one file of an audiobook (1.2); radio: a live station (id)
 
 
 def clean_song(s) -> dict | None:
-    if not isinstance(s, dict) or not (s.get("track_id") or s.get("video_id") or s.get("book_id")):
+    if not isinstance(s, dict) or not (s.get("track_id") or s.get("video_id") or s.get("book_id") or s.get("radio")):
         return None
     out = {k: s.get(k) for k in SONG_KEYS if s.get(k) is not None}
     for k in ("title", "artist", "album", "video_id", "thumbnail", "book_id"):
@@ -85,13 +85,17 @@ def clean_song(s) -> dict | None:
         out.pop("track_id", None)
         out.pop("episode", None)
         out["book_id"] = out["book_id"][:40]
+    if "radio" in out:  # a live radio station: nothing else identifies it
+        for k in ("track_id", "video_id", "episode", "book_id", "part", "duration_s"):
+            out.pop(k, None)
+        out["radio"] = str(out["radio"])[:64]
     for k in ("track_id", "duration_s", "part"):
         if k in out:
             try:
                 out[k] = int(out[k])
             except (TypeError, ValueError):
                 out.pop(k)
-    return out if (out.get("track_id") or out.get("video_id") or out.get("book_id")) else None
+    return out if (out.get("track_id") or out.get("video_id") or out.get("book_id") or out.get("radio")) else None
 
 
 def clean_state(s) -> dict:

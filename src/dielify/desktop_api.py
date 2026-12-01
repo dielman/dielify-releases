@@ -439,6 +439,8 @@ class KidControls(BaseModel):
     blend: bool = Field(False, description="May make a Blend with someone in the household")
     jam: bool = Field(True, description="May join a Jam (every song in it is filtered for her)")
     picks: list[dict] = Field([], description="The parent's picks: YouTube items (album, artist, playlist, song)")
+    radio_stations: list[str] = Field([], description="Live radio stations she may play (radio-browser ids); "
+                                                      "none = no radio")
 
 
 def _child(name: str) -> dict:

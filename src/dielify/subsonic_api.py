@@ -725,3 +725,17 @@ async def dispatch(method: str, request: Request) -> Response:
     except ApiError as e:
         return error(params, e.code, e.message)
     return result if isinstance(result, Response) else render(params, result)
+
+
+@api("getInternetRadioStations")
+def get_internet_radio_stations(ctx: Ctx) -> dict:
+    """Your favourite live radio stations (radio.py), with the stations' own addresses: Subsonic apps play them
+    directly. A kids account gets only the stations a parent picked."""
+    from . import kids, radio
+    stations = radio.favourites(ctx.lib.profile)
+    if ctx.lib.role == "child":
+        c = kids.load(ctx.lib.profile)
+        allowed = set(c.radio_stations) if not kids.quiet_message(c) else set()   # quiet hours: none
+        stations = [s for s in stations if s.id in allowed]
+    return {"internetRadioStations": {"internetRadioStation": [
+        _clean({"id": f"rs-{s.id}", "name": s.name, "streamUrl": s.url, "homePageUrl": s.homepage}) for s in stations]}}

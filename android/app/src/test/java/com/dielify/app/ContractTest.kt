@@ -60,6 +60,7 @@ class ContractTest {
         "Progress" to PodProgress.serializer(),
         "ProgressIn" to BookProgressIn.serializer(), "BookmarkIn" to BookmarkIn.serializer(), "ShelfIn" to BookShelfIn.serializer(),
         "CollectionBooks" to CollectionBooks.serializer(), "CollectionIn" to CollectionIn.serializer(),
+        "Favourite" to StationFavourite.serializer(),
     )
 
     /** What the phone reads (decoded with Server.json: unknown fields ignored). */
@@ -95,6 +96,8 @@ class ContractTest {
         "ShowPage" to PodShowPage.serializer(), "NewEpisode" to PodNewEpisode.serializer(),
         "NewEpisodes" to PodNewEpisodes.serializer(), "ProgressOut" to PodProgressOut.serializer(),
         "PodcastHome" to PodcastHome.serializer(),
+        "StationOut" to Station.serializer(), "StationList" to StationList.serializer(), "RadioHome" to RadioHome.serializer(),
+        "OnAirOut" to OnAir.serializer(), "SaveResult" to RadioSaveResult.serializer(),
         "SeriesRef" to SeriesRef.serializer(), "Chapter" to BookChapter.serializer(), "BookSummary" to BookSummary.serializer(),
         "SeriesSummary" to SeriesSummary.serializer(), "ContinueSeries" to ContinueSeries.serializer(),
         "CollectionSummary" to CollectionSummary.serializer(), "BookShelf" to BookShelf.serializer(),

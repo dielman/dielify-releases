@@ -347,6 +347,7 @@ fun DiscoverScreen(vm: AppViewModel) {
                         })
                     }
                     item(key = "mixes") { MixShelf(vm, mixes) }
+                    item(key = "stations") { FavouriteStationsShelf(vm) }
                     if (forYou != null) {
                         item(key = "fy-more") { ShelfRow(vm, "More like your top songs", forYou.moreLike) }
                         item(key = "fy-forgotten") { TrackShelf(vm, "Forgotten favourites", forYou.forgotten) }

@@ -555,9 +555,15 @@ app).
   artists, playlists, liked songs, podcasts, audiobooks, songs; plain "music" carries on. Needs a check on Josh's Pixel
   with Gemini / Google Assistant (the emulator can only send what Google would send).
 
-**Next, one release each (order to agree with Josh):**
-1. **Live radio**: stations from radio-browser.info (free, no account), favourites, the song on air where the station
-   sends it, "save this song" (downloads it), on every device incl. the car; kids: parents pick the stations.
+**Next, one release each:**
+1. **Live radio** (Josh: "next", 1 Dec; built, not released): stations from radio-browser.info (free, no account),
+   played through the PC (Icecast streams relayed with their song names taken out; HLS stations such as ABC's triple j
+   joined into one AAC stream by FFmpeg, nothing re-encoded), hearts = your stations, recently played, popular near you
+   (Windows' region), genres, search; the song on air (stream titles, or ABC's plays API for ABC stations); "Save the
+   song on air" (YouTube Music match, downloaded like any song). PC: Music > Radio, Home shelf, search, LIVE player bar.
+   Phone: Music > Radio, Home shelf, search, LIVE Now playing. Car: Music > Radio. TV: Home row + Music > Radio. Subsonic
+   apps get your stations. Kids: only stations a parent allows (Settings > the child's tab > Radio), never in quiet
+   hours. Radio is never counted as music plays and never kept in the phone's song cache.
 2. **Music videos, streamed, never saved** (Josh): "Watch the video" for songs, video playlists, mainly on the TV
    (phone and PC too). Streamed through the PC with the Premium sign-in, like instant play.
 3. **Alarm + bedtime**: wake up to a playlist, a mix, a song or the radio (volume rises gently); a bedtime setting for

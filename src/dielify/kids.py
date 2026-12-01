@@ -49,6 +49,7 @@ class Controls:
     blend: bool = False                # may make a Blend with someone in the household (0.9.8)
     jam: bool = True                   # may join a Jam (songs in it are filtered for her)
     picks: list[dict] = field(default_factory=list)  # the parent's picks: YTItem dicts (albums, artists, playlists, songs)
+    radio_stations: list[str] = field(default_factory=list)  # live radio: only these (radio-browser ids); none = no radio
 
     @classmethod
     def from_dict(cls, d: dict) -> "Controls":
@@ -70,6 +71,7 @@ class Controls:
         self.extra_words = [w.strip().lower() for w in self.extra_words if w.strip()][:200]
         self.blocked_artists = [a.strip() for a in self.blocked_artists if a.strip()][:500]
         self.picks = self.picks[:100]
+        self.radio_stations = [str(x) for x in dict.fromkeys(self.radio_stations) if str(x).strip()][:100]
 
 
 def load(profile: str) -> Controls:

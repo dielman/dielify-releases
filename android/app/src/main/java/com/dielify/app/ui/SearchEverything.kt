@@ -30,7 +30,7 @@ import androidx.compose.foundation.layout.Column
 fun SearchEverything(vm: AppViewModel, query: String, type: String, pick: (String) -> Unit) {
     Loaded(vm, "searchall:$query", { vm.server.searchAll(query) }, cacheMs = 10 * 60_000) { r ->
         val nothing = r.library.tracks.isEmpty() && r.library.albums.isEmpty() && r.songs.isEmpty() && r.albums.isEmpty() &&
-            r.artists.isEmpty() && r.shows.isEmpty() && r.books.isEmpty()
+            r.artists.isEmpty() && r.shows.isEmpty() && r.books.isEmpty() && r.stations.isEmpty()
         if (nothing || (type == "podcast" && r.shows.isEmpty()) || (type == "book" && r.books.isEmpty())) {
             Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Nothing found") }
             return@Loaded
@@ -56,6 +56,10 @@ fun SearchEverything(vm: AppViewModel, query: String, type: String, pick: (Strin
                         vm.open(Screen.PodcastPage(sh.id, sh.title))
                     }
                 }
+            }
+            if (type == "all") {   // live radio
+                section("Radio stations", r.stations.isNotEmpty())
+                itemsIndexed(r.stations.take(4), key = { _, st -> "st${st.id}" }) { i, _ -> StationRow(vm, r.stations, i) }
             }
             if (type == "all") {   // YouTube Music after your own things
                 section("Songs on YouTube Music", r.songs.isNotEmpty()) { pick("song") }

@@ -26,4 +26,5 @@ data class SearchAll(
     val artists: List<Item>,
     val shows: List<PodShow>,
     val books: List<BookSummary>,
+    val stations: List<Station> = emptyList(),
 )

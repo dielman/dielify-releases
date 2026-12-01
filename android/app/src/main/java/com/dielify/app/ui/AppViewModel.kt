@@ -83,6 +83,7 @@ data class PlayerUi(
     val episodeId: String? = null,    // the podcast episode playing (its rows show it)
     val showId: String? = null,
     val bookId: String? = null,       // the audiobook playing (1.2): chapters, bookmarks, its page
+    val stationId: String? = null,    // a live radio station: LIVE, no seeking, "Save the song on air"
 )
 
 /** A song in Up next: [index] is its place in the player's list. */
@@ -221,6 +222,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             episodeId = c.currentMediaItem?.mediaId?.takeIf { it.startsWith(MediaItems.EP_PREFIX) }?.removePrefix(MediaItems.EP_PREFIX),
             showId = m.extras?.getString(MediaItems.SHOW_ID),
             bookId = MediaItems.bookId(c.currentMediaItem),
+            stationId = MediaItems.stationId(c.currentMediaItem),
         )
     }
 
@@ -523,6 +525,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         c.play()
     }
 
+    /** Live radio: plays [list] from [index] (Next / Previous move between these stations). */
+    fun playStations(list: List<com.dielify.app.net.Station>, index: Int) {
+        val c = controller ?: return
+        if (list.isEmpty()) return
+        c.shuffleModeEnabled = false
+        c.setMediaItems(list.map(MediaItems::fromStation), index.coerceIn(0, list.lastIndex), 0L)
+        c.prepare()
+        c.play()
+    }
+
+    /** Heart / un-heart a station; the new state comes back (null = couldn't). */
+    suspend fun setStationFavourite(st: com.dielify.app.net.Station, on: Boolean): Boolean? = try {
+        server.setStationFavourite(st.id, on)
+        messages.tryEmit(if (on) "${st.name}: in your stations" else "${st.name}: taken out of your stations")
+        on
+    } catch (e: Exception) {
+        messages.tryEmit(e.message ?: "Couldn't change it"); null
+    }
+
+    /** The song on air: found on YouTube Music and downloaded on the PC. */
+    fun saveOnAir() {
+        val id = _player.value.stationId ?: return
+        viewModelScope.launch {
+            val msg = runCatching { server.saveOnAir(id).message }.getOrElse { it.message ?: "Couldn't save it" }
+            messages.tryEmit(msg)
+        }
+    }
+
     fun queueEpisode(e: com.dielify.app.net.PodEpisode, show: com.dielify.app.net.PodShow, next: Boolean) =
         addToQueue(listOf(MediaItems.fromEpisode(e, show)), next)
 
@@ -567,6 +597,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The song playing now (library or YouTube), for "Add to playlist" on Now playing. */
     fun pickPlaylistForCurrent() {
         val c = controller ?: return
+        if (MediaItems.isRadio(c.currentMediaItem)) { messages.tryEmit("Radio stations can't go in playlists: heart them instead"); return }
         if (MediaItems.isSpoken(c.currentMediaItem)) { messages.tryEmit("Podcasts and audiobooks can't go in playlists"); return }
         val m = c.mediaMetadata
         val vid = MediaItems.videoId(c.currentMediaItem)

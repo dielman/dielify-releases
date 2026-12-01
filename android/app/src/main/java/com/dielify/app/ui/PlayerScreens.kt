@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButtonDefaults
@@ -214,6 +215,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                         .shadow(32.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)),
                 ) {
                     when {
+                        p.stationId != null -> StationArt(p.artUrl, side)
                         p.bookId != null -> BookArt(p.artUrl, p.title, p.artist.ifBlank { null }, side)
                         p.trackId == null && p.artUrl != null -> Thumb(p.artUrl, side)
                         else -> Cover(vm, coverPath(p.trackId), side, pixels = 900)
@@ -227,14 +229,18 @@ fun NowPlayingScreen(vm: AppViewModel) {
                     Text(listOf(p.artist, p.album).filter { it.isNotBlank() }.joinToString(" · "), maxLines = 1,
                         overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f),
                         modifier = Modifier.clickable { vm.goToPlaying(album = false) })
-                    if (!p.episode) Row {
+                    if (p.stationId != null) Row {
+                        TextButton(onClick = { vm.saveOnAir() }) {
+                            Icon(Icons.Filled.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Save the song on air")
+                        }
+                    } else if (!p.episode) Row {
                         TextButton(onClick = { vm.goToPlaying(album = true) }) { Text("Go to album") }
                         TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to artist") }
                     } else if (p.showId != null) Row {
                         TextButton(onClick = { vm.goToPlaying(album = false) }) { Text("Go to the show") }
                     }
                 }
-                if (!p.episode) SongThumbs(vm)  // podcasts aren't music: no thumbs
+                if (!p.episode && p.stationId == null) SongThumbs(vm)  // podcasts and radio aren't music: no thumbs
             }
             if (p.bookId != null) { Spacer(Modifier.height(8.dp)); BookNowPlaying(vm) }
             if (p.episode) { Spacer(Modifier.height(8.dp)); EpisodeControls(vm) }
@@ -243,7 +249,11 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(12.dp))
-            ThinSeek(
+            if (p.stationId != null) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Accent))
+                Spacer(Modifier.width(8.dp))
+                Text("LIVE", style = MaterialTheme.typography.labelLarge, color = Accent)
+            } else ThinSeek(
                 value = if (dragging) dragValue else if (duration > 0) position.toFloat() / duration else 0f,
                 enabled = duration > 0,
                 onChange = { dragging = true; dragValue = it },
@@ -253,7 +263,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
                     dragging = false
                 },
             )
-            Row(Modifier.fillMaxWidth()) {
+            if (p.stationId == null) Row(Modifier.fillMaxWidth()) {
                 Text(formatDuration(position / 1000), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
                 Spacer(Modifier.weight(1f))
                 Text(formatDuration(duration / 1000), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.7f))
@@ -300,7 +310,7 @@ fun NowPlayingScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
                 SleepButton(vm)
-                if (!p.episode) {
+                if (!p.episode && p.stationId == null) {
                     IconButton(onClick = { vm.radioFromCurrent() }) { Icon(Icons.Filled.Radio, "Start radio from this song") }
                     IconButton(onClick = { vm.pickPlaylistForCurrent() }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") }
                 }

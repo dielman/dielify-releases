@@ -518,6 +518,25 @@ CREATE TABLE IF NOT EXISTS premium_state (
     changed_at REAL,
     checked_at REAL
 );
+-- Live radio (radio.py): stations as the directory described them (kept for favourites), and each person's own.
+CREATE TABLE IF NOT EXISTS radio_stations (
+    id        TEXT PRIMARY KEY,         -- radio-browser.info's station uuid
+    data      TEXT NOT NULL,            -- radio.Station as JSON
+    cached_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS radio_favourites (
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    station_id TEXT NOT NULL,
+    position   INTEGER NOT NULL DEFAULT 0,
+    added_at   REAL NOT NULL,
+    PRIMARY KEY (profile, station_id)
+);
+CREATE TABLE IF NOT EXISTS radio_recent (
+    profile    TEXT NOT NULL COLLATE NOCASE,
+    station_id TEXT NOT NULL,
+    played_at  REAL NOT NULL,
+    PRIMARY KEY (profile, station_id)
+);
 -- Other YouTube ids of songs on the PC (1 Dec 2026): YouTube re-issues albums with new song ids (GTA VI's deluxe album:
 -- 61 songs, 9 ids still the same), so a song is matched by title + artist + length too and its new id kept here.
 CREATE TABLE IF NOT EXISTS video_aliases (
