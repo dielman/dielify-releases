@@ -564,7 +564,7 @@ app).
    Phone: Music > Radio, Home shelf, search, LIVE Now playing. Car: Music > Radio. TV: Home row + Music > Radio. Subsonic
    apps get your stations. Kids: only stations a parent allows (Settings > the child's tab > Radio), never in quiet
    hours. Radio is never counted as music plays and never kept in the phone's song cache.
-2. **Music videos, streamed, never saved** (Josh; "next", 1 Dec; built, not released): "Watch the video" on Now playing
+2. **Music videos, streamed, never saved** (Josh; "next", 1 Dec; published as 1.1.3): "Watch the video" on Now playing
    (PC: More menu; phone; TV), "Watch the videos" on YouTube albums / playlists (each song's official video in turn,
    songs without one skipped), "Music videos" in search everywhere. A song's video = YouTube Music's own song/video
    link when signed in, else an official video (OMV) by the same artist with the same title, closest in length (no

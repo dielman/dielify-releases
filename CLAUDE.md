@@ -1300,7 +1300,9 @@ src/dielify/
   StationRow/Tile/Shelf, FavouriteStationsShelf on Home), Now playing LIVE + "Save the song on air". Car: Music >
   Radio. TV: Home row + Music > Radio, TvNowPlaying LIVE.
 
-- **Music videos (Josh, 1 Dec: "next"; built, not released, 373 tests):** yt_adapter.video_streams (format
+- **Published v1.1.3** (1 Dec; Josh: "Publish 1.1.3"; 373 tests, phone 20/20 flows, 224 phone libraries clean; tag on
+  fe4f00c; not yet tried by Josh; a real YouTube video end to end and the TV video screen not seen): music videos below.
+- **Music videos (Josh, 1 Dec: "next"; released as 1.1.3, 373 tests):** yt_adapter.video_streams (format
   VIDEO_FORMAT: avc1 <= 1080p https + m4a; www.youtube.com page) -> VideoStreams(picture, sound StreamInfo) and
   video_for (raw "next" counterpart when signed in, else ytmusicapi search filter videos: videoType OMV +
   library.song_title_key equal + lead artist, closest duration). videos_api.py: /api/videos/for/{id}?title&artist&
