@@ -1320,7 +1320,14 @@ document.addEventListener("drop", async (e) => {
   const files = await droppedFiles(e.dataTransfer);
   if (files.length) importBooks(files);
 });
+// What belongs to an audiobook: audio, covers, and the small files that describe a book (books.part_of_a_book).
+const BOOK_FILES = /\.(m4b|m4a|mp3|opus|ogg|oga|flac|aac|mp4|jpe?g|png|webp|opf|txt|nfo|cue|json)$/i;
 async function importBooks(files) {
+  // anything else in a folder (a PDF, a program, desktop.ini) is left out instead of stopping the import (Josh, 2 Dec)
+  const skipped = files.filter((f) => !BOOK_FILES.test(f.path)).map((f) => f.path.split(/[\/]/).pop());
+  files = files.filter((f) => BOOK_FILES.test(f.path));
+  if (!files.some((f) => /\.(m4b|m4a|mp3|opus|ogg|oga|flac|aac|mp4)$/i.test(f.path)))
+    return toast(skipped.length ? `No audio files in there (only ${skipped.slice(0, 3).join(", ")}${skipped.length > 3 ? "…" : ""})` : "No audio files in there", 8000);
   const total = files.reduce((n, f) => n + f.file.size, 0);
   const bar = h("span", { style: "width:0%" });
   const line = h("div", { class: "muted small" }, "Starting…");
@@ -1344,6 +1351,9 @@ async function importBooks(files) {
     line.textContent = "Looking up the books…";
     const done = await api(`/api/books/imports/${id}/finish`, { method: "POST" });
     box.remove();
+    const out = [...skipped, ...(done.left_out || [])];
+    if (out.length) toast(`Left out ${out.length} file${out.length === 1 ? "" : "s"} that ${out.length === 1 ? "isn't" : "aren't"} part of an audiobook: `
+      + `${out.slice(0, 3).join(", ")}${out.length > 3 ? "…" : ""}`, 8000);
     for (const p of done.books) await afterImport(p);
     if (view === "books") viewBooks();
   } catch (e) { box.remove(); toast(e.message, 8000); }

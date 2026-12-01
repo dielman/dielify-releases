@@ -149,7 +149,7 @@ data class BookProgressIn(
 @Serializable data class BookProgressOut(@SerialName("position_s") val positionS: Double, val finished: Boolean)
 @Serializable data class BookmarkIn(@SerialName("position_s") val positionS: Double, val note: String = "")
 @Serializable data class BookImportStart(val id: String)
-@Serializable data class BookImportDone(val books: List<BookPage>)
+@Serializable data class BookImportDone(val books: List<BookPage>, @SerialName("left_out") val leftOut: List<String> = emptyList())
 @Serializable data class BookShelfIn(val people: List<String>)
 @Serializable data class CollectionBooks(val books: List<String>)
 @Serializable data class CollectionIn(val name: String, val description: String = "", val books: List<String> = emptyList())

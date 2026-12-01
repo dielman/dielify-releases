@@ -831,16 +831,26 @@ def _clean_rel(rel: str) -> Path:
     return Path(*parts)
 
 
-def import_target(profile: str, iid: str, rel: str) -> tuple[Path, int]:
+TAKES = (".opf", ".txt", ".nfo", ".cue", ".json")   # with the audio and covers: what belongs to an audiobook
+
+
+def part_of_a_book(name: str) -> bool:
+    """Audio, covers and the small files that describe a book. Anything else in a folder (PDFs, programs, playlists,
+    Windows' own files) is left out of an import (Josh, 2 Dec: they made adding a folder fail)."""
+    ext = Path(name).suffix.lower()
+    return ext in AUDIO or ext in IMAGES or ext in TAKES
+
+
+def import_target(profile: str, iid: str, rel: str) -> tuple[Path | None, int]:
     """Where one uploaded file goes (rel = its name, or its path inside a dropped folder), and how many bytes the
-    import may still take."""
+    import may still take. None = it isn't part of an audiobook: left out (the import goes on)."""
     imp = _imports.get(iid)
     if imp is None or imp["profile"].casefold() != profile.casefold():
         raise BookError("That import isn't going any more: start again")
     relp = _clean_rel(rel)
-    ext = relp.suffix.lower()
-    if ext not in AUDIO and ext not in IMAGES and ext not in (".opf", ".txt", ".nfo", ".cue"):
-        raise BookError(f"{relp.name}: Dielify takes audio files ({', '.join(sorted(AUDIO))}), covers and .opf / .txt")
+    if not part_of_a_book(relp.name):
+        imp.setdefault("left_out", []).append(relp.name)
+        return None, IMPORT_MAX_BYTES - imp["bytes"]
     dest = staging(imp["store"], iid) / relp
     dest.parent.mkdir(parents=True, exist_ok=True)
     return dest, IMPORT_MAX_BYTES - imp["bytes"]

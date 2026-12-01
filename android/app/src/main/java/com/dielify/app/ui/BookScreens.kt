@@ -788,10 +788,17 @@ fun rememberBookImport(vm: AppViewModel, done: () -> Unit): () -> Unit {
                         Triple(u, c.getString(0) ?: "book", c.getLong(1))
                     } ?: Triple(u, "book", -1L)
                 }
-                val total = files.sumOf { maxOf(0L, it.third) }.coerceAtLeast(1L)
+                // anything that isn't part of an audiobook (a PDF, a program) is left out, not an error (Josh, 2 Dec)
+                val bookFile = Regex("\\.(m4b|m4a|mp3|opus|ogg|oga|flac|aac|mp4|jpe?g|png|webp|opf|txt|nfo|cue|json)$", RegexOption.IGNORE_CASE)
+                val skipped = files.filter { !bookFile.containsMatchIn(it.second) }.map { it.second }
+                val kept = files.filter { bookFile.containsMatchIn(it.second) }
+                if (files.none { Regex("\\.(m4b|m4a|mp3|opus|ogg|oga|flac|aac|mp4)$", RegexOption.IGNORE_CASE).containsMatchIn(it.second) }) {
+                    vm.messages.tryEmit("No audio files in there"); return@launch
+                }
+                val total = kept.sumOf { maxOf(0L, it.third) }.coerceAtLeast(1L)
                 var sent = 0L
                 val id = vm.server.startBookImport().id
-                for ((u, name, size) in files) {
+                for ((u, name, size) in kept) {
                     progress = name to (sent.toFloat() / total)
                     val before = sent
                     vm.server.uploadBookFile(id, name, size, { ctx.contentResolver.openInputStream(u) ?: throw java.io.IOException("Can't read $name") }) { n ->
@@ -800,8 +807,12 @@ fun rememberBookImport(vm: AppViewModel, done: () -> Unit): () -> Unit {
                     sent += maxOf(0L, size)
                 }
                 progress = "Looking up the book…" to 1f
-                val result = vm.server.finishBookImport(id).books
+                val finished = vm.server.finishBookImport(id)
+                val result = finished.books
                 progress = null
+                val out = skipped + finished.leftOut
+                if (out.isNotEmpty()) vm.messages.tryEmit("Left out ${out.size} file${if (out.size == 1) "" else "s"} that " +
+                    "${if (out.size == 1) "isn't" else "aren't"} part of an audiobook: ${out.take(3).joinToString(", ")}${if (out.size > 3) "…" else ""}")
                 result.forEach { bp ->
                     vm.messages.tryEmit(when (bp.book.matchState) {
                         "needs" -> "Added “${bp.book.title}”. Dielify isn't sure which book it is: pick the right one on the PC"

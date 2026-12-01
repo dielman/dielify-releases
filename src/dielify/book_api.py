@@ -314,6 +314,7 @@ class ImportStart(BaseModel):
 
 class ImportDone(BaseModel):
     books: list[BookPage]
+    left_out: list[str] = Field([], description="Files that aren't part of an audiobook (PDFs, programs...): not added")
 
 
 # --- helpers ---------------------------------------------------------------------------------------------
@@ -665,6 +666,10 @@ async def import_file(import_id: str, request: Request, path: str = Query(min_le
         dest, _room = books.import_target(s.lib.profile, import_id, path)
     except books.BookError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    if dest is None:   # not part of an audiobook (a PDF, a program, desktop.ini...): left out, the import goes on
+        async for _ in request.stream():
+            pass
+        return {"name": path, "bytes": 0, "skipped": True}
     total, buf = 0, bytearray()
     f = await anyio.to_thread.run_sync(open, dest, "wb")
     try:
@@ -692,6 +697,7 @@ async def import_file(import_id: str, request: Request, path: str = Query(min_le
 def finish_import(import_id: str, request: Request, s: Session = Depends(session)) -> ImportDone:
     """Put the files in the audiobooks folder as books and look up their details. A clear match is taken; otherwise
     the book's candidates are on its page (pick one). A parent then says who each book is for."""
+    left_out = list((books._imports.get(import_id) or {}).get("left_out") or [])
     try:
         ids = books.finish_import(s.lib.profile, import_id)
     except books.BookError as e:
@@ -716,7 +722,7 @@ def finish_import(import_id: str, request: Request, s: Session = Depends(session
         except Exception:  # noqa: BLE001 - offline: the book is there, matched later
             pass
         pages.append(_page(s, books.row(bid), note))
-    return ImportDone(books=pages)
+    return ImportDone(books=pages, left_out=left_out)
 
 
 # --- who is this for: every book at once (Josh, 2 Dec 2026: "a settings section ... with all books selectable") -------

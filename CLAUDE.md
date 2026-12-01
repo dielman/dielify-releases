@@ -1348,6 +1348,12 @@ src/dielify/
   real database (build/dupe_trial.py): DCC 3-8 (DL/ copies go) + Thrawn: Alliances = 7.30 GB; Leviathan Wakes,
   Life the Universe and Everything, The Martian = editions.
 
+- **Adding a folder with other files in it (Josh, 2 Dec: "files that AREN'T audiobooks cause an error"; built, not
+  released, 379 tests):** import_target refused anything but audio / covers / .opf .txt .nfo .cue with a 400 that ended
+  the whole import. Now books.part_of_a_book (+ .json) decides; anything else is left out (201 "skipped"), listed in
+  ImportDone.left_out; the PC (BOOK_FILES) and phone don't send such files at all and say "Left out N files that
+  aren't part of an audiobook: ...".
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

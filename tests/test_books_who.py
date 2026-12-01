@@ -109,3 +109,23 @@ def test_a_series_shows_the_books_you_dont_have(monkeypatch, library):  # noqa: 
         assert [(m["seq"], m["title"]) for m in page["missing"]] == [("4", "The Gate of the Feral Gods"), ("5", "The Butcher's Masquerade")]
         c.get("/api/books/series", headers=h, params={"name": "Dungeon Crawler Carl"})
         assert len(asked) == 1                         # kept: Audible asked once
+
+
+def test_files_that_arent_audiobooks_are_left_out_not_an_error(monkeypatch, tmp_path, library, josh_is_the_pc_profile):  # noqa: F811
+    """Josh, 2 Dec: adding a folder for his daughter failed on the files in it that weren't audiobooks."""
+    no_matching(monkeypatch)
+    with make_client() as c:
+        h = login(c)
+        add_kid(c)
+        iid = c.post("/api/books/imports", headers=h).json()["id"]
+        f = tone(tmp_path / "Kid Book.m4b", 3, {"album": "Kid Book", "artist": "Someone"})
+        for name, body in (("Kid Book/Kid Book.m4b", f.read_bytes()), ("Kid Book/Booklet.pdf", b"%PDF-1.4"),
+                           ("Kid Book/desktop.ini", b"[.ShellClassInfo]"), ("Kid Book/cover.jpg", b"\xff\xd8\xff"),
+                           ("Kid Book/setup.exe", b"MZ")):
+            r = c.put(f"/api/books/imports/{iid}/files", params={"path": name}, headers=h, content=body)
+            assert r.status_code == 201, r.text
+        done = c.post(f"/api/books/imports/{iid}/finish", headers=h).json()
+        assert [p["book"]["title"] for p in done["books"]] == ["Kid Book"]
+        assert sorted(done["left_out"]) == ["Booklet.pdf", "desktop.ini", "setup.exe"]
+        folder = store_dir() / "Someone" / "Kid Book"
+        assert sorted(p.name for p in folder.iterdir()) == ["Kid Book.m4b", "cover.jpg"]

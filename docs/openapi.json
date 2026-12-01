@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.1.4"
+    "version": "1.1.5"
   },
   "paths": {
     "/api/auth/login": {
@@ -12658,6 +12658,15 @@
             },
             "type": "array",
             "title": "Books"
+          },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Left Out",
+            "description": "Files that aren't part of an audiobook (PDFs, programs...): not added",
+            "default": []
           }
         },
         "type": "object",

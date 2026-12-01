@@ -200,7 +200,8 @@ def test_import_who_is_it_for_and_kids_import_their_own(monkeypatch, tmp_path, j
         # bad uploads
         iid = c.post("/api/books/imports", headers=h).json()["id"]
         r = c.put(f"/api/books/imports/{iid}/files", params={"path": "evil.exe"}, headers=h, content=b"MZ")
-        assert r.status_code == 400
+        assert r.status_code == 201 and r.json()["skipped"]          # left out (2 Dec: not an error any more)
+        assert not any(p.name == "evil.exe" for p in books.staging("josh", iid).rglob("*"))
         r = c.put(f"/api/books/imports/{iid}/files", params={"path": "../../escape.mp3"}, headers=h, content=one.read_bytes())
         assert r.status_code == 201 and not (store_dir().parent / "escape.mp3").exists()
         # delete: kids can't delete a parent's book
