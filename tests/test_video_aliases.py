@@ -77,3 +77,22 @@ def test_a_download_that_turns_out_to_be_a_song_on_the_pc_is_remembered(josh):
         assert conn.execute("SELECT COUNT(*) FROM video_aliases").fetchone()[0] == 1
     assert josh.remove_track(song["id"])
     assert "other00001" not in josh.store_video_ids()   # gone with the song
+
+
+def test_album_songs_carry_the_album_cover():
+    """YouTube's album listings give songs no picture; without the album's, songs played from a YouTube album page
+    had no cover on the phone, the lock screen or in the car (Josh, 1 Dec)."""
+    from dielify.yt_adapter import YTMusicAdapter
+
+    class YT:
+        def get_album(self, browse_id):
+            return {"title": "Alb", "year": "2026", "artists": [{"name": "A"}],
+                    "thumbnails": [{"url": "https://lh3.googleusercontent.com/cover=w544", "width": 544}],
+                    "tracks": [{"videoId": "abcdefghijk", "title": "Song", "artists": [{"name": "A"}],
+                                "thumbnails": None, "duration_seconds": 180, "isAvailable": True}]}
+
+    a = YTMusicAdapter.__new__(YTMusicAdapter)
+    a._yt = YT()
+    a._pace = lambda: None
+    info, [song] = a.album("MPREb_x")
+    assert info.thumbnail and song.thumbnail == info.thumbnail

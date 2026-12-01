@@ -696,6 +696,7 @@ class YTMusicAdapter:
         for t in tracks:  # YouTube labels some album tracks as videos; on an album they're songs
             t.type = "song"
             t.year = t.year or raw.get("year")
+            t.thumbnail = t.thumbnail or info.thumbnail  # album tracks come with no picture: the album's cover
         return info, tracks
 
     def playlist(self, playlist_id: str, limit: int = 5000) -> tuple[YTItem, list[YTItem]]:
