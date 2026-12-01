@@ -1,5 +1,7 @@
 package com.dielify.app.ui
 
+import com.dielify.app.net.VideoRef
+
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
@@ -457,6 +460,13 @@ fun YtCollectionScreen(vm: AppViewModel, name: String, key: String, load: suspen
                                 }
                                 if (have.isNotEmpty()) Button(onClick = { vm.playLibrary(have) }) {
                                     Icon(Icons.Filled.PlayArrow, null); Text("Play downloaded")
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row {
+                                // the music videos, one after another (each song's official video; streamed, never saved)
+                                if (c.tracks.isNotEmpty()) OutlinedButton(onClick = { vm.open(Screen.VideoPage(VideoRef.of(c.tracks))) }) {
+                                    Icon(Icons.Filled.OndemandVideo, null); Spacer(Modifier.width(4.dp)); Text("Watch the videos")
                                 }
                             }
                             if (have.isNotEmpty()) {

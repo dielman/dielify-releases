@@ -564,8 +564,13 @@ app).
    Phone: Music > Radio, Home shelf, search, LIVE Now playing. Car: Music > Radio. TV: Home row + Music > Radio. Subsonic
    apps get your stations. Kids: only stations a parent allows (Settings > the child's tab > Radio), never in quiet
    hours. Radio is never counted as music plays and never kept in the phone's song cache.
-2. **Music videos, streamed, never saved** (Josh): "Watch the video" for songs, video playlists, mainly on the TV
-   (phone and PC too). Streamed through the PC with the Premium sign-in, like instant play.
+2. **Music videos, streamed, never saved** (Josh; "next", 1 Dec; built, not released): "Watch the video" on Now playing
+   (PC: More menu; phone; TV), "Watch the videos" on YouTube albums / playlists (each song's official video in turn,
+   songs without one skipped), "Music videos" in search everywhere. A song's video = YouTube Music's own song/video
+   link when signed in, else an official video (OMV) by the same artist with the same title, closest in length (no
+   remix, live or fan uploads). Picture (H.264 up to 1080p) and sound (AAC) relayed separately with seeking; phones
+   and TVs play them together; the PC window gets them joined by FFmpeg (copied, a seek restarts it). The music pauses
+   while a video plays. Kids: same rules as songs, never in quiet hours. Nothing is downloaded.
 3. **Alarm + bedtime**: wake up to a playlist, a mix, a song or the radio (volume rises gently); a bedtime setting for
    kids (story or calm mix + sleep timer the parent sets). **Josh: the phone's Clock app must be able to use Dielify
    songs / playlists for its alarms too.** To check on the Pixel first: Google Clock takes other apps' music only from

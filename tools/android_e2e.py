@@ -510,6 +510,28 @@ def run() -> list[tuple[str, bool, str]]:
             return "(played live; hearted)"
         step("Radio: find a station, it plays live, the heart keeps it", radio)
 
+        def video():
+            """Music videos (1 Dec 2026): search finds one, it plays (picture + sound through the PC), nothing saved."""
+            to_tabs()
+            tap("Search", last=True)
+            type_into("Music, podcasts, books", "Midnight")
+            adb("shell", "input", "keyevent", "KEYCODE_ENTER")
+            find("Music videos", timeout=30)
+            tap("Midnight Drive (Official Video)")
+            time.sleep(10)
+            shot = ROOT / "build" / "e2e_video.png"
+            shot.write_bytes(subprocess.run([ADB, "-s", os.environ.get("ANDROID_SERIAL", "emulator-5554"), "exec-out",
+                                             "screencap", "-p"], capture_output=True).stdout)
+            texts = [n["text"] for n in screen()]
+            bad = [t for t in texts if t.startswith("Can't play") or t.startswith("No music video") or "Couldn't" in t]
+            if bad:
+                raise AssertionError(f"the video didn't play: {bad}")
+            if any(str(d.get("video_id", "")).startswith("devvideo") for d in api(key, "/api/downloads")["downloads"]):
+                raise AssertionError("a video was downloaded")
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            return f"(played; screenshot {shot.name})"
+        step("Music videos: search finds one and it plays", video)
+
         def voice(words: str, expect: str) -> str:
             """What Google sends for "Hey Google, play <words> on Dielify", with Dielify in the background."""
             adb("shell", "input", "keyevent", "KEYCODE_HOME")

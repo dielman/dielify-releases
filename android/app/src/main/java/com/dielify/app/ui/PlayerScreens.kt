@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButtonDefaults
@@ -311,6 +312,13 @@ fun NowPlayingScreen(vm: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically) {
                 SleepButton(vm)
                 if (!p.episode && p.stationId == null) {
+                    val scope = androidx.compose.runtime.rememberCoroutineScope()
+                    IconButton(onClick = {   // the song's official music video (streamed, never saved)
+                        scope.launch {
+                            findVideo(vm, p.videoId, p.title, p.artist.ifBlank { null }, (duration / 1000).toInt().takeIf { it > 0 })
+                                ?.let { vm.open(Screen.VideoPage(listOf(it))) }
+                        }
+                    }) { Icon(Icons.Filled.OndemandVideo, "Watch the video") }
                     IconButton(onClick = { vm.radioFromCurrent() }) { Icon(Icons.Filled.Radio, "Start radio from this song") }
                     IconButton(onClick = { vm.pickPlaylistForCurrent() }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") }
                 }

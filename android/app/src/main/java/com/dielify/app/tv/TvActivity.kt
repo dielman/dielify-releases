@@ -109,6 +109,7 @@ sealed interface TvPage {
     data class YtArtist(val id: String, val name: String) : TvPage  // a YouTube Music artist (21 Nov)
     data class Podcast(val id: String, val name: String) : TvPage  // a podcast show (1.1)
     data class Book(val id: String, val name: String) : TvPage     // an audiobook (1.2)
+    data class Video(val queue: List<com.dielify.app.net.VideoRef>, val index: Int = 0) : TvPage  // music videos
 }
 
 /** The TV's own little navigation: a stack of pages, Back pops. */
@@ -137,7 +138,8 @@ fun TvApp(vm: AppViewModel) {
     // While music plays the TV stays on (no screensaver over it). After IDLE_S without a key
     // press the slow cover display takes over; the next key brings the screen back.
     val view = LocalView.current
-    LaunchedEffect(player.isPlaying) { view.keepScreenOn = player.isPlaying }
+    val watching = nav.top is TvPage.Video   // a music video keeps the screen on too (the music is paused meanwhile)
+    LaunchedEffect(player.isPlaying, watching) { view.keepScreenOn = player.isPlaying || watching }
     var lastKey by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var idle by remember { mutableStateOf(false) }
     LaunchedEffect(lastKey, player.isPlaying) {
@@ -157,6 +159,9 @@ fun TvApp(vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
         if (idle) { TvIdle(vm); return@Box }
         if (nav.top == TvPage.NowPlaying) { TvNowPlaying(vm, nav); return@Box }
+        (nav.top as? TvPage.Video)?.let { v ->   // a music video fills the screen (no menu)
+            com.dielify.app.ui.VideoPlayer(vm, v.queue, v.index, tv = true) { nav.back() }; return@Box
+        }
         TvShell(vm, nav, player.hasItem, snackbar)
     }
 }
@@ -250,6 +255,7 @@ private fun TvPageContent(vm: AppViewModel, nav: TvNav) {
         is TvPage.Podcast -> TvPodcast(vm, nav, p)
         is TvPage.Book -> TvBook(vm, nav, p)
         is TvPage.YtArtist -> TvYtArtist(vm, nav, p)
+        is TvPage.Video -> {}   // drawn full screen above
     }
 }
 

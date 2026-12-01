@@ -25,6 +25,7 @@ import requests
 log = logging.getLogger(__name__)
 
 YTM_WATCH_URL = "https://music.youtube.com/watch?v={}"
+YT_WATCH_URL = "https://www.youtube.com/watch?v={}"   # music videos: YouTube's own page has every video format
 ProgressFn = Callable[[dict], None]
 
 
@@ -1050,6 +1051,91 @@ class YTMusicAdapter:
         finally:
             shutil.rmtree(cookie_dir, ignore_errors=True)  # never leave cookies on disk
 
+    # --- music videos (1 Dec 2026: streamed through the PC, never saved) -----------------------------------------
+
+    VIDEO_FORMAT = ("bv*[vcodec^=avc1][height<=1080][protocol=https][ext=mp4]+ba[ext=m4a][protocol=https]"
+                    "/bv*[vcodec^=avc1][protocol=https]+ba[protocol=https]")
+
+    def video_streams(self, video_id: str) -> "VideoStreams":
+        """Where a video's picture (H.264 up to 1080p) and sound (AAC) are right now. Played, never downloaded."""
+        import yt_dlp
+        _check_online()
+        cookie_dir = tempfile.mkdtemp(prefix="dielify-")
+        try:
+            ylog = _YdlLogger()
+            opts: dict = {"format": self.VIDEO_FORMAT, "noplaylist": True, "quiet": True, "no_warnings": False,
+                          "logger": ylog}
+            cookie_file = self._cookie_file(cookie_dir)
+            if cookie_file:
+                opts["cookiefile"] = cookie_file
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(YT_WATCH_URL.format(video_id), download=False)
+            except yt_dlp.utils.DownloadError as e:
+                if _changed(ylog, e):
+                    _report(f"yt-dlp couldn't read YouTube's player ({video_id})")
+                    raise YouTubeChanged(CHANGED_MESSAGE) from e
+                raise YouTubeError(f"Can't play this video: {e}") from e
+            parts = info.get("requested_formats") or []
+            pic = next((f for f in parts if f.get("vcodec") not in (None, "none")), None)
+            snd = next((f for f in parts if f.get("acodec") not in (None, "none") and f is not pic), None)
+            if not pic or not snd:
+                raise YouTubeError("YouTube has no video for this one")
+
+            def one(f, kind):
+                return StreamInfo(video_id=video_id, url=f["url"], headers=dict(f.get("http_headers") or {}),
+                                  mime=("video/mp4" if kind == "v" else "audio/mp4"),
+                                  size=f.get("filesize") or f.get("filesize_approx"), title=info.get("title") or video_id,
+                                  available_at=float(f.get("available_at") or 0), format_id=str(f.get("format_id") or ""),
+                                  kbps=f.get("tbr"))
+            log.info("Video %s: picture %s (%sp), sound %s", video_id, pic.get("format_id"), pic.get("height"),
+                     snd.get("format_id"))
+            return VideoStreams(video_id=video_id, picture=one(pic, "v"), sound=one(snd, "a"),
+                                title=info.get("track") or info.get("title") or video_id,
+                                artist=info.get("artist") or info.get("uploader"),
+                                duration_s=int(info.get("duration") or 0) or None,
+                                width=pic.get("width"), height=pic.get("height"), thumbnail=info.get("thumbnail"))
+        finally:
+            shutil.rmtree(cookie_dir, ignore_errors=True)  # never leave cookies on disk
+
+    def video_for(self, video_id: str, title: str, artist: str, duration_s: int | None = None) -> YTItem | None:
+        """The official music video of a song: YouTube Music's own song <-> video link when it gives one (signed
+        in), else an official video (OMV) by the same artist with the same title (no remix / live / fan upload),
+        closest in length."""
+        try:
+            raw = self._call("Finding the video", self._yt._send_request, "next", {
+                "enablePersistentPlaylistPanel": True, "isAudioOnly": False, "videoId": video_id,
+                "playlistId": f"RDAMVM{video_id}"})
+            text = json.dumps(raw)
+            i = text.find('"counterpart"')
+            if i >= 0:
+                m = re.search(r'"videoId":\s*"([A-Za-z0-9_-]{11})"', text[i:i + 6000])
+                if m and m.group(1) != video_id:
+                    return YTItem("video", m.group(1), title, [artist] if artist else [], duration_s=duration_s)
+        except Exception as e:  # noqa: BLE001 - only a shortcut: the search below still works
+            log.info("No song/video link for %s: %s", video_id, e)
+        from .library import song_title_key
+        want = song_title_key(title)
+        lead = (artist or "").split(",")[0].strip().lower()
+        found = []
+        raw = self._call("Finding the video", self._yt.search, f"{artist} {title}", filter="videos", limit=10)
+        for x in raw or []:
+            names = [a.get("name", "") for a in x.get("artists") or []]
+            if not x.get("videoId") or x.get("videoType") != "MUSIC_VIDEO_TYPE_OMV":
+                continue                                  # official videos only: no fan uploads, lyrics or live clips
+            if song_title_key(x.get("title") or "") != want:
+                continue                                  # the same song: not a remix, edit or another song
+            if lead and not any(lead in a.lower() or a.lower() in lead for a in names):
+                continue
+            thumbs = x.get("thumbnails") or []
+            found.append(YTItem("video", x["videoId"], x.get("title") or title, names,
+                                duration_s=x.get("duration_seconds"), thumbnail=thumbs[-1]["url"] if thumbs else None))
+        if not found:
+            return None
+        if duration_s:
+            found.sort(key=lambda it: abs((it.duration_s or duration_s) - duration_s))
+        return found[0]
+
     def fetch_audio(self, video_id: str, dest_dir: Path, quality: str = "auto",
                     preferred_format: str = "auto",
                     progress: ProgressFn | None = None) -> Path:
@@ -1119,6 +1205,21 @@ class StreamInfo:
     format_id: str = ""        # e.g. 774 = Premium Opus (self-tests show it)
     kbps: float | None = None
     degraded: bool = False     # YouTube's challenge failed: only fallback formats came back
+    fetched_at: float = field(default_factory=time.time)
+
+
+@dataclass
+class VideoStreams:
+    """A music video's picture and sound (fetched separately, played together), for VIDEO_TTL."""
+    video_id: str
+    picture: StreamInfo
+    sound: StreamInfo
+    title: str
+    artist: str | None = None
+    duration_s: int | None = None
+    width: int | None = None
+    height: int | None = None
+    thumbnail: str | None = None
     fetched_at: float = field(default_factory=time.time)
 
 

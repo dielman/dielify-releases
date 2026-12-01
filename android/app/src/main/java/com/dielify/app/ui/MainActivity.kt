@@ -150,6 +150,7 @@ fun App(vm: AppViewModel) {
             is Screen.SavedAlbumPage -> SavedAlbumScreen(vm, screen)
             Screen.StatsPage -> StatsScreen(vm)
             is Screen.YtArtistPage -> YtArtistScreen(vm, screen)
+            is Screen.VideoPage -> VideoPlayer(vm, screen.queue, screen.index, tv = false) { vm.back() }
             Screen.NotificationsPage -> NotificationsScreen(vm)
             is Screen.PlaylistPage -> PlaylistScreen(vm, screen)
             is Screen.JamPage -> JamScreen(vm)

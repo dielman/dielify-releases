@@ -311,6 +311,12 @@ class Server(private val context: Context, private val accounts: AccountStore) {
     suspend fun newEpisodes(): PodNewEpisodes = get("api/podcasts/new")
     suspend fun podcastHome(): PodcastHome = get("api/podcasts/home")
 
+    // Music videos (1 Dec 2026): streamed, never saved
+    suspend fun videoFor(videoId: String, title: String, artist: String?, durationS: Int?): VideoFor =
+        get("api/videos/for/" + Uri.encode(videoId) + "?title=" + Uri.encode(title) + "&artist=" + Uri.encode(artist ?: "") +
+            (durationS?.let { "&duration_s=$it" } ?: ""))
+    suspend fun videoInfo(id: String): VideoInfo = get("api/videos/" + Uri.encode(id))
+
     // Live radio (1 Dec 2026)
     suspend fun radioHome(): RadioHome = get("api/radio/home")
     suspend fun radioSearch(q: String = "", tag: String = ""): StationList =

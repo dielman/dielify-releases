@@ -60,6 +60,7 @@ sealed interface Screen {
     data class BookAuthorPage(val name: String) : Screen
     data class BookCollectionPage(val id: String, val name: String) : Screen
     data object DownloadsPage : Screen     // the download queue (in the menu since the Books tab)
+    data class VideoPage(val queue: List<com.dielify.app.net.VideoRef>, val index: Int = 0) : Screen  // music videos
 }
 
 data class PlayerUi(

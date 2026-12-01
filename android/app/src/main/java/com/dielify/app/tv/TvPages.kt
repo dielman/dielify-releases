@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.ThumbUp
@@ -329,6 +330,10 @@ fun TvPlaylist(vm: AppViewModel, nav: TvNav, p: TvPage.Playlist) {
                         TvButton("Shuffle", Icons.Filled.Shuffle) {
                             if (items.isNotEmpty()) nav.playAnd { val s = items.shuffled(); vm.playItems(s, s.first()) }
                         }
+                        // the music videos, one after another (each song's official video; streamed, never saved)
+                        if (items.isNotEmpty()) TvButton("Watch the videos", Icons.Filled.OndemandVideo) {
+                            nav.open(TvPage.Video(com.dielify.app.net.VideoRef.of(items)))
+                        }
                     }
                 }
             }
@@ -445,6 +450,14 @@ fun TvSearch(vm: AppViewModel, nav: TvNav) {
                     TvShelf("Podcasts", found.shows, { "p" + it.id }) { sh ->
                         TvCard(sh.title, sh.author, onClick = { nav.open(TvPage.Podcast(sh.id, sh.title)) }) {
                             Thumb(sh.thumbnail, null, modifier = Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                item {   // music videos: watched through the PC, never saved
+                    TvShelf("Music videos", found.videos, { "v" + it.id }) { v ->
+                        TvCard(v.title, v.artistText.ifEmpty { null }, width = 220.dp,
+                            onClick = { nav.open(TvPage.Video(com.dielify.app.net.VideoRef.of(found.videos), found.videos.indexOf(v))) }) {
+                            Thumb(v.thumbnail, null, modifier = Modifier.fillMaxSize())
                         }
                     }
                 }

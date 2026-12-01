@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OndemandVideo
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -109,7 +110,13 @@ fun TvNowPlaying(vm: AppViewModel, nav: TvNav) {
                         null -> vm.messages.tryEmit(if (album) "Couldn't find its album" else "Couldn't find the artist")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (p.stationId == null && !p.episode) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TvButton("Watch the video", Icons.Filled.OndemandVideo) {   // streamed through the PC, never saved
+                        goScope.launch {
+                            com.dielify.app.ui.findVideo(vm, p.videoId, p.title, p.artist.ifBlank { null }, total.toInt().takeIf { it > 0 })
+                                ?.let { nav.open(TvPage.Video(listOf(it))) }
+                        }
+                    }
                     TvButton("Go to album") { go(true) }
                     TvButton("Go to artist") { go(false) }
                 }

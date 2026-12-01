@@ -1300,6 +1300,22 @@ src/dielify/
   StationRow/Tile/Shelf, FavouriteStationsShelf on Home), Now playing LIVE + "Save the song on air". Car: Music >
   Radio. TV: Home row + Music > Radio, TvNowPlaying LIVE.
 
+- **Music videos (Josh, 1 Dec: "next"; built, not released, 373 tests):** yt_adapter.video_streams (format
+  VIDEO_FORMAT: avc1 <= 1080p https + m4a; www.youtube.com page) -> VideoStreams(picture, sound StreamInfo) and
+  video_for (raw "next" counterpart when signed in, else ytmusicapi search filter videos: videoType OMV +
+  library.song_title_key equal + lead artist, closest duration). videos_api.py: /api/videos/for/{id}?title&artist&
+  duration_s (cached 24 h), /api/videos/{id} (VideoInfo), /picture + /sound (Range relays, re-resolve once on 403/410),
+  /watch?t= (FFmpeg -c copy fragmented MP4, MAX_JOINS 4) for the PC <video>. Home search has "videos". Kids:
+  KidFilter.why_not + quiet hours. Phone/TV: ui/VideoScreens.kt VideoPlayer (own ExoPlayer, MergingMediaSource of
+  the two progressive streams, music paused, D-pad keys on TV; a hardware decoder that fails mid-stream is retried
+  once with software decoders: needed on the emulator, c2.goldfish.h264 fails headless), Screen.VideoPage /
+  TvPage.Video (full screen on the TV, keeps it awake), VideoRef(song=true -> looked up as it comes up). MainActivity
+  now handles rotation itself (configChanges) so a video doesn't restart. PC: watchVideos overlay (Esc, space,
+  arrows, seek = /watch?t=). Live trial before YouTube rate-limited this PC's signed-out lookups (429 + "confirm
+  you're not a bot", 1 Dec evening): Loser / Starting From Zero found, Under Pressure none (no matching OMV);
+  137+140 offered; FFmpeg joined faster than real time. Test copy (build/dev_design.py) serves a generated test
+  video on 127.0.0.1:4797 with Range; checked: PC plays + seeks, phone emulator plays (screenshot).
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

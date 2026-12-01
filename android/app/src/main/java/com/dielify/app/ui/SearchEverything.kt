@@ -57,6 +57,14 @@ fun SearchEverything(vm: AppViewModel, query: String, type: String, pick: (Strin
                     }
                 }
             }
+            if (type == "all") {   // music videos: watched through the PC, never saved
+                section("Music videos", r.videos.isNotEmpty())
+                itemsIndexed(r.videos.take(4), key = { _, v -> "v${v.id}" }) { i, v ->
+                    SimpleRow(vm, v.thumbnail, v.title, listOfNotNull("Video", v.artistText.ifEmpty { null }).joinToString(" · "), web = true) {
+                        vm.open(Screen.VideoPage(com.dielify.app.net.VideoRef.of(r.videos), i))
+                    }
+                }
+            }
             if (type == "all") {   // live radio
                 section("Radio stations", r.stations.isNotEmpty())
                 itemsIndexed(r.stations.take(4), key = { _, st -> "st${st.id}" }) { i, _ -> StationRow(vm, r.stations, i) }

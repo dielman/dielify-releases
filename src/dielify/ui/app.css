@@ -646,3 +646,18 @@ table.tracks tr.over-after td { box-shadow: inset 0 -2px 0 var(--accent); }
 .card:hover .card-heart { opacity: 1; }
 body.live #seek { pointer-events: none; opacity: .35; }
 body.live #t-dur { color: var(--accent); font-weight: 700; letter-spacing: .05em; }
+
+/* music videos (1 Dec 2026): over the whole window */
+.video-box { position: fixed; inset: 0; z-index: 60; background: #000; display: grid; place-items: center; }
+.video-box .v-el { width: 100%; height: 100%; object-fit: contain; background: #000; }
+.video-box .v-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 16px 20px;
+  background: linear-gradient(rgba(0,0,0,.7), transparent); transition: opacity .3s; }
+.video-box .v-title { font-weight: 700; font-size: var(--fs-lg, 18px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.video-box .v-sub { color: var(--muted); font-size: var(--fs-sm); }
+.video-box .v-msg { position: absolute; color: #fff; font-size: 16px; }
+.video-box .v-bar { position: absolute; bottom: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 14px 20px;
+  background: linear-gradient(transparent, rgba(0,0,0,.75)); transition: opacity .3s; }
+.video-box .v-seek { flex: 1; }
+.video-box .v-time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 96px; }
+.video-box:not(:hover) .v-top, .video-box:not(:hover) .v-bar { opacity: 0; }
+.card.video .art { aspect-ratio: 16 / 9; }

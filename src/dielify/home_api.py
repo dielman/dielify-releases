@@ -75,6 +75,7 @@ class SearchAll(BaseModel):
     shows: list[Show] = Field(description="Podcasts")
     books: list[BookSummary] = Field(description="Your audiobooks")
     stations: list[StationOut] = Field([], description="Live radio stations (1.1.2)")
+    videos: list[YTItem] = Field([], description="Music videos on YouTube Music (1.1.3: watched, never saved)")
 
 
 @router.get("/search", response_model=SearchAll)
@@ -99,6 +100,7 @@ def search_all(q: str = Query(min_length=1, max_length=200), s: Session = Depend
         "shows": lambda: search_shows(q, s).shows[:8],
         "books": lambda: shelf(q, s).books[:12],
         "stations": lambda: radio_search(q, "", "", s).stations[:8],
+        "videos": lambda: [i for i in yt_search(q, "video", 8, s).items if i.type == "video"][:6],
     }
     empty = {"library": LibrarySearch(artists=[], albums=[], tracks=[])}
     with ThreadPoolExecutor(len(jobs)) as pool:

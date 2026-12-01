@@ -72,6 +72,7 @@ const ICONS = {
   tv: "M21 3H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.1-.9-2-2-2zm0 14H3V5h18v12z",
   heart: "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
   heartOutline: "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
+  video: "M21 3H3c-1.11 0-2 .89-2 2v12c0 1.1.89 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.11-.9-2-2-2zm0 14H3V5h18v12zm-5-6l-7 4V7z",
   radio: "M3.24 6.15C2.51 6.43 2 7.17 2 8v12c0 1.1.89 2 2 2h16c1.11 0 2-.9 2-2V8c0-1.11-.89-2-2-2H8.3l8.26-3.34L15.88 1 3.24 6.15zM7 20c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm13-8h-2v-2h-2v2H4V8h16v4z",
   album: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z",
   person: "M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z",
@@ -1560,6 +1561,99 @@ async function radioBody() {
       ? h("p", { class: "muted" }, r.kid ? "No stations yet: ask a parent to pick some." : "The radio directory isn't answering right now.") : null,
   ];
 }
+// --- music videos (videos_api.py): streamed through the PC, never saved ----------------------------------------------
+// The PC window plays picture + sound joined by the PC (/watch); a seek starts it again from there (?t=).
+const videoRefs = (items) => items.filter((i) => i.type === "song" || i.type === "video")
+  .map((i) => ({ id: i.id, title: i.title, artist: (i.artists || []).join(", "), song: i.type === "song", duration_s: i.duration_s || null }));
+async function findSongVideo(ref) {
+  if (!ref.song) return ref.id;
+  const q = new URLSearchParams({ title: ref.title, artist: ref.artist || "", ...(ref.duration_s ? { duration_s: ref.duration_s } : {}) });
+  const r = await api(`/api/videos/for/${encodeURIComponent(ref.id)}?${q}`);
+  return r.video ? r.video.id : null;
+}
+async function watchSongVideo(song) {
+  if (!song) return toast("Nothing playing");
+  if (!song.video_id) return toast("Only songs from YouTube Music have videos");
+  watchVideos([{ id: song.video_id, title: song.title, artist: song.artist || "", song: true, duration_s: song.duration_s || null }], 0);
+}
+const vid = { box: null, el: null, queue: [], i: 0, info: null, base: 0, seeking: false };
+function closeVideo() {
+  if (!vid.box) return;
+  vid.el.pause(); vid.el.removeAttribute("src"); vid.el.load();
+  vid.box.remove(); vid.box = null;
+  document.removeEventListener("keydown", videoKeys, true);
+}
+function videoKeys(e) {
+  if (!vid.box) return;
+  const k = e.key;
+  const stop = () => { e.preventDefault(); e.stopPropagation(); };
+  if (k === "Escape") { stop(); closeVideo(); }
+  else if (k === " ") { stop(); vid.el.paused ? vid.el.play() : vid.el.pause(); }
+  else if (k === "ArrowRight") { stop(); videoSeek(videoPos() + 10); }
+  else if (k === "ArrowLeft") { stop(); videoSeek(videoPos() - 10); }
+}
+const videoPos = () => vid.base + (vid.el ? vid.el.currentTime : 0);
+function videoSeek(t) {
+  if (!vid.info) return;
+  const end = (vid.info.duration_s || 1e9) - 2;
+  vid.base = Math.max(0, Math.min(t, end));
+  vid.el.src = media(`${vid.info.watch_url}?t=${vid.base.toFixed(1)}`);
+  vid.el.play().catch(() => {});
+}
+async function videoAt(i) {
+  vid.i = i; vid.info = null; vid.base = 0;
+  const ref = vid.queue[i];
+  const title = vid.box.querySelector(".v-title"), sub = vid.box.querySelector(".v-sub"), msg = vid.box.querySelector(".v-msg");
+  title.textContent = ref.title; sub.textContent = [ref.artist, vid.queue.length > 1 ? `${i + 1} of ${vid.queue.length}` : ""].filter(Boolean).join(" · ");
+  msg.textContent = "Loading the video…"; msg.hidden = false;
+  try {
+    const id = await findSongVideo(ref);
+    if (vid.i !== i || !vid.box) return;
+    if (!id) {
+      if (i < vid.queue.length - 1) { toast(`No music video for “${ref.title}”: on to the next`); return videoAt(i + 1); }
+      msg.textContent = `No music video for “${ref.title}”`; return;
+    }
+    vid.info = await api(`/api/videos/${encodeURIComponent(id)}`);
+    if (vid.i !== i || !vid.box) return;
+    msg.hidden = true;
+    vid.el.src = media(vid.info.watch_url);
+    vid.el.play().catch(() => {});
+  } catch (e) { if (vid.box) msg.textContent = e.message; }
+}
+function watchVideos(queue, i) {
+  if (!queue.length) return;
+  if (player.current && !audio.paused) audio.pause();   // the music waits while a video plays
+  else if (elsewhere()) control({ action: "pause" });
+  closeVideo();
+  vid.queue = queue;
+  const seek = h("input", { type: "range", min: 0, max: 1000, value: 0, class: "v-seek" });
+  const time = h("span", { class: "v-time" }, "0:00");
+  const play = ib("pause", "Play / pause", () => (vid.el.paused ? vid.el.play() : vid.el.pause()));
+  vid.el = h("video", { class: "v-el", autoplay: true, playsinline: true });
+  vid.box = h("div", { class: "video-box" },
+    vid.el,
+    h("div", { class: "v-top" }, h("div", { style: "flex:1;min-width:0" }, h("div", { class: "v-title" }), h("div", { class: "v-sub" })),
+      ib("close", "Close (Esc)", closeVideo)),
+    h("div", { class: "v-msg" }),
+    h("div", { class: "v-bar" },
+      ib("prev", "Previous video", () => { if (vid.i > 0) videoAt(vid.i - 1); }), play,
+      ib("next", "Next video", () => { if (vid.i < vid.queue.length - 1) videoAt(vid.i + 1); }), time, seek));
+  seek.addEventListener("input", () => (vid.seeking = true));
+  seek.addEventListener("change", () => { vid.seeking = false; if (vid.info && vid.info.duration_s) videoSeek(seek.value / 1000 * vid.info.duration_s); });
+  vid.el.addEventListener("timeupdate", () => {
+    const d = (vid.info && vid.info.duration_s) || 0, t = videoPos();
+    time.textContent = `${dur(t) || "0:00"} / ${dur(d) || "0:00"}`;
+    if (!vid.seeking && d) seek.value = Math.round(t / d * 1000);
+  });
+  vid.el.addEventListener("play", () => play.replaceChildren(icon("pause")));
+  vid.el.addEventListener("pause", () => play.replaceChildren(icon("play")));
+  vid.el.addEventListener("ended", () => { if (vid.i < vid.queue.length - 1) videoAt(vid.i + 1); });
+  vid.el.addEventListener("error", () => { if (vid.box && vid.info) { const m = vid.box.querySelector(".v-msg"); m.hidden = false; m.textContent = "The video stopped: try again in a moment."; } });
+  document.body.append(vid.box);
+  document.addEventListener("keydown", videoKeys, true);
+  videoAt(i);
+}
+
 // What's on air: the song name, every 15 s while a station plays here.
 async function pollOnAir() {
   const t = player.current;
@@ -1868,6 +1962,9 @@ async function viewSearch(q = "") {
         lib.albums.length ? h("div", { class: "shelf" }, lib.albums.map(albumCard)) : null]) : null,
       r.books.length ? sec("Your audiobooks", () => go("books", q), h("div", { class: "shelf" }, r.books.map(bookCard))) : null,
       r.shows.length ? sec("Podcasts", () => go("podcasts", q), h("div", { class: "shelf" }, r.shows.map(showTile))) : null,
+      (r.videos || []).length ? sec("Music videos", null, h("div", { class: "shelf" }, r.videos.map((v, i) =>
+        h("div", { class: "card video", onclick: () => watchVideos(videoRefs(r.videos), i) },
+          art(v.thumbnail, "▶"), h("div", { class: "t" }, v.title), h("div", { class: "s" }, (v.artists || []).join(", ")))))) : null,
       (r.stations || []).length ? sec("Radio stations", null, h("div", { class: "shelf" }, r.stations.map((st, i) => stationCard(st, r.stations, i)))) : null,
       r.songs.length ? sec("Songs on YouTube Music", () => viewYtSearch(q), h("div", { class: "shelf" }, r.songs.map(ytCard))) : null,
       r.albums.length ? sec("Albums on YouTube Music", () => viewYtSearch(q, "album"), h("div", { class: "shelf" }, r.albums.map(ytCard))) : null,
@@ -1941,6 +2038,7 @@ async function viewCollection(type, id, from = "discover") {
             ibtn("play", "Play", { class: "primary", title: "Play", disabled: !tracks.length,
               onclick: () => playList(tracks.map(ytAsTrack), 0) }),
             ibtn("shuffle", "Shuffle", { disabled: !tracks.length, onclick: () => playList(shuffle(tracks.map(ytAsTrack)), 0) }),
+            ibtn("video", "Watch the videos", { disabled: !tracks.length, onclick: () => watchVideos(videoRefs(tracks), 0) }),
             ibtn("download", missing ? `Download ${missing === tracks.length ? "all" : missing + " missing"}` : "All in library",
               { disabled: !missing, onclick: () => requestDownload({ type, id }) })))),
       ytTrackTable(tracks));
@@ -3108,12 +3206,14 @@ $("btn-np").replaceChildren(icon("expand"), "Now playing");
 $("btn-bookmark").replaceChildren(icon("bookmark"), "Bookmark this place");
 $("btn-bookmark").addEventListener("click", () => { if (isBook()) addBookmark(player.current.book_id, bookPos()); });
 $("btn-saveair").replaceChildren(icon("download"), "Save the song on air");
+$("btn-video").replaceChildren(icon("video"), "Watch the video");
+$("btn-video").addEventListener("click", () => watchSongVideo(playingSong()));
 $("btn-saveair").addEventListener("click", () => saveOnAir());
 document.querySelector(".vol-ico").replaceChildren(icon("volume"));
 $("side-new").replaceChildren(icon("add"));
 $("side-new").addEventListener("click", () => newPlaylist([]));
 // "More" in the player bar: add to playlist, sleep timer, equaliser, Now playing
-$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("btn-bookmark").hidden = !isBook(); $("btn-saveair").hidden = !isStation(); $("more-menu").hidden = !$("more-menu").hidden; });
+$("btn-more").addEventListener("click", (e) => { e.stopPropagation(); $("btn-bookmark").hidden = !isBook(); $("btn-saveair").hidden = !isStation(); $("btn-video").hidden = !playingSong() || isStation() || isEpisode(); $("more-menu").hidden = !$("more-menu").hidden; });
 $("more-menu").addEventListener("click", () => setTimeout(() => { $("more-menu").hidden = true; }));
 document.addEventListener("mousedown", (e) => { if (!$("more-menu").contains(e.target) && e.target !== $("btn-more") && !$("btn-more").contains(e.target)) $("more-menu").hidden = true; });
 $("btn-eq").addEventListener("click", () => { settingsTab = 0; go("settings"); });
