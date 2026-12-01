@@ -518,6 +518,15 @@ CREATE TABLE IF NOT EXISTS premium_state (
     changed_at REAL,
     checked_at REAL
 );
+-- Other YouTube ids of songs on the PC (1 Dec 2026): YouTube re-issues albums with new song ids (GTA VI's deluxe album:
+-- 61 songs, 9 ids still the same), so a song is matched by title + artist + length too and its new id kept here.
+CREATE TABLE IF NOT EXISTS video_aliases (
+    store      TEXT NOT NULL,
+    video_id   TEXT NOT NULL,
+    track_id   INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    created_at REAL NOT NULL,
+    PRIMARY KEY (store, video_id)
+);
 """
 
 CONTENT_TYPES = {".m4a": "audio/mp4", ".opus": "audio/ogg", ".ogg": "audio/ogg",
@@ -741,6 +750,80 @@ def library_for(profile: str, settings=None) -> "Library":
     return Library(p["profile"], s.profile_library(p["store"]), store=p["store"], role=p["role"])
 
 
+# --- the same song under another YouTube id -------------------------------------------------------------------------
+
+import re as _re  # noqa: E402
+import unicodedata as _ud  # noqa: E402
+
+_FEAT = _re.compile(r"\s*[\(\[](?:feat\.?|ft\.?|featuring|with)\s[^\)\]]*[\)\]]", _re.I)
+_FROM = _re.compile(r"\s*[\(\[]from [^\)\]]*[\)\]]", _re.I)
+_TAIL = _re.compile(r"\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|single version|radio edit|explicit|clean)\b.*$", _re.I)
+
+
+def song_title_key(title: str) -> str:
+    """A title as compared across YouTube ids: no "(feat. ...)", "(from ...)", " - Remastered", accents, case or
+    punctuation. Remixes, live and other versions stay different songs."""
+    t = _FEAT.sub("", title or "")
+    t = _FROM.sub("", t)
+    t = _TAIL.sub("", t)
+    t = _ud.normalize("NFKD", t).encode("ascii", "ignore").decode().lower().replace("&", " and ")
+    return " ".join(_re.sub(r"[^a-z0-9]+", " ", t).split())
+
+
+def _artist_words(text: str) -> str:
+    t = _ud.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower().replace("&", " and ")
+    return " " + " ".join(_re.sub(r"[^a-z0-9$]+", " ", t).split()) + " "
+
+
+class _SongIndex:
+    """title key -> [(track id, artist words, length)] of one store, rebuilt when its songs change."""
+
+    def __init__(self, rows):
+        self.by_title: dict[str, list[tuple[int, str, int | None]]] = {}
+        for r in rows:
+            words = _artist_words(f"{r['artist']} {r['album_artist'] or ''}")
+            self.by_title.setdefault(song_title_key(r["title"]), []).append((r["id"], words, r["duration_s"]))
+
+    def match(self, title: str, artists: list[str], duration_s: int | None) -> int | None:
+        cands = self.by_title.get(song_title_key(title))
+        if not cands or not artists:
+            return None
+        lead = _artist_words(artists[0]).strip()
+        best = None
+        for tid, words, length in cands:
+            if not lead or f" {lead} " not in words:
+                continue
+            if duration_s and length:
+                gap = abs(duration_s - length)
+                if gap > 4:      # same name, different recording (a live or extended cut)
+                    continue
+            else:
+                gap = 5          # no length to compare: only if nothing better
+            if best is None or gap < best[0]:
+                best = (gap, tid)
+        return best[1] if best else None
+
+
+_indexes: dict[str, tuple[tuple, _SongIndex]] = {}
+_index_lock = threading.Lock()
+
+
+def _song_index(store: str) -> _SongIndex:
+    with connect() as conn:
+        stamp = tuple(conn.execute("SELECT COUNT(*), MAX(id), MAX(mtime) FROM tracks WHERE profile = ?",
+                                   (store,)).fetchone())
+        with _index_lock:
+            hit = _indexes.get(store)
+            if hit and hit[0] == stamp:
+                return hit[1]
+        rows = conn.execute("SELECT t.id, t.title, t.artist, t.duration_s, ar.name AS album_artist FROM tracks t "
+                            "LEFT JOIN artists ar ON ar.id = t.artist_id WHERE t.profile = ?", (store,)).fetchall()
+    index = _SongIndex(rows)
+    with _index_lock:
+        _indexes[store] = (stamp, index)
+    return index
+
+
 class Library:
     """One person's music. The files live in a store: `root` is the store owner's folder
     (Artist/Album/Track), and tracks.profile is that owner. The person's library is their
@@ -962,7 +1045,9 @@ class Library:
 
     def store_track_by_video(self, video_id: str) -> sqlite3.Row | None:
         """A song in the store (whoever's library it's in) with this YouTube id."""
-        sql = self._HOUSEHOLD_SELECT.split("AND NOT EXISTS")[0] + " AND t.video_id = :v ORDER BY t.id LIMIT 1"
+        sql = self._HOUSEHOLD_SELECT.split("AND NOT EXISTS")[0] + (
+            " AND (t.video_id = :v OR t.id IN (SELECT track_id FROM video_aliases WHERE store = :store AND video_id = :v))"
+            " ORDER BY t.video_id = :v DESC, t.id LIMIT 1")
         rows = self._q(sql, store=self.store, v=video_id)
         return rows[0] if rows else None
 
@@ -971,10 +1056,15 @@ class Library:
         return rows[0] if rows else None
 
     def store_video_ids(self) -> dict[str, int]:
-        """video id -> track id for every song in the store, in this library or not."""
+        """video id -> track id for every song in the store, in this library or not (other ids of the same song
+        included: video_aliases)."""
         with connect() as conn:
-            return {r[0]: r[1] for r in conn.execute(
-                "SELECT video_id, id FROM tracks WHERE profile = ? AND video_id IS NOT NULL", (self.store,))}
+            out = {r[0]: r[1] for r in conn.execute(
+                "SELECT va.video_id, va.track_id FROM video_aliases va JOIN tracks t ON t.id = va.track_id "
+                "WHERE va.store = ?", (self.store,))}
+            out.update({r[0]: r[1] for r in conn.execute(
+                "SELECT video_id, id FROM tracks WHERE profile = ? AND video_id IS NOT NULL", (self.store,))})
+            return out
 
     # --- queries (all scoped to this person's library) ---------------------------------
 
@@ -1082,15 +1172,54 @@ class Library:
         return artists, albums, songs
 
     def track_by_video(self, video_id: str) -> sqlite3.Row | None:
-        rows = self._q(self._TRACK_SELECT + " AND t.video_id = :v ORDER BY t.id LIMIT 1", v=video_id)
+        rows = self._q(self._TRACK_SELECT + " AND (t.video_id = :v OR t.id IN (SELECT track_id FROM video_aliases "
+                       "WHERE store = :store AND video_id = :v)) ORDER BY t.video_id = :v DESC, t.id LIMIT 1",
+                       v=video_id, store=self.store)
         return rows[0] if rows else None
 
     def video_ids(self) -> dict[str, int]:
         """video id -> track id of the songs in this library (for marking discovery
-        results "in your library")."""
-        return {r["video_id"]: r["id"] for r in self._q(
+        results "in your library"), other ids YouTube gave the same songs included."""
+        out = {r["video_id"]: r["id"] for r in self._q(
+            "SELECT va.video_id, va.track_id AS id FROM video_aliases va JOIN library_items li "
+            "ON li.track_id = va.track_id AND li.profile = :p WHERE va.store = :store", store=self.store)}
+        out.update({r["video_id"]: r["id"] for r in self._q(
             "SELECT t.video_id, t.id FROM library_items li JOIN tracks t ON t.id = li.track_id "
-            "WHERE li.profile = :p AND t.video_id IS NOT NULL")}
+            "WHERE li.profile = :p AND t.video_id IS NOT NULL")})
+        return out
+
+    def learn(self, items) -> int:
+        """Songs YouTube now lists under an id the PC doesn't know, that are on the PC under another id (same title,
+        artist and length): remember the new id (video_aliases). Items need .type, .id, .title, .artists, .duration_s.
+        Returns how many it learnt."""
+        songs = [i for i in items if getattr(i, "type", None) in ("song", "video") and getattr(i, "id", None)]
+        if not songs:
+            return 0
+        known = self.store_video_ids()
+        new = [i for i in songs if i.id not in known]
+        if not new:
+            return 0
+        index = _song_index(self.store)
+        found = []
+        for i in new:
+            tid = index.match(i.title, list(i.artists or []), getattr(i, "duration_s", None))
+            if tid is not None:
+                found.append((self.store, i.id, tid, time.time()))
+        if found:
+            with connect() as conn:
+                conn.executemany("INSERT OR IGNORE INTO video_aliases (store, video_id, track_id, created_at) "
+                                 "VALUES (?, ?, ?, ?)", found)
+            log.info("%d songs on the PC are listed by YouTube under new ids; matched by title, artist and length",
+                     len(found))
+        return len(found)
+
+    def alias(self, video_id: str, track_id: int) -> None:
+        """`video_id` is another YouTube id of this song on the PC (a download turned out to be a song it has)."""
+        with connect() as conn:
+            if conn.execute("SELECT 1 FROM tracks WHERE id = ? AND video_id = ?", (track_id, video_id)).fetchone():
+                return
+            conn.execute("INSERT OR IGNORE INTO video_aliases (store, video_id, track_id, created_at) VALUES (?, ?, ?, ?)",
+                         (self.store, video_id, track_id, time.time()))
 
     def random_tracks(self, size: int) -> list[sqlite3.Row]:
         rows = self._q(self._TRACK_SELECT)

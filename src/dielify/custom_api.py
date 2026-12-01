@@ -358,6 +358,7 @@ def _items(items: list[YTItem], lib: Library, lookups: int = 0) -> list[Item]:
     kids.remember(items)
     if lib.role == "child":
         items = _kid_filter(lib, lookups).items(items)
+    lib.learn(items)  # YouTube re-issued the song under a new id: still "in your library"
     have = lib.video_ids()
     return [Item(**vars(i), library_track_id=have.get(i.id) if i.type in ("song", "video") else None)
             for i in items]

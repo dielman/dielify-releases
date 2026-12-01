@@ -152,7 +152,9 @@ class Playlists:
     def _download(self, profile: str, name: str, items: list[YTItem]) -> None:
         if self.queue is None or not items:
             return
-        have = library_for(profile).video_ids()
+        lib = library_for(profile)
+        lib.learn(items)  # on the PC under another YouTube id: no second download
+        have = lib.video_ids()
         from .downloads import skipped
         no = skipped(profile)  # songs the person cancelled
         missing, seen = [], set()

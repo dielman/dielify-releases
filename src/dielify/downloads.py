@@ -138,6 +138,7 @@ class DownloadQueue:
                 conn.executemany("DELETE FROM download_skips WHERE profile = ? AND video_id = ?",
                                  [(profile, i.id) for i in items])
         lib = library_for(profile)
+        lib.learn(items)  # songs on the PC under another YouTube id: no second download
         in_library = lib.video_ids()
         in_store = lib.store_video_ids()  # already on the PC for someone else: no download
         kid = None
@@ -520,6 +521,8 @@ class DownloadQueue:
             else:
                 track = lib.track_by_video(job["video_id"])
                 track_id = track["id"] if track else lib.index_file(res.path)
+                if res.already_existed:  # the same song under another YouTube id (a re-issued album): remember it
+                    lib.alias(job["video_id"], track_id)
             if job["request_type"] == UPGRADE:
                 with connect() as conn:
                     conn.execute("UPDATE tracks SET upgrade_tried_at = ? WHERE id = ?", (time.time(), track_id))
