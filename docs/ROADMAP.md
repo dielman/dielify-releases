@@ -485,7 +485,7 @@ Everything left over from earlier plans, except editing audiobooks on the phone 
 release at a time, as always. The version numbers carry on from 1.0.10 until 1.1.0 / 1.2.0 come out after the try-out
 (docs/TRYOUT-1.1-1.2.md).
 
-**1.0.11: small gaps** (built 1 Dec, not released)
+**1.0.11: small gaps** (published in 1.0.14)
 1. **Phone: choose how much to keep from streaming.** Settings > "Kept from streaming": 250 MB / 500 MB (as now) /
    1 GB / 2 GB / 5 GB. The cache's size is fixed when the cache is set up, so a new size takes effect the next time
    playback stops, or the next time the app starts. A smaller size drops the songs played longest ago. Songs kept on the phone
@@ -499,7 +499,7 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 5. **Remove the unused "cache limit" setting from the PC** (Josh: drop it). It goes from settings, the API and the
    screens. Older settings files that still have it load fine.
 
-**1.0.12: put a playlist in your own order** (built 1 Dec, not released)
+**1.0.12: put a playlist in your own order** (published in 1.0.14)
 - Drag songs on a playlist page on the PC, and with a drag handle on the phone (like Up next). TV: no editing.
 - Server: move an entry before another one. Dielify-only playlists just change their order. On synced playlists the
   move goes to YouTube Music too (ytmusicapi `edit_playlist(moveItem=...)`) and waits in playlist_ops when YouTube
@@ -507,14 +507,14 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 - Read-only lists can't be reordered: smart playlists, Dielify mixes, Blend and Liked Music. On shared playlists
   anyone in the household can move songs. Kids can reorder only their own lists.
 
-**1.0.13: phone stays reachable** (built 1 Dec, not released; Android 17 limits it: see CLAUDE.md)
+**1.0.13: phone stays reachable** (published in 1.0.14; Android 17 limits it: see CLAUDE.md)
 - A phone setting, "Stay reachable for your other devices", keeps the remote-control connection open while the phone
   isn't playing. Then the PC can start music on the phone at any time (today that works only while playing or soon after a pause).
   It shows a small ongoing notification and asks for battery use to be Unrestricted. Off by default.
 - First check on your Pixel (Android 17) which kind of background service Android allows for this, and how long the
   connection really lasts in Doze. Promise times only after that.
 
-**1.0.14: who can reach the PC** (built 1 Dec, not released)
+**1.0.14: who can reach the PC** (published in 1.0.14)
 - PC Settings: **"Who can connect"** = Home network + Tailscale (as now) / Tailscale only / Home network only (the
   `server_bind` setting exists; this adds the screen). It warns that TVs and your daughter's phone use the home network.
 - **Phone logins from the command line**: `dielify-cli server device list` / `revoke` (PC Settings already does

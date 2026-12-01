@@ -1232,6 +1232,12 @@ src/dielify/
   (dielify-design-*, 403 MB) and pytest-of-josh_ (109 MB). Not deleted (needs Josh's OK). Windows Sandbox isn't turned on
   (no WindowsSandbox.exe); tools/sandbox/Dielify-clean-install.wsb maps dist\ read-only. Josh's Pixel wasn't on adb.
 
+- **Published v1.0.14** (1 Dec; Josh: "Publish, delete old shit and do 15"; 355 tests, phone 14/14 flows, release checks
+  clean; tag on 8f61dd9; not yet tried by Josh): 1.0.11-1.0.14 (streaming cache size, TV Downloads + Stats, TV reconnect,
+  playlist order, stay reachable, five buttons on Now playing, who can connect, device CLI, per-device limits). Deleted
+  with Josh's OK: the hidden Dielify + Dielify-release copies under Claude's redirected AppData (keys kept in
+  E:\Legit\Code\dielify-release-keys), 69 dielify-design-* test copies and pytest-of-josh_ in Temp.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's
