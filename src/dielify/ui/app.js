@@ -1425,6 +1425,55 @@ function matchDialog(id, importing = false) {
   });
 }
 
+// --- books on the drive twice (Josh, 2 Dec 2026): keep one copy, the other goes to the Recycle Bin ------------------
+const gb = (bytes) => bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+async function dupesDialog() {
+  let d;
+  try { d = await api("/api/books/duplicates"); } catch (e) { return toast(e.message, 6000); }
+  const keepOf = new Map(d.groups.map((g, i) => [i, g.keep]));
+  const body = h("div", { class: "dupe-list" });
+  const remove = async (items) => {   // items: [{keep, remove: [ids], size}]
+    const files = items.reduce((n, x) => n + x.remove.length, 0), size = items.reduce((n, x) => n + x.size, 0);
+    if (!confirm(`Move ${files} cop${files === 1 ? "y" : "ies"} (${gb(size)}) to the Recycle Bin?\n\n`
+      + "Anyone's place, bookmarks and listening time move to the copy you keep. You can get the files back from the Recycle Bin.")) return;
+    let freed = 0;
+    for (const x of items) {
+      try { freed += (await api("/api/books/duplicates/remove", { method: "POST", body: { keep: x.keep, remove: x.remove } })).freed; }
+      catch (e) { toast(e.message, 8000); break; }
+    }
+    toast(`Moved to the Recycle Bin: ${gb(freed)} freed`);
+    box.remove(); dupesDialog(); if (view === "settings") viewSettings();
+  };
+  const plan = (g, i) => ({ keep: keepOf.get(i), remove: g.copies.filter((c) => c.id !== keepOf.get(i)).map((c) => c.id),
+    size: g.copies.filter((c) => c.id !== keepOf.get(i)).reduce((n, c) => n + c.size, 0) });
+  const paint = () => body.replaceChildren(...(d.groups.length ? [] : [h("p", { class: "muted" }, "Nothing is on the drive twice now.")]),
+    ...d.groups.map((g, i) => h("div", { class: "panel dupe" },
+    h("div", { class: "row" }, h("div", { style: "flex:1" }, h("b", {}, g.title), h("span", { class: "muted" }, ` · ${g.author}`),
+      h("div", { class: "muted small" }, g.kind === "copies" ? "The same book twice: one copy can go."
+        : "Different editions (other recordings, other lengths): keep both, or choose one.")),
+      h("button", { class: g.kind === "copies" ? "primary" : "", onclick: () => remove([plan(g, i)]) },
+        g.kind === "copies" ? `Remove the other cop${g.copies.length > 2 ? "ies" : "y"}` : "Keep only the ticked one")),
+    ...g.copies.map((c) => h("label", { class: "dupe-copy" + (c.id === keepOf.get(i) ? " keep" : "") },
+      h("input", { type: "radio", name: `dupe${i}`, checked: c.id === keepOf.get(i), onchange: () => { keepOf.set(i, c.id); paint(); } }),
+      h("div", { style: "flex:1;min-width:0" },
+        h("div", { class: "dupe-path" }, c.relpath),
+        h("div", { class: "muted small" }, [gb(c.size), hrsMin(c.duration_s), c.asin ? `Audible ${c.asin}` : "",
+          c.places ? `${c.places} listening` : "", c.bookmarks ? `${c.bookmarks} bookmark${c.bookmarks === 1 ? "" : "s"}` : "",
+          c.people.length ? `for ${c.people.join(", ")}` : ""].filter(Boolean).join(" · "))),
+      h("span", { class: "small " + (c.id === keepOf.get(i) ? "ok" : "muted") }, c.id === keepOf.get(i) ? "Keep" : "Remove"))))));
+  const copies = d.groups.map((g, i) => [g, i]).filter(([g]) => g.kind === "copies");
+  const box = modal("Duplicates", h("p", { class: "muted small" },
+      "Books that are in your audiobooks folder more than once. Tick the copy to keep: Dielify suggests the one someone is "
+      + "listening to, else the one in a tidy Author folder. Removed copies go to the Recycle Bin."),
+    copies.length ? h("div", { class: "row", style: "margin:6px 0 10px" },
+      h("button", { class: "primary", onclick: () => remove(copies.map(([g, i]) => plan(g, i))) },
+        `Remove all the extra copies (${gb(copies.reduce((n, [g, i]) => n + plan(g, i).size, 0))})`),
+      h("span", { class: "muted small" }, "Editions are never included.")) : null,
+    body);
+  box.classList.add("wide");
+  paint();
+}
+
 // --- who is this for, every book at once (Josh, 2 Dec 2026: Settings > Audiobooks) ---------------------------------
 async function sharingDialog(newOnly = false) {
   let data;
@@ -2817,8 +2866,10 @@ async function viewSettings() {
       setting("Format", "", select("preferred_format", { auto: "Automatic (kept as YouTube sends it)", opus: "Prefer Opus", m4a: "Prefer AAC (.m4a)" }, s.preferred_format)));
 
     // Audiobooks (Josh, 2 Dec 2026): the folder, and who each book is for, all books at once
-    let sharingInfo = null;
+    let sharingInfo = null, dupes = null;
     try { sharingInfo = await api("/api/books/sharing"); } catch { /* fine: no books yet */ }
+    try { dupes = await api("/api/books/duplicates"); } catch { /* fine */ }
+    const twice = dupes ? dupes.groups.filter((g) => g.kind === "copies") : [];
     const audiobooks = h("div", { class: "panel" }, h("h2", {}, "Audiobooks"),
       // Author/Series/Book inside, or however another app (Libation) keeps them; new books show up by themselves
       setting("Audiobooks folder", s.books_root,
@@ -2831,7 +2882,14 @@ async function viewSettings() {
         sharingInfo.waiting ? `${sharingInfo.waiting} new book${sharingInfo.waiting === 1 ? "" : "s"} waiting for an answer. `
           + "Tick each book for the people it's for: kids see only their own." : "Tick each book for the people it's for: kids see only their own.",
         h("button", { class: sharingInfo.waiting ? "primary" : "", onclick: () => sharingDialog(!!sharingInfo.waiting) },
-          sharingInfo.waiting ? "Choose for the new books" : "Choose…")) : null);
+          sharingInfo.waiting ? "Choose for the new books" : "Choose…")) : null,
+      // books on the drive twice (Josh, 2 Dec 2026)
+      dupes && dupes.groups.length ? setting("Duplicates",
+        twice.length ? `${twice.length} book${twice.length === 1 ? " is" : "s are"} on the drive twice: ${gb(dupes.can_free)} can be freed.`
+          + (dupes.groups.length > twice.length ? " Some books also come in more than one edition." : "")
+          : "Some books come in more than one edition (other recordings). Nothing is on the drive twice.",
+        h("button", { class: twice.length ? "primary" : "", onclick: () => dupesDialog() }, "Review…"))
+        : setting("Duplicates", "No book is on the drive twice."));
 
     const windows = h("div", { class: "panel" }, h("h2", {}, "Windows"),
       setting("Start with Windows", s.start_with_windows ? "On: Dielify starts in the tray when you sign in" : "Off",

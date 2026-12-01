@@ -1335,6 +1335,18 @@ src/dielify/
   Dungeon Crawler Carl/<book>/ (21 Jul ~3 am, copied by another tool), ~6.6 GB; not Dielify's doing. Also two
   Audible editions each of Leviathan Wakes, Life the Universe and Everything, The Martian; Thrawn: Alliances twice.
 
+- **Duplicate audiobooks (Josh, 2 Dec: "build a duplicate detector to remove them"; built, not released, 378 tests):**
+  bookdupes.py: groups by clean title + lead author; equal length (5 s or 0.1%) = "copies" (one can go), other lengths
+  = "editions" (listed, never suggested). Keep suggestion: someone's place / bookmarks, then a tidy folder (not
+  DL / downloads / ...: LOOSE), then matched / ASIN. remove_copy: only that book's own audio files (its folder too
+  once no audio is left in it) to the Windows Recycle Bin (SHFileOperationW + FOF_ALLOWUNDO; checked live on E:),
+  under BOOKS_LOCK + watch.mine; everyone's place (newest wins), bookmarks, sessions (scaled for other editions),
+  collections and shelves move to the kept copy. GET /api/books/duplicates, POST /api/books/duplicates/remove
+  (parents). PC: Settings > Audiobooks > Duplicates (count + GB) > Review: per book the copies with radio "keep",
+  "Remove the other copy", "Remove all the extra copies" (copies only), confirm first. Dry run on a COPY of Josh's
+  real database (build/dupe_trial.py): DCC 3-8 (DL/ copies go) + Thrawn: Alliances = 7.30 GB; Leviathan Wakes,
+  Life the Universe and Everything, The Martian = editions.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

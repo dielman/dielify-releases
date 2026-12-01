@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import bookseries, bookauthors, booklog, bookmatch, books
+from . import bookdupes, bookseries, bookauthors, booklog, bookmatch, books
 from .custom_api import Session, _quiet, media_session, session
 from .library import people
 
@@ -804,6 +804,70 @@ def change_sharing(body: SharingIn, s: Session = Depends(session)) -> Sharing:
             books.unshelve(c.book_id, who)
     books.answered(sorted({c.book_id for c in body.changes} | {b for b in body.answered if b in mine}))
     return _sharing(s)
+
+
+# --- books on the drive twice (Josh, 2 Dec 2026: "a lot of drive taken up") --------------------------------------
+
+class DupeCopy(BaseModel):
+    id: str
+    relpath: str = Field(description="Where it is in the audiobooks folder")
+    size: int = Field(description="Bytes on the drive")
+    duration_s: float
+    asin: str | None = None
+    places: int = Field(0, description="People with a place in it")
+    bookmarks: int = 0
+    people: list[str] = Field([], description="Whose shelves it's on")
+
+
+class DupeGroup(BaseModel):
+    kind: str = Field(description="copies: the same book twice (one can go) | editions: other recordings (your call)")
+    title: str
+    author: str
+    copies: list[DupeCopy]
+    keep: str = Field(description="The copy Dielify suggests keeping")
+    extra_bytes: int = Field(description="What removing the other copies frees")
+
+
+class Duplicates(BaseModel):
+    groups: list[DupeGroup]
+    can_free: int = Field(description="Bytes the suggested removals free (copies only)")
+
+
+class DupeRemove(BaseModel):
+    keep: str = Field(max_length=64)
+    remove: list[str] = Field(min_length=1, max_length=20)
+
+
+class DupeRemoved(BaseModel):
+    freed: int
+    removed: int
+
+
+def _parent_books(s: Session) -> None:
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do that")
+
+
+@router.get("/duplicates", response_model=Duplicates)
+def duplicates(s: Session = Depends(session)) -> Duplicates:
+    """Books on the drive twice (parents)."""
+    _parent_books(s)
+    groups = bookdupes.find(s.lib.store)
+    return Duplicates(groups=[DupeGroup(**g) for g in groups], can_free=sum(g["extra_bytes"] for g in groups))
+
+
+@router.post("/duplicates/remove", response_model=DupeRemoved)
+def remove_duplicates(body: DupeRemove, s: Session = Depends(session)) -> DupeRemoved:
+    """Move these copies to the Recycle Bin; everyone's place, bookmarks and shelves move onto `keep` (parents)."""
+    _parent_books(s)
+    freed = n = 0
+    for bid in body.remove:
+        try:
+            freed += bookdupes.remove_copy(s.lib.store, body.keep, bid)
+            n += 1
+        except bookdupes.DupeError as e:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
+    return DupeRemoved(freed=freed, removed=n)
 
 
 # --- one book ---------------------------------------------------------------------------------------------

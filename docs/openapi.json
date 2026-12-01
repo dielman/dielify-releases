@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.1.3"
+    "version": "1.1.4"
   },
   "paths": {
     "/api/auth/login": {
@@ -5620,6 +5620,80 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Sharing"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/duplicates": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Duplicates",
+        "description": "Books on the drive twice (parents).",
+        "operationId": "duplicates_api_books_duplicates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Duplicates"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/duplicates/remove": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Remove Duplicates",
+        "description": "Move these copies to the Recycle Bin; everyone's place, bookmarks and shelves move onto `keep` (parents).",
+        "operationId": "remove_duplicates_api_books_duplicates_remove_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DupeRemove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DupeRemoved"
                 }
               }
             }
@@ -11831,6 +11905,175 @@
           "id"
         ],
         "title": "DownloadRequest"
+      },
+      "DupeCopy": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "relpath": {
+            "type": "string",
+            "title": "Relpath",
+            "description": "Where it is in the audiobooks folder"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Bytes on the drive"
+          },
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          },
+          "asin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asin"
+          },
+          "places": {
+            "type": "integer",
+            "title": "Places",
+            "description": "People with a place in it",
+            "default": 0
+          },
+          "bookmarks": {
+            "type": "integer",
+            "title": "Bookmarks",
+            "default": 0
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People",
+            "description": "Whose shelves it's on",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "relpath",
+          "size",
+          "duration_s"
+        ],
+        "title": "DupeCopy"
+      },
+      "DupeGroup": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "copies: the same book twice (one can go) | editions: other recordings (your call)"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/DupeCopy"
+            },
+            "type": "array",
+            "title": "Copies"
+          },
+          "keep": {
+            "type": "string",
+            "title": "Keep",
+            "description": "The copy Dielify suggests keeping"
+          },
+          "extra_bytes": {
+            "type": "integer",
+            "title": "Extra Bytes",
+            "description": "What removing the other copies frees"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "title",
+          "author",
+          "copies",
+          "keep",
+          "extra_bytes"
+        ],
+        "title": "DupeGroup"
+      },
+      "DupeRemove": {
+        "properties": {
+          "keep": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Keep"
+          },
+          "remove": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Remove"
+          }
+        },
+        "type": "object",
+        "required": [
+          "keep",
+          "remove"
+        ],
+        "title": "DupeRemove"
+      },
+      "DupeRemoved": {
+        "properties": {
+          "freed": {
+            "type": "integer",
+            "title": "Freed"
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "freed",
+          "removed"
+        ],
+        "title": "DupeRemoved"
+      },
+      "Duplicates": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DupeGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "can_free": {
+            "type": "integer",
+            "title": "Can Free",
+            "description": "Bytes the suggested removals free (copies only)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "can_free"
+        ],
+        "title": "Duplicates"
       },
       "EditIn": {
         "properties": {
