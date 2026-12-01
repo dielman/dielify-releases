@@ -1265,6 +1265,20 @@ src/dielify/
   redirected AppData). **Real Edge 530: Connect IQ apps can't open while a ride records**, so a separate controls
   screen is out. Offered Josh: data field (song) + Bluetooth handlebar remote, or Dielify's own ride-recording app.
 
+- **After 1.1.0 (1 Dec; built, not released, 369 tests, phone 18/18 flows):** Josh: "pretty much all music on phone
+  struggles to play because it apparently isn't downloaded", no album art. NOT the folder move (checked read-only: all
+  5,127 tracks' files exist, covers fine, every phone request 200). Cause: **YouTube re-issued albums with new song
+  ids** (GTA VI deluxe: 61 songs, 9 ids the same), and "in your library" was by video id only, so the YouTube album page
+  showed nothing downloaded, songs streamed via yt-dlp (slow) and downloads were asked for again (a third id for
+  "Starting From Zero"). Fix: library.video_aliases + Library.learn (title key without feat./from/remaster tails, lead
+  artist, length within 4 s; _SongIndex cached per store) in custom_api._items, downloads.enqueue, playlist sync;
+  downloads remember an alias when the file already existed; video_ids / store_video_ids / track_by_video /
+  store_track_by_video include aliases. Real trial (build/match_trial.py): 60 of 61. Also: album tracks had no
+  thumbnail (ytmusicapi gives none) -> no cover for songs not on the PC; now the album's. Voice play on the phone
+  (VoicePlayActivity + VoiceQuery, see ROADMAP "After 1.1"). Seen in Josh's log 16:32: yt-dlp's Deno solver
+  "MemoryError" once (not looked into). Emulator lessons: `adb shell am ... --es query` needs the words quoted for the
+  device shell; a second adb device (Josh plugged in a Samsung SM-A156E) breaks the flows: set ANDROID_SERIAL.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table
@@ -1340,6 +1354,10 @@ src/dielify/
   Premium)
 
 ## Decisions log
+
+- 2026-12-01 (Josh): after 1.1: **live radio, music videos (streamed, never saved), alarms + bedtime (and the phone's
+  Clock app using Dielify songs / playlists), voice play on the phone**. Not: tempo mixes, browser access, **scrobbling
+  ever**.
 
 - 2026-12-01 (Josh): **podcasts and audiobooks ship together as 1.1.0** ("Publish as 1.1, the podcast and audiobook
   updates"), not 1.1.0 + 1.2.0 separately; 1.0.15's fixes are in it. The GitHub page should "look amazing": release

@@ -545,6 +545,30 @@ used them) with their sizes, then delete them.
 is permanent), two downloads at a time (one at a time stays), Spotify links past 100 songs (no Spotify developer
 app).
 
+## After 1.1 (Josh, 1 Dec: picked from seven ideas)
+
+**1.1.1: fixes + voice play** (built, not released)
+- **Songs YouTube re-issued under new ids** (Josh: GTA VI's deluxe album showed none of its songs as downloaded and
+  played them slowly): matched to the PC's copy by title, lead artist and length; the new id is remembered
+  (video_aliases). Songs on a YouTube album page carry the album's cover (they had none).
+- **"Hey Google, play ... on Dielify" on the phone** (Josh: "shouldn't this already work? make it happen"): albums,
+  artists, playlists, liked songs, podcasts, audiobooks, songs; plain "music" carries on. Needs a check on Josh's Pixel
+  with Gemini / Google Assistant (the emulator can only send what Google would send).
+
+**Next, one release each (order to agree with Josh):**
+1. **Live radio**: stations from radio-browser.info (free, no account), favourites, the song on air where the station
+   sends it, "save this song" (downloads it), on every device incl. the car; kids: parents pick the stations.
+2. **Music videos, streamed, never saved** (Josh): "Watch the video" for songs, video playlists, mainly on the TV
+   (phone and PC too). Streamed through the PC with the Premium sign-in, like instant play.
+3. **Alarm + bedtime**: wake up to a playlist, a mix, a song or the radio (volume rises gently); a bedtime setting for
+   kids (story or calm mix + sleep timer the parent sets). **Josh: the phone's Clock app must be able to use Dielify
+   songs / playlists for its alarms too.** To check on the Pixel first: Google Clock takes other apps' music only from
+   partner apps (Spotify, YouTube Music, ...), but its "Your sounds" picker takes a file from any app that shares one, so
+   songs kept on the phone can be offered there; a whole playlist probably can't. Tell Josh what's possible before
+   building.
+
+**Not doing (Josh, 1 Dec):** tempo / workout mixes, Dielify in any browser over Tailscale, **scrobbling (ever)**.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,
