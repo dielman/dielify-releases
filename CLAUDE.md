@@ -1217,6 +1217,15 @@ src/dielify/
   the tap path after an update. Not checked: Josh's Pixel (how long Wi-Fi / Tailscale keep the link in real Doze),
   whether existing Play-on-phone from the background was already silent on Android 17 without this setting.
 
+- **1.0.14 who can connect (Josh, 1 Dec: "14, then keep going"; built, not released, 355 tests):** settings.reach
+  (both | home | tailscale; settings.reach_allows: loopback always). server.bind_addresses (auto) listens only on
+  allowed networks (AddressWatcher re-reads reach, so a newly allowed network is picked up within 30 s); server.ReachGuard
+  (plain ASGI, HTTP + WebSocket) turns away other networks at once with 403 / close 1008. PC Settings > People &
+  phones > Phone apps > Who can connect. CLI: `dielify-cli server device list [login]` / `server device remove <n>
+  | --all <login>`. ratelimit.py: per device 60 a minute each for search, instant-play lookups (only real lookups,
+  not seeks / cached addresses) and download requests -> 429 "Slow down" + Retry-After; the PC window isn't limited;
+  /api/home/search counts once (Session.counted). Tests reset the limiter (conftest).
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

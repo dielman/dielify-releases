@@ -82,8 +82,11 @@ def search_all(q: str = Query(min_length=1, max_length=200), s: Session = Depend
     from concurrent.futures import ThreadPoolExecutor
 
     from .book_api import shelf
-    from .custom_api import library_search, yt_search
+    from .custom_api import _limit, library_search, yt_search
     from .podcast_api import search_shows
+
+    _limit(s, "search")   # one search, though it asks YouTube for songs, albums and artists
+    s.counted = True
 
     jobs = {
         "library": lambda: library_search(q, 8, s),

@@ -534,3 +534,57 @@ def test_phones_learn_the_pcs_addresses(monkeypatch):
         me = client.get("/api/me", headers=login(client)).json()
     port = settings.load().server_port
     assert me["addresses"] == [f"192.168.1.249:{port}", f"100.73.1.2:{port}"]
+
+
+def test_who_can_connect(monkeypatch):
+    """1.0.14: PC Settings > Who can connect (both / home / tailscale); this PC itself always can."""
+    from fastapi.testclient import TestClient
+
+    from dielify import server, settings
+    from dielify.settings import reach_allows
+    assert reach_allows("127.0.0.1", "tailscale") and reach_allows("192.168.1.20", "home")
+    assert not reach_allows("192.168.1.20", "tailscale") and not reach_allows("100.93.251.98", "home")
+    monkeypatch.setattr(server, "lan_addresses", lambda: ["192.168.1.249", "100.73.103.100"])
+    s = settings.load()
+    assert server.bind_addresses(s) == ["127.0.0.1", "192.168.1.249", "100.73.103.100"]
+    settings.set_value("reach", "home")
+    assert server.bind_addresses(settings.load()) == ["127.0.0.1", "192.168.1.249"]
+    with make_client() as c:
+        h = login(c)
+        app = c.app
+    away = TestClient(app, client=("100.93.251.98", 50000))
+    r = away.get("/api/me", headers=h)
+    assert r.status_code == 403 and "home network" in r.json()["detail"]
+    home = TestClient(app, client=("192.168.1.20", 50000))
+    assert home.get("/api/me", headers=h).status_code == 200
+    settings.set_value("reach", "tailscale")
+    assert home.get("/api/me", headers=h).status_code == 403
+    assert away.get("/api/me", headers=h).status_code == 200
+    assert TestClient(app, client=("127.0.0.1", 50000)).get("/api/health").status_code == 200
+    import pytest as _p
+    with _p.raises(ValueError):
+        settings.set_value("reach", "everyone")
+
+
+def test_per_device_limits(monkeypatch):
+    """1.0.14: 60 searches / instant-play lookups / download requests a minute per device; the PC window isn't limited."""
+    from dielify import ratelimit
+    lim = ratelimit.Limiter({"search": 3, "stream": 3, "download": 3})
+    for t in range(3):
+        lim.hit(1, "search", now=100.0 + t)
+    import pytest as _p
+    with _p.raises(ratelimit.TooMany) as e:
+        lim.hit(1, "search", now=103.0)
+    assert e.value.retry_after == 58
+    lim.hit(2, "search", now=103.0)            # another device has its own count
+    lim.hit(1, "search", now=161.0)            # a minute later the first one is free again
+    monkeypatch.setattr(ratelimit, "limiter", ratelimit.Limiter({"search": 2, "stream": 2, "download": 2}))
+    with make_client() as c:
+        h = login(c)
+        for _ in range(2):
+            assert c.get("/api/yt/search", headers=h, params={"q": "x"}).status_code == 200
+        r = c.get("/api/yt/search", headers=h, params={"q": "x"})
+        assert r.status_code == 429 and "Slow down" in r.json()["detail"] and int(r.headers["retry-after"]) > 0
+        desk = {"Authorization": f"Bearer {__import__('dielify.auth', fromlist=['x']).enable_desktop_token()}"}
+        for _ in range(4):
+            assert c.get("/api/yt/search", headers=desk, params={"q": "x"}).status_code == 200

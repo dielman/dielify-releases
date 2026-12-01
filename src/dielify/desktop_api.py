@@ -69,6 +69,7 @@ class DesktopStatus(BaseModel):
     preferred_format: str
     offline: bool
     keep_awake: bool
+    reach: str = Field("both", description="Who can connect: both | home | tailscale")
     start_with_windows: bool
     server_port: int
     addresses: list[str] = Field(description="Addresses phones can use")
@@ -91,6 +92,7 @@ class DesktopChange(BaseModel):
     preferred_format: Literal["auto", "m4a", "opus"] | None = None
     offline: bool | None = None
     keep_awake: bool | None = None
+    reach: Literal["both", "home", "tailscale"] | None = None
     start_with_windows: bool | None = None
     backup_folder: str | None = Field(None, description='"" turns backups off')
 
@@ -183,7 +185,7 @@ def _status() -> DesktopStatus:
         active_profile=s.active_profile, profiles=profiles,
         library_root=s.library_root, podcasts_root=s.podcasts_root or str(s.default_podcasts_root()),
         books_root=s.books_root or str(s.default_books_root()), quality=s.quality, preferred_format=s.preferred_format,
-        offline=s.offline, keep_awake=s.keep_awake, start_with_windows=winint.start_with_windows(),
+        offline=s.offline, keep_awake=s.keep_awake, reach=s.reach, start_with_windows=winint.start_with_windows(),
         server_port=s.server_port,
         addresses=[f"http://{a}:{s.server_port}" for a in bind_addresses(s) if not a.startswith("127.")],
         phone_users=users, people=people, setup_needed=setup_needed(s))

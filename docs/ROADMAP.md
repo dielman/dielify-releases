@@ -514,7 +514,7 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 - First check on your Pixel (Android 17) which kind of background service Android allows for this, and how long the
   connection really lasts in Doze. Promise times only after that.
 
-**1.0.14: who can reach the PC**
+**1.0.14: who can reach the PC** (built 1 Dec, not released)
 - PC Settings: **"Who can connect"** = Home network + Tailscale (as now) / Tailscale only / Home network only (the
   `server_bind` setting exists; this adds the screen). It warns that TVs and your daughter's phone use the home network.
 - **Phone logins from the command line**: `dielify-cli server device list` / `revoke` (PC Settings already does

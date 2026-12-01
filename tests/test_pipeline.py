@@ -94,3 +94,19 @@ def test_legacy_videoid_tags_still_read(tmp_path):
     o["YMP_VIDEOID"] = ["old456"]
     o.save()
     assert read_tags(opus)["video_id"] == "old456"
+
+
+def test_cli_lists_and_signs_out_devices(capsys):
+    """1.0.14: dielify-cli server device list / remove (when the PC window won't open)."""
+    from dielify import auth
+    u = auth.add_user("pat", "josh")
+    a, _ = auth.create_token(u, "Pixel 9 Pro")
+    auth.create_token(u, "Shed TV")
+    assert cli.main(["server", "device", "list"]) == 0
+    out = capsys.readouterr().out
+    assert "Pixel 9 Pro" in out and "Shed TV" in out and "pat" in out
+    assert cli.main(["server", "device", "remove", str(a)]) == 0
+    assert [d["device_name"] for d in auth.list_tokens("pat")] == ["Shed TV"]
+    assert cli.main(["server", "device", "remove", "--all", "pat"]) == 0
+    assert auth.list_tokens("pat") == []
+    assert cli.main(["server", "device", "remove", "999"]) == 0 and "No device 999" in capsys.readouterr().out

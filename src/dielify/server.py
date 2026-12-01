@@ -21,8 +21,9 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from . import settings as settings_mod
 from .downloads import DownloadQueue
-from .settings import Settings, check_bind_address, is_allowed_bind
+from .settings import Settings, check_bind_address, is_allowed_bind, reach_allows
 
 log = logging.getLogger("dielify.server")
 
@@ -189,6 +190,8 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     async def health() -> dict:  # async: answers even when every worker thread is busy
         return {"status": "ok", "version": __version__}
 
+    app.add_middleware(ReachGuard)
+
     @app.middleware("http")
     async def access_log(request: Request, call_next):
         start = time.perf_counter()
@@ -211,6 +214,30 @@ def create_app(queue: DownloadQueue | None = None) -> FastAPI:
     return app
 
 
+class ReachGuard:
+    """"Who can connect" (1.0.14): turns away devices on a network the setting leaves out, at once (the PC stops
+    listening there at the next start). Plain ASGI, so it covers remote control's WebSocket as well as requests."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            client = (scope.get("client") or ("", 0))[0]
+            reach = settings_mod.load().reach
+            if reach != "both" and client and not reach_allows(client, reach):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                body = (b'{"detail":"This PC only lets in devices on ' +
+                        (b'its home network' if reach == "home" else b'Tailscale') + b' (Settings > Phone apps)"}')
+                await send({"type": "http.response.start", "status": 403,
+                            "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+                await send({"type": "http.response.body", "body": body})
+                return
+        await self.app(scope, receive, send)
+
+
 def lan_addresses() -> list[str]:
     """This PC's IPv4 addresses on home networks and Tailscale."""
     found = set()
@@ -225,8 +252,8 @@ def lan_addresses() -> list[str]:
 
 
 def bind_addresses(s: Settings) -> list[str]:
-    if s.server_bind == "auto":
-        return ["127.0.0.1", *lan_addresses()]
+    if s.server_bind == "auto":   # only the networks "Who can connect" allows (1.0.14)
+        return ["127.0.0.1", *[a for a in lan_addresses() if reach_allows(a, s.reach)]]
     addrs = [a.strip() for a in s.server_bind.split(",") if a.strip()]
     for a in addrs:
         check_bind_address(a)  # never 0.0.0.0, never public
@@ -340,7 +367,9 @@ class AddressWatcher:
 
     def check(self) -> list[str]:
         added = []
-        for addr in bind_addresses(self.s):  # never 0.0.0.0, never public
+        from dataclasses import replace
+        # "Who can connect" may have changed since start: a network it now allows is listened on within 30 s
+        for addr in bind_addresses(replace(self.s, reach=settings_mod.load().reach)):  # never 0.0.0.0, never public
             if addr in self.bound:
                 continue
             try:

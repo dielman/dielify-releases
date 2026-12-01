@@ -38,6 +38,9 @@ class Settings:
     # "auto" = this PC's home-network and Tailscale addresses (+ localhost), or a
     # comma-separated list of IPs. Never all interfaces, never a public address.
     server_bind: str = "auto"
+    # who may connect (1.0.14): "both" = home network + Tailscale, "home" = home network only, "tailscale" = Tailscale
+    # only. This PC itself (the window, 127.0.0.1) always can.
+    reach: str = "both"
     offline: bool = False          # True = never contact YouTube; the library still plays
     keep_awake: bool = False       # stop Windows sleeping when idle, so phones can reach it
     backup_folder: str = ""        # daily backups of Dielify's data go here; "" = off
@@ -61,6 +64,8 @@ class Settings:
             raise ValueError("request_delay_s cannot be negative")
         if not 1024 <= self.server_port <= 65535:
             raise ValueError("server_port must be between 1024 and 65535")
+        if self.reach not in REACH:
+            raise ValueError(f"reach must be one of {REACH}")
         if self.server_bind != "auto":
             for ip in self.server_bind.split(","):
                 check_bind_address(ip.strip())
@@ -88,6 +93,22 @@ class Settings:
 
 
 TAILSCALE_NET = ipaddress.ip_network("100.64.0.0/10")
+
+
+REACH = ("both", "home", "tailscale")
+
+
+def reach_allows(ip_text: str, reach: str) -> bool:
+    """May a device at this address connect, given the "Who can connect" setting? This PC itself always may."""
+    try:
+        ip = ipaddress.ip_address(ip_text)
+    except ValueError:
+        return False
+    if ip.is_loopback:
+        return True
+    if ip in TAILSCALE_NET:
+        return reach in ("both", "tailscale")
+    return reach in ("both", "home")
 
 
 def is_allowed_bind(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:

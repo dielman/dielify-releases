@@ -291,6 +291,33 @@ def cmd_user_remove(args) -> int:
     return 0
 
 
+def cmd_device_list(args) -> int:
+    """Signed-in phones and TVs (1.0.14: for when the PC window won't open)."""
+    import datetime
+    from . import auth
+    rows = auth.list_tokens(args.name)
+    when = lambda t: datetime.datetime.fromtimestamp(t).strftime("%d %b %Y %H:%M") if t else "never"  # noqa: E731
+    for d in rows:
+        _out(f"  {d['id']:>4}  {d['username']:<14} {d['device_name'] or '?':<28} last used {when(d['last_used_at'])}")
+    if not rows:
+        _out("No phones or TVs are signed in." if not args.name else f"No phones or TVs are signed in as '{args.name}'.")
+    else:
+        _out("Sign one out: dielify-cli server device remove <number>")
+    return 0
+
+
+def cmd_device_remove(args) -> int:
+    from . import auth
+    if args.all:
+        _out(f"Signed out {auth.revoke_all_tokens(args.all)} device(s) of '{args.all}'.")
+        return 0
+    if args.id is None:
+        raise ValueError("Give the device's number (from 'server device list'), or --all <login>")
+    _out(f"Signed out device {args.id}. It needs the login's password to sign in again."
+         if auth.revoke_token(args.id) else f"No device {args.id} (see 'server device list').")
+    return 0
+
+
 def cmd_serve(args) -> int:
     from . import auth, server
     s = settings_mod.load()
@@ -437,6 +464,14 @@ def build_parser() -> argparse.ArgumentParser:
     ur = su.add_parser("remove")
     ur.add_argument("name")
     ur.set_defaults(fn=cmd_user_remove)
+    sd = sv.add_parser("device", help="signed-in phones and TVs").add_subparsers(dest="action", required=True)
+    dl = sd.add_parser("list", help="every signed-in phone and TV (or one login's)")
+    dl.add_argument("name", nargs="?", help="only this login's devices")
+    dl.set_defaults(fn=cmd_device_list)
+    dr = sd.add_parser("remove", help="sign a phone or TV out")
+    dr.add_argument("id", type=int, nargs="?", help="its number from 'server device list'")
+    dr.add_argument("--all", metavar="LOGIN", help="sign out every device of this login")
+    dr.set_defaults(fn=cmd_device_remove)
     so = sv.add_parser("openapi", help="print or save the /api contract (OpenAPI JSON)")
     so.add_argument("--out", help="file to write, e.g. docs/openapi.json")
     so.set_defaults(fn=cmd_openapi)

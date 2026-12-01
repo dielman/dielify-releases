@@ -24,6 +24,8 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setattr(smart, "ensure_liked", lambda profile: None)
     from dielify import watch  # tests scan by hand; test_watch.py runs a watcher of its own
     monkeypatch.setattr(watch, "ENABLED", False)
+    from dielify import ratelimit
+    ratelimit.limiter.reset()   # per-device limits (1.0.14) start fresh in every test
     yield tmp_path / "appdata"
     _wait_for_background_jobs()
 

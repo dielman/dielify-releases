@@ -196,6 +196,20 @@ class Session:
         self.kid = self.lib.role == "child"
 
 
+def _limit(s: "Session", what: str) -> None:
+    """Per-device limit on requests that cost YouTube calls (ratelimit.py); the PC window isn't limited."""
+    from . import ratelimit
+    if s.desktop or getattr(s, "counted", False):   # counted: one search everywhere counts once (home_api)
+        return
+    try:
+        ratelimit.limiter.hit(s.device_id or s.user.name, what)
+    except ratelimit.TooMany as e:
+        log.warning("Too many %s requests from %s (device %s)", what, s.user.name, s.device_id)
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"Slow down: too many requests from this device. Try again in {e.retry_after} s.",
+                            headers={"Retry-After": str(e.retry_after)}) from None
+
+
 def _client(request: Request) -> str:
     return request.client.host if request.client else "?"
 
@@ -498,6 +512,7 @@ def yt_search(q: str = Query(min_length=1), type: Literal["song", "video", "albu
     c = _kid_controls(s)
     if c and not c.youtube_search:
         return ItemList(items=[])  # a parent turned YouTube search off for this account
+    _limit(s, "search")
     # songs and albums come with YouTube's explicit mark; videos don't, so a few are checked
     return ItemList(items=_items(youtube.call(s.user.profile, "search_items", q, type, limit), s.lib, lookups=2))
 
@@ -533,7 +548,9 @@ def yt_stream(video_id: str, request: Request, s: Session = Depends(media_sessio
         if path.exists():
             return FileResponse(path, media_type=CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream"))
     cfg = settings_mod.load()
-    resolve = lambda: youtube.call(s.user.profile, "stream_info", video_id, cfg.quality, cfg.preferred_format)
+    def resolve():   # only a real lookup counts towards the limit (seeks and cached addresses don't)
+        _limit(s, "stream")
+        return youtube.call(s.user.profile, "stream_info", video_id, cfg.quality, cfg.preferred_format)
     info = ytstream.cache.get(s.user.profile, video_id, resolve)
     if s.kid:
         reason = _kid_filter(s.lib, lookups=1).why_not(video_id, info.title, [info.artist] if info.artist else [])
@@ -646,6 +663,7 @@ def _collection(s: Session, info: YTItem, tracks: list[YTItem]) -> Collection:
 
 @router.post("/downloads", response_model=DownloadList, status_code=202, tags=["downloads"])
 def request_download(body: DownloadRequest, request: Request, s: Session = Depends(session)) -> DownloadList:
+    _limit(s, "download")
     """Queue a song, video, whole album or playlist. Returns one job per track; tracks
     already in the library come back as 'done' straight away."""
     if body.type in ("song", "video"):

@@ -638,7 +638,6 @@
           "downloads"
         ],
         "summary": "Request Download",
-        "description": "Queue a song, video, whole album or playlist. Returns one job per track; tracks\nalready in the library come back as 'done' straight away.",
         "operationId": "request_download_api_downloads_post",
         "security": [
           {
@@ -10602,6 +10601,22 @@
             ],
             "title": "Keep Awake"
           },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "both",
+                  "home",
+                  "tailscale"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reach"
+          },
           "start_with_windows": {
             "anyOf": [
               {
@@ -10685,6 +10700,12 @@
           "keep_awake": {
             "type": "boolean",
             "title": "Keep Awake"
+          },
+          "reach": {
+            "type": "string",
+            "title": "Reach",
+            "description": "Who can connect: both | home | tailscale",
+            "default": "both"
           },
           "start_with_windows": {
             "type": "boolean",

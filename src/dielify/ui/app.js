@@ -2567,8 +2567,15 @@ async function viewSettings() {
             h("div", { class: "label" }, /^http:\/\/100\./.test(a) ? "Away from home (Tailscale)" : "On home Wi-Fi"),
             h("div", { class: "value secret" }, a)))
         : h("p", { class: "warn" }, "No network address found."),
-      s.addresses.some((a) => /^http:\/\/100\./.test(a)) ? null
+      s.addresses.some((a) => /^http:\/\/100\./.test(a)) || s.reach === "home" ? null
         : h("p", { class: "muted small" }, "Away from home: install Tailscale on this PC and your phone (see Phase 5 in the README)."),
+      // 1.0.14: which networks may reach this PC (this window always can)
+      setting("Who can connect", {
+        both: "Phones and TVs at home, and anywhere through Tailscale",
+        home: "Only at home: phones away from home can't reach this PC",
+        tailscale: "Only through Tailscale: TVs, and phones without Tailscale (such as a kids' phone used at home), can't reach it",
+      }[s.reach || "both"],
+        select("reach", { both: "Home network and Tailscale", home: "Home network only", tailscale: "Tailscale only" }, s.reach || "both")),
       s.phone_users.map((u) => h("div", { class: "setting" },
         h("div", { class: "label" }, u.name),
         h("div", { class: "value" }, `${u.profile}'s library`,
