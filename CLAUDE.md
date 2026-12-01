@@ -1354,6 +1354,21 @@ src/dielify/
   ImportDone.left_out; the PC (BOOK_FILES) and phone don't send such files at all and say "Left out N files that
   aren't part of an audiobook: ...".
 
+- **Duplicate review called a series "editions" (Josh, 2 Dec, with a screenshot: "how can you think these are the same
+  book"; built, not released, 382 tests):** his kids' import dropped one folder holding Narnia + Harry Potter + Faraway
+  Tree; finish_import moved it all under the first file's Author/Title (Focus on the Family Radio Theatre/Chronicles of
+  Narnia (Audio Drama)/...), and all 7 Narnia files were titled by their shared album tag, so bookdupes grouped them.
+  Fixes: books._a_collection (a dropped folder with several books keeps its layout); shared_albums + _names_it (an album
+  tag shared by sibling books whose names don't carry it is a series / collection name: Narnia = series, title from
+  the title tag "CoN2 - ..." via SERIES_ENTRY; Faraway Tree's "Audible Children's Collection" dropped; Libation's cut
+  folder names "Thrawn [ASIN]" still count as naming it); parse_folder_name reads "Author (Year) Title (Reader)";
+  NOT_SERIES ("Audio", "mp3"...); a trailing "mp3" and "Author - " come off titles; DESCRIBE_V 4 (every book re-read
+  once). bookdupes editions need lengths within 15% (EDITION_SHARE) and never single files side by side.
+  Dry run on a copy of Josh's DB (build/dupe_trial2.py): only the 17 books of that folder change, all right; groups =
+  DCC 3-8 + Thrawn copies, 3 real editions. Left: "The Folk of the Faraway Tree" keeps the wrong author (its folder
+  sits under Focus on the Family... since the old import); moving the Harry Potter and Faraway Tree folders to the
+  top of the audiobooks folder would fix it (Josh's call).
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

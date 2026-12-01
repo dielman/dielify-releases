@@ -90,7 +90,8 @@ def split_names(text: str | None) -> list[str]:
     return [p for p in (x.strip() for x in parts) if p]
 
 
-DESCRIBE_V = 2   # bump when describe() reads more: every book is read again once (scan)
+DESCRIBE_V = 4   # bump when describe() reads more: every book is read again once (scan)
+# 3 (2 Dec 2026): books sharing one album tag in a folder (Narnia's 7 radio dramas) are a series, not one title
 
 _ABRIDGED = re.compile(r"\s*[\(\[]\s*(un)?abridged\s*[\)\]]\s*$", re.I)
 _NUM = r"(\d+(?:\.\d+)?)"
@@ -107,11 +108,20 @@ NOT_AUTHORS = {"dl", "downloads", "download", "new", "incoming", "import", "impo
                "unsorted", "misc", "other", "temp", "tmp", "to sort", "libation"}
 
 
+_FORMAT_TAIL = re.compile(r"[\s_\-]*[\(\[]?\b(?:mp3|m4b|m4a|aac|flac|audio ?book)\b[\)\]]?\s*$", re.I)
+
+
 def clean_title(text: str | None) -> str | None:
-    """A title without "(Unabridged)" and the like."""
+    """A title without "(Unabridged)", a trailing "mp3" and the like."""
     if not text:
         return text
-    return _ABRIDGED.sub("", text).strip() or text
+    t = _ABRIDGED.sub("", text).strip() or text
+    return _FORMAT_TAIL.sub("", t).strip() or t
+
+
+# Folders that only hold the files (Harry Potter/Audio/...): never a series' name
+NOT_SERIES = {"audio", "mp3", "m4b", "m4a", "audiobook", "audiobooks", "books", "files", "media", "cd", "cds", "disc",
+              "discs", "full cast", "unabridged", "abridged", "dl", "downloads"}
 
 
 def split_title_series(text: str | None) -> tuple[str | None, dict | None]:
@@ -210,6 +220,14 @@ def parse_folder_name(name: str) -> dict:
     if m:
         out["year"] = m.group(1)
         name = m.group(2)
+    # "J.K. Rowling (1997) Harry Potter and the Philosopher's Stone (Various Artists)": author (year) title (reader)
+    m = re.match(r"^([^()\d][^()]*?)\s*\(((?:1[0-9]|20|21)\d\d)\)\s*(.+?)(?:\s*\(([^()]+)\))?$", name)
+    if m:
+        out["authors"] = split_names(m.group(1))
+        out["year"] = m.group(2)
+        name = m.group(3)
+        if m.group(4) and not re.search(r"abridged|mp3|m4b", m.group(4), re.I):
+            out["narrators"] = split_names(m.group(4))
     out["title"] = name.strip(" -") or None
     return out
 
@@ -402,8 +420,44 @@ def _order(files: list[Path], infos: list[dict]) -> list[int]:
     return sorted(range(len(files)), key=key)
 
 
-def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict], bytes | None]:
-    """file_meta (details + chapters), the files in order with their lengths, and the embedded cover."""
+SERIES_ENTRY = re.compile(r"^\s*(?:[^\d\-–:]*?)(\d+(?:\.\d+)?)\s*[-–:.)]\s*(.+?)\s*$")
+
+
+def _names_it(name: str, album: str) -> bool:
+    """The file / folder name carries the album's words: the album is this book's title after all (two editions of
+    "Leviathan Wakes" side by side), not a collection's name."""
+    norm = lambda x: " ".join(re.sub(r"[^a-z0-9]+", " ", (x or "").lower()).split())  # noqa: E731
+    a, n = norm(album), norm(re.sub(r"\[[A-Z0-9]{10}\]", " ", name or ""))
+    # Libation names folders after the title cut short ("Thrawn [B077Y7PGBC]" for "Thrawn: Alliances (Star Wars)")
+    return bool(a) and (a in n or (len(n) >= 4 and n in a))
+
+
+def shared_albums(root: Path, found: list[tuple[str, list[Path]]]) -> dict[str, set[str]]:
+    """Per folder: album tags that two or more of its single-file books share. Such an album is the series' name
+    (seven Narnia radio dramas all tagged "Chronicles of Narnia (Audio Drama)"), not each book's title."""
+    by_folder: dict[str, list[Path]] = {}
+    for rel, files in found:
+        if files and (len(files) == 1 or Path(rel).suffix.lower() not in AUDIO):   # single-file books and book folders
+            by_folder.setdefault(Path(rel).parent.as_posix(), []).append(files[0])
+    out: dict[str, set[str]] = {}
+    for folder_rel, fs in by_folder.items():
+        if len(fs) < 2:
+            continue
+        albums = []
+        for f in fs:
+            try:
+                albums.append((read_file(f).get("album") or "").strip())
+            except Exception:  # noqa: BLE001 - unreadable: not counted
+                albums.append("")
+        same = {a for a in albums if a and albums.count(a) > 1}
+        if same:
+            out[folder_rel] = same
+    return out
+
+
+def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = None) -> tuple[dict, list[dict], bytes | None]:
+    """file_meta (details + chapters), the files in order with their lengths, and the embedded cover. `shared` =
+    album tags this book's folder-mates share (then the album is the series and the book its own title)."""
     infos = []
     for f in files:
         try:
@@ -422,9 +476,10 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
     # 1. folder names
     name = Path(rel).stem if (single and Path(rel).suffix.lower() in AUDIO) else Path(rel).name
     meta: dict = parse_folder_name(name)
-    if len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold() and parts[0].strip().casefold() not in NOT_AUTHORS:
+    if (len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold() and parts[0].strip().casefold() not in NOT_AUTHORS
+            and not meta.get("authors")):   # the book's own folder name ("Author (Year) Title") knows better
         meta["authors"] = split_names(parts[0])   # Author/Book (a folder like "DL" or "Downloads" isn't an author)
-    if len(parts) >= 3:
+    if len(parts) >= 3 and parts[-2].strip().casefold() not in NOT_SERIES:
         meta["series"] = [{"name": parts[-2], "seq": meta.pop("series_seq", None)}]
     elif "series_seq" in meta:
         meta.pop("series_seq")
@@ -434,6 +489,8 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
     # single file (Author/Book.m4b): its album or title tag
     loose = Path(rel).suffix.lower() in AUDIO
     tag_title = (t.get("album") or (t.get("title") if loose else None)) or None
+    if not loose and shared and (t.get("album") or "").strip() in shared and not _names_it(name, t["album"]):
+        tag_title = None   # several book folders side by side with one album tag: each folder's name is its title
     for k, v in (("title", tag_title), ("subtitle", t.get("subtitle")),
                  ("authors", split_names(t.get("albumartist") or t.get("artist"))),
                  ("narrators", split_names(t.get("composer"))), ("genres", split_names(t.get("genre"))),
@@ -444,6 +501,15 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
             meta[k] = v
     if t.get("series"):
         meta["series"] = [{"name": t["series"], "seq": _seq(t.get("series_part"))}]
+    if loose and shared and (t.get("album") or "").strip() in shared and not _names_it(files[0].stem, t["album"]):
+        # one of several books tagged with the same album: the album is their series, the book is its own title
+        # ("CoN2 - The Lion, the Witch and the Wardrobe" -> #2 "The Lion, the Witch and the Wardrobe")
+        own = t.get("title") or files[0].stem
+        m = SERIES_ENTRY.match(own) or SERIES_ENTRY.match(files[0].stem)
+        meta["title"] = m.group(2) if m else own
+        seq = _seq(m.group(1)) if m else _seq(t.get("track"))
+        if not t.get("series"):
+            meta["series"] = [{"name": t["album"].strip(), "seq": seq}]
     # the series written into the title, the subtitle or the file name ("Title: Series, Book 6",
     # "Title: Book 3 of Series", Libation's "Title_ Series, Book 8 [ASIN].m4b"), like every other audiobook app
     title_now, from_title = split_title_series(meta.get("title"))
@@ -489,6 +555,11 @@ def describe(root: Path, rel: str, files: list[Path]) -> tuple[dict, list[dict],
             o.pop("series_seq", None)
             meta.update(o)
     meta.setdefault("title", name)
+    for a in meta.get("authors") or []:
+        m = re.match(rf"^\s*{re.escape(a)}\s*[-–:]\s+(.+)$", meta["title"] or "", re.I)
+        if m:
+            meta["title"] = m.group(1)   # "Enid Blyton - The Enchanted Wood" -> "The Enchanted Wood"
+            break
     meta["title"] = clean_title(meta["title"])
     meta["_v"] = DESCRIBE_V
     # chapters: the file's own, else one per file
@@ -539,6 +610,7 @@ def scan(store: str, only: str | None = None) -> dict:
             known = {r["id"]: dict(r) for r in conn.execute("SELECT id, relpath, file_meta, cover, updated_at FROM books "
                                                              "WHERE store = ?", (store,))}
         first_look = not known   # the books already in the folder when Dielify first looked don't ask
+        shared = shared_albums(root, found)
         for rel, files in found:
             bid = book_id(store, rel)
             newest = max((f.stat().st_mtime for f in files), default=0)
@@ -547,7 +619,7 @@ def scan(store: str, only: str | None = None) -> dict:
                 with connect() as conn:
                     conn.execute("UPDATE books SET seen_at = ? WHERE id = ?", (now, bid))
                 continue
-            meta, flist, embedded = describe(root, rel, files)
+            meta, flist, embedded = describe(root, rel, files, shared.get(Path(rel).parent.as_posix()))
             cover = None
             fc = folder_cover(root, rel)
             if fc is not None:
@@ -878,6 +950,15 @@ def import_received(iid: str, rel: str, nbytes: int) -> dict:
     return {"name": rel, "bytes": nbytes}
 
 
+def _a_collection(folder: Path) -> bool:
+    """A dropped folder that holds several books (not one book in parts): no audio of its own at the top, or only
+    separate .m4b books there, and more than one book inside."""
+    top = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in AUDIO]
+    if top and not (len(top) > 1 and all(p.suffix.lower() == ".m4b" for p in top)):
+        return False   # Book/Part 01.mp3, Part 02.mp3...: one book
+    return len(find_books(folder)) > 1
+
+
 def finish_import(profile: str, iid: str) -> list[str]:
     """Group what was uploaded into books, move them into the audiobooks folder (Author/Title/), scan them.
     Each top-level folder dropped = one book; loose files dropped together = one book (several .m4b files = one
@@ -907,6 +988,25 @@ def finish_import(profile: str, iid: str) -> list[str]:
         except Exception:  # noqa: BLE001
             info = {}
         single = len(g) == 1 and g[0].is_file()
+        if g[0].is_dir() and _a_collection(g[0]):
+            # a folder holding several books (a collection: Narnia, Harry Potter and Faraway Tree in one, Josh 2 Dec):
+            # it keeps its own layout, each book inside found as it is (not all moved under the first book's name)
+            dest = root / safe_name(g[0].name)[:120]
+            n = 2
+            while dest.exists():
+                dest = root / f"{safe_name(g[0].name)[:110]} ({n})"
+                n += 1
+            with _scan_lock:
+                shutil.move(str(g[0]), dest)
+                rel = dest.relative_to(root).as_posix()
+                scan(imp["store"], only=rel)
+            with connect() as conn:
+                inside = [r[0] for r in conn.execute("SELECT id FROM books WHERE store = ? AND (relpath = ? OR relpath LIKE ?)",
+                                                     (imp["store"], rel, rel + "/%"))]
+                conn.executemany("UPDATE books SET imported_by = ? WHERE id = ?", [(imp["profile"], b) for b in inside])
+            shelve(inside, [imp["profile"]], by=imp["profile"])
+            ids += inside
+            continue
         title = (info.get("album") or (info.get("title") if single else None)
                  or (g[0].name if g[0].is_dir() else g[0].stem))
         author = split_names(info.get("albumartist") or info.get("artist"))

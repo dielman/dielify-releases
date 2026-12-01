@@ -129,3 +129,32 @@ def test_files_that_arent_audiobooks_are_left_out_not_an_error(monkeypatch, tmp_
         assert sorted(done["left_out"]) == ["Booklet.pdf", "desktop.ini", "setup.exe"]
         folder = store_dir() / "Someone" / "Kid Book"
         assert sorted(p.name for p in folder.iterdir()) == ["Kid Book.m4b", "cover.jpg"]
+
+
+def test_a_dropped_collection_keeps_its_layout(monkeypatch, tmp_path, library, josh_is_the_pc_profile):  # noqa: F811
+    """Josh, 2 Dec: a folder holding Narnia, Harry Potter and Faraway Tree was all moved under the first book's name."""
+    no_matching(monkeypatch)
+    with make_client() as c:
+        h = login(c)
+        iid = c.post("/api/books/imports", headers=h).json()["id"]
+        a = tone(tmp_path / "a.m4b", 3, {"album": "Chronicles of Narnia", "title": "CoN1 - The Magician's Nephew",
+                                          "artist": "Radio Theatre"})
+        b = tone(tmp_path / "b.mp3", 2, {"title": "Part 1"})
+        for name, f in (("Kids Books/Narnia/C.o.N. 1 - The Magician's Nephew.m4b", a),
+                        ("Kids Books/Narnia/C.o.N. 2 - The Lion.m4b", a),
+                        ("Kids Books/Faraway Tree/The Enchanted Wood/Part 1.mp3", b),
+                        ("Kids Books/Faraway Tree/The Enchanted Wood/Part 2.mp3", b)):
+            assert c.put(f"/api/books/imports/{iid}/files", params={"path": name}, headers=h, content=f.read_bytes()).status_code == 201
+        done = c.post(f"/api/books/imports/{iid}/finish", headers=h).json()
+        assert len(done["books"]) == 3
+        assert (store_dir() / "Kids Books" / "Faraway Tree" / "The Enchanted Wood" / "Part 1.mp3").is_file()
+        assert (store_dir() / "Kids Books" / "Narnia" / "C.o.N. 2 - The Lion.m4b").is_file()
+        assert not (store_dir() / "Radio Theatre").exists()     # nothing moved under the first book's author / title
+
+        # one book dropped as a folder of parts still goes to Author/Title
+        iid = c.post("/api/books/imports", headers=h).json()["id"]
+        for part in (1, 2):
+            c.put(f"/api/books/imports/{iid}/files", params={"path": f"Some Book/Part {part}.mp3"}, headers=h,
+                  content=tone(tmp_path / f"p{part}.mp3", 2, {"album": "Some Book", "artist": "An Author"}).read_bytes())
+        one = c.post(f"/api/books/imports/{iid}/finish", headers=h).json()["books"]
+        assert len(one) == 1 and (store_dir() / "An Author" / "Some Book").is_dir()

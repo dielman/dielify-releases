@@ -21,6 +21,8 @@ from .library import connect
 log = logging.getLogger(__name__)
 SAME_S = 5            # copies: lengths this close (seconds) ...
 SAME_SHARE = 0.001    # ... or this share of the length (long books are measured a little differently by tools)
+EDITION_SHARE = 0.15  # editions: other recordings of one book are close in length (Leviathan Wakes 19.2 / 20.9 h);
+                      # seven Narnia dramas of 2.5-3.7 h wrongly named alike are not editions (Josh, 2 Dec)
 LOOSE = {"dl", "download", "downloads", "new", "incoming", "temp", "tmp", "inbox", "unsorted", "to sort", "misc"}
 
 
@@ -60,6 +62,12 @@ def _tidy(relpath: str) -> int:
     return (0 if loose else 2) + min(len(parts), 3)
 
 
+def _side_by_side(a: str, b: str) -> bool:
+    """Two single-file books in the same folder (Narnia's dramas): a series, never editions of each other."""
+    pa, pb = Path(a), Path(b)
+    return pa.suffix.lower() in books.AUDIO and pb.suffix.lower() in books.AUDIO and pa.parent == pb.parent
+
+
 def find(store: str) -> list[dict]:
     """Groups of the same title and author: kind "copies" (one can go) or "editions" (different recordings)."""
     with connect() as conn:
@@ -86,8 +94,18 @@ def find(store: str) -> list[dict]:
         for c in clusters:
             if len(c) > 1:
                 out.append(_group("copies", c))
-        if len(clusters) > 1:
-            out.append(_group("editions", [cl[0] for cl in clusters]))
+        # editions: only recordings close in length, in different places (books side by side in one folder with one
+        # name are a series named badly, never editions of each other)
+        firsts = [cl[0] for cl in clusters]
+        eds = []
+        for m in firsts:
+            dur = m["r"]["duration_s"] or 0
+            near = [x for x in firsts if x is not m and abs((x["r"]["duration_s"] or 0) - dur) <= EDITION_SHARE * max(dur, 1)
+                    and not _side_by_side(x["r"]["relpath"], m["r"]["relpath"])]
+            if near:
+                eds.append(m)
+        if len(eds) > 1:
+            out.append(_group("editions", eds))
     out.sort(key=lambda g: (g["kind"] != "copies", -g["extra_bytes"], g["title"].casefold()))
     return out
 

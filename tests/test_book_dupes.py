@@ -29,8 +29,8 @@ def doubled():
     tone(root / "DL" / "The Gate of the Feral Gods, Book 4.m4b", 6, tags)                                      # loose copy
     tone(root / "DL" / "Something Else.m4b", 4, {"album": "Something Else", "artist": "Another"})              # (stays)
     tone(root / "Matt Dinniman" / "Dungeon Crawler Carl" / "The Gate of the Feral Gods" / "Book 4.m4b", 6, tags)  # tidy copy
-    tone(root / "James Corey" / "Leviathan Wakes A" / "a.m4b", 6, {"album": "Leviathan Wakes", "artist": "James Corey"})
-    tone(root / "James Corey" / "Leviathan Wakes B" / "b.m4b", 20, {"album": "Leviathan Wakes", "artist": "James Corey"})
+    tone(root / "James Corey" / "Leviathan Wakes A" / "a.m4b", 60, {"album": "Leviathan Wakes", "artist": "James Corey"})
+    tone(root / "James Corey" / "Leviathan Wakes B" / "b.m4b", 68, {"album": "Leviathan Wakes", "artist": "James Corey"})
     tone(root / "Someone" / "Only Once" / "x.m4b", 3, {"album": "Only Once", "artist": "Someone"})
     return root
 
@@ -70,3 +70,48 @@ def test_finds_copies_and_editions_and_removes_a_copy(monkeypatch, doubled, binn
         lev = c.get("/api/books/duplicates", headers=h).json()["groups"][0]["copies"]
         other = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Only Once")
         assert c.post("/api/books/duplicates/remove", headers=h, json={"keep": lev[0]["id"], "remove": [other]}).status_code == 400
+
+
+def test_a_series_named_alike_is_not_editions_and_gets_its_own_titles(monkeypatch, binned):  # noqa: F811
+    """Josh, 2 Dec: seven Narnia radio dramas, all tagged album "Chronicles of Narnia (Audio Drama)", came out as one
+    title and the duplicate review called them editions of each other."""
+    no_matching(monkeypatch)
+    root = store_dir()
+    folder = root / "Focus on the Family Radio Theatre" / "Narnia (Radio Theatre)"
+    for n, t, secs in ((1, "The Magician's Nephew", 5), (2, "The Lion, the Witch and the Wardrobe", 6), (3, "The Horse and His Boy", 8)):
+        tone(folder / f"C.o.N. {n} - {t}.m4b", secs, {"album": "Chronicles of Narnia (Audio Drama)", "title": f"CoN{n} - {t}",
+                                                   "artist": "Focus on the Family Radio Theatre", "track": str(n)})
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        got = sorted((b["title"], b["series"][0]["name"], b["series"][0]["seq"]) for b in c.get("/api/books", headers=h).json()["books"])
+        assert got == [("The Horse and His Boy", "Chronicles of Narnia (Audio Drama)", "3"),
+                       ("The Lion, the Witch and the Wardrobe", "Chronicles of Narnia (Audio Drama)", "2"),
+                       ("The Magician's Nephew", "Chronicles of Narnia (Audio Drama)", "1")]
+        assert c.get("/api/books/duplicates", headers=h).json()["groups"] == []
+
+
+def test_collection_folder_names(monkeypatch):  # noqa: F811
+    """Josh's kids' collection (2 Dec): "Author (Year) Title (Reader)" folders inside a generic "Audio" folder, and
+    book folders that all carry one collection album tag."""
+    no_matching(monkeypatch)
+    root = store_dir()
+    hp = root / "Kids" / "Harry Potter - Full Cast" / "Audio"
+    for y, t in ((1997, "Harry Potter and the Philosopher's Stone"), (1998, "Harry Potter and the Chamber of Secrets")):
+        tone(hp / f"J.K. Rowling ({y}) {t} (Various Artists)" / "01.mp3", 2, {"title": "Chapter 1"})
+        tone(hp / f"J.K. Rowling ({y}) {t} (Various Artists)" / "02.mp3", 2, {"title": "Chapter 2"})
+    ft = root / "Kids" / "The Magic Faraway Tree by Enid Blyton"
+    tone(ft / "1. Enid Blyton - The Enchanted Wood" / "a.m4b", 3, {"album": "Audible Children's Collection", "artist": "Enid Blyton"})
+    tone(ft / "2. Enid Blyton - The Magic Faraway Tree" / "a.m4b", 4, {"album": "Audible Children's Collection", "artist": "Enid Blyton"})
+    tone(ft / "3. The Folk of the Faraway Tree mp3" / "a.mp3", 5, {"title": "Part 1"})
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        got = {b["title"]: (b["authors"], [(s["name"], s["seq"]) for s in b["series"]], b.get("narrators"))
+               for b in c.get("/api/books", headers=h).json()["books"]}
+        assert got["Harry Potter and the Philosopher's Stone"][0] == ["J.K. Rowling"]
+        assert got["Harry Potter and the Philosopher's Stone"][1] == []                     # "Audio" isn't a series
+        assert got["The Enchanted Wood"][1] == [("The Magic Faraway Tree by Enid Blyton", "1")]
+        assert got["The Magic Faraway Tree"][1] == [("The Magic Faraway Tree by Enid Blyton", "2")]
+        assert "The Folk of the Faraway Tree" in got                                        # no trailing "mp3"
+        assert "Audible Children's Collection" not in got
