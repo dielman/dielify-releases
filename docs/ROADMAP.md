@@ -547,7 +547,7 @@ app).
 
 ## After 1.1 (Josh, 1 Dec: picked from seven ideas)
 
-**1.1.1: fixes + voice play** (built, not released)
+**1.1.1: fixes + voice play** (published 1 Dec)
 - **Songs YouTube re-issued under new ids** (Josh: GTA VI's deluxe album showed none of its songs as downloaded and
   played them slowly): matched to the PC's copy by title, lead artist and length; the new id is remembered
   (video_aliases). Songs on a YouTube album page carry the album's cover (they had none).

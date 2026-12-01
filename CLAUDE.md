@@ -1265,7 +1265,9 @@ src/dielify/
   redirected AppData). **Real Edge 530: Connect IQ apps can't open while a ride records**, so a separate controls
   screen is out. Offered Josh: data field (song) + Bluetooth handlebar remote, or Dielify's own ride-recording app.
 
-- **After 1.1.0 (1 Dec; built, not released, 364 tests, phone 18/18 flows):** Josh: "pretty much all music on phone
+- **Published v1.1.1** (1 Dec; Josh: "Publish 1.1.1"; release checks clean, 224 phone libraries; tag on 0a0cf32; not yet
+  tried by Josh): the fixes and voice play below.
+- **After 1.1.0 (1 Dec; released as 1.1.1, 364 tests, phone 18/18 flows):** Josh: "pretty much all music on phone
   struggles to play because it apparently isn't downloaded", no album art. NOT the folder move (checked read-only: all
   5,127 tracks' files exist, covers fine, every phone request 200). Cause: **YouTube re-issued albums with new song
   ids** (GTA VI deluxe: 61 songs, 9 ids the same), and "in your library" was by video id only, so the YouTube album page
