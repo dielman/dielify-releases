@@ -59,6 +59,20 @@ def check_address(url: str) -> str:
     return url
 
 
+def _peer_is_public(r) -> bool:
+    """The address the request really connected to is on the internet. check_address looks the name up before the
+    request does its own lookup, so a name whose answer changes in between ("DNS rebinding") could otherwise reach
+    this PC or the home network (review 1 Dec 2026)."""
+    conn = getattr(getattr(r, "raw", None), "connection", None)
+    sock = getattr(conn, "sock", None)
+    if sock is None:
+        return True   # nothing to look at (a test's pretend response, or the body was already read)
+    try:
+        return ipaddress.ip_address(sock.getpeername()[0]).is_global
+    except (OSError, ValueError):
+        return False
+
+
 def open_url(url: str, extra_headers: dict | None = None, http=None):
     """A streaming GET of a public address; each redirect is checked too (podcast hosts often redirect through
     tracking addresses). Returns the final response, whatever its status."""
@@ -66,6 +80,9 @@ def open_url(url: str, extra_headers: dict | None = None, http=None):
     for _ in range(8):
         url = check_address(url)
         r = http.get(url, headers={**UA, **(extra_headers or {})}, timeout=TIMEOUT_S, stream=True, allow_redirects=False)
+        if not _peer_is_public(r):
+            r.close()
+            raise FeedError("Dielify only reads podcast feeds from the internet, not from this PC or your home network")
         if r.status_code in (301, 302, 303, 307, 308):
             nxt = r.headers.get("location")
             r.close()

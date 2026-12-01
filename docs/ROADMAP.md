@@ -522,6 +522,9 @@ release at a time, as always. The version numbers carry on from 1.0.10 until 1.1
 - **Rate limits per device** on the heavy YouTube calls (search, instant play lookups, download requests), e.g. 60 a
   minute, with a plain "Slow down" answer. Wrong passwords are already locked out (10 per 15 min).
 
+**1.0.15: tidy-up + review** (Josh, 1 Dec; built, not released): a code review of everything since 1.0.0 and its fixes
+(see CLAUDE.md), and a refused phone now says why instead of "can't reach your PC".
+
 **Checks (no new features; fixes only if something turns up)**
 - **Fresh install on a clean PC** in Windows Sandbox. You turn Windows Sandbox on once: Windows Features, admin,
   restart. I write a sandbox file that shows dist\ read-only; you install, go through the wizard and play.

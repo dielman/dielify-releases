@@ -350,7 +350,13 @@ def _merge(bid: str) -> None:
                     _tag(out, d, prepare_cover(cover_p.read_bytes()))
                 chosen = json.loads(r["chosen"] or "{}")
                 chosen.pop("file_order", None)
-                chosen.pop("files_off", None)
+                # files turned off weren't merged and are still in the folder: they stay off (review 1 Dec 2026:
+                # clearing this put them back into the book)
+                off = [x for x in chosen.get("files_off") or [] if (root / x).is_file()]
+                if off:
+                    chosen["files_off"] = off
+                else:
+                    chosen.pop("files_off", None)
                 books.set_chosen(bid, chosen)
                 for sub in sorted((x for x in folder.rglob("*") if x.is_dir()), key=lambda x: -len(x.parts)):
                     try:

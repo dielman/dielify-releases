@@ -129,8 +129,12 @@ class RemoteClient(private val context: Context, private val server: Server) {
     private var loop: Job? = null
     private var stateJob: Job? = null
 
-    /** Music sent while nothing played here (ReachableService): run once the playback service is connected. */
+    /** Music sent while nothing played here (ReachableService): run once the playback service is connected, if that's
+     *  within PENDING_S (review 1 Dec 2026: a start that failed must not play the old queue hours later). */
     @Volatile var pending: Pair<RemoteCommand, String>? = null
+        get() = field?.takeIf { System.currentTimeMillis() - pendingAt < PENDING_S * 1000 }
+        set(value) { field = value; pendingAt = System.currentTimeMillis() }
+    @Volatile private var pendingAt = 0L
 
     fun start(p: RemotePlayer) {
         player = p
@@ -281,6 +285,7 @@ class RemoteClient(private val context: Context, private val server: Server) {
 
     companion object {
         private const val TAG = "RemoteClient"
+        private const val PENDING_S = 30L
         const val IDLE_S = 600
 
         // The server speaks snake_case; our classes are camelCase.

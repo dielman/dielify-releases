@@ -236,3 +236,12 @@ def test_an_imported_folder_is_named_after_the_folder(monkeypatch, tmp_path):
         b = c.post(f"/api/books/imports/{iid}/finish", headers=h).json()["books"][0]["book"]
         assert b["title"] == "The Long Way Home" and b["authors"] == []
         assert (store_dir() / books.UNKNOWN / "The Long Way Home" / "Part 1.mp3").is_file()
+
+
+def test_import_cap_counts_files_sent_at_once(monkeypatch):
+    """Review 1 Dec 2026: bytes are counted as they arrive, so files sent at the same time can't pass the cap."""
+    iid = books.start_import("josh")
+    monkeypatch.setattr(books, "IMPORT_MAX_BYTES", 100)
+    assert books.import_take(iid, 60) and not books.import_take(iid, 60)   # a second file sent meanwhile
+    books.import_take(iid, -60)                                               # the first one failed: given back
+    assert books.import_take(iid, 90)

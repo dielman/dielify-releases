@@ -555,6 +555,7 @@ def test_who_can_connect(monkeypatch):
     away = TestClient(app, client=("100.93.251.98", 50000))
     r = away.get("/api/me", headers=h)
     assert r.status_code == 403 and "home network" in r.json()["detail"]
+    assert away.get("/api/health").status_code == 200   # the phone still finds the PC, then hears why it's refused
     home = TestClient(app, client=("192.168.1.20", 50000))
     assert home.get("/api/me", headers=h).status_code == 200
     settings.set_value("reach", "tailscale")

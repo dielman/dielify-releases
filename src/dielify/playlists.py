@@ -91,6 +91,8 @@ def by_yt_id(profile: str, yt_id: str) -> dict | None:
 def _read_only_reason(pl: dict) -> str:
     if pl.get("kind") == "smart":
         return f"\"{pl['name']}\" is a smart playlist: change its rules instead"
+    if pl.get("kind") == "blend":
+        return f"\"{pl['name']}\" is a Blend: Dielify makes it again every week, so it can't be edited"
     if pl.get("kind") == "mix":
         return f"\"{pl['name']}\" is a Dielify mix: it's rebuilt every week, so it can't be edited"
     return f"\"{pl['name']}\" can only be changed in YouTube Music"
@@ -337,7 +339,7 @@ class Playlists:
                         set_id = op["set_video_id"] or self._find_new_set_id(profile, pl, op["video_id"])
                         before = op["before_set"] or (self._find_new_set_id(profile, pl, op["before_video"])
                                                       if op["before_video"] else None)
-                        if set_id and (before or not op["before_video"]):
+                        if set_id:   # the song it came before is gone from YouTube: to the end, not dropped
                             self.call(profile, "move_in_playlist", pl["yt_id"], set_id, before)
                 except Exception as e:  # offline, signed out, YouTube refused: keep it for later
                     with connect() as conn:

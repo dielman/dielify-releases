@@ -47,6 +47,9 @@ def test_music_moves_up_and_keeps_its_plays(tmp_path):
     assert lib.path_of(t).is_file() and t["play_count"] == 1
     folders.flatten_all()                                       # twice is fine
     assert lib.scan().added == 0
+    # once only (review 1 Dec 2026): from now on a folder named like a person is a real artist and stays put
+    assert (music / "Josh" / "Songs" / "01 My Song.m4a").is_file()
+    assert lib.scan().removed == 0
 
 
 def test_a_clash_is_never_overwritten_and_a_stopped_move_carries_on(tmp_path):
@@ -96,6 +99,7 @@ def test_podcasts_move_up_and_still_play(monkeypatch):
         with connect() as conn:
             conn.execute("UPDATE podcast_episodes SET store = 'josh', relpath = 'Talk Talk/Episode 2 [ep000000002].m4a' "
                          "WHERE id = 'ep000000002'")
+        settings_mod.set_value("folders_flat_v", "0")   # as if updating from 1.0.6
         folders.flatten_all()
         assert podcasts.file_of("ep000000002", "josh") == root / "Talk Talk" / "Episode 2 [ep000000002].m4a"
         assert c.get("/api/podcasts/episodes/ep000000002/stream", headers=h).content == b"episode"
@@ -143,6 +147,7 @@ def test_books_from_1_0_6_keep_their_ids(monkeypatch):
         # put it where 1.0.6 kept it, then start again
         (root / "josh").mkdir()
         os.replace(root / "Andy Weir", root / "josh" / "Andy Weir")
+        settings_mod.set_value("folders_flat_v", "0")   # as if updating from 1.0.6
         folders.flatten_all()
         assert (root / "Andy Weir" / "Project Hail Mary.m4b").is_file()
         assert c.post("/api/books/scan", headers=h).json()["removed"] == 0

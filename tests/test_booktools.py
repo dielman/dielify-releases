@@ -128,3 +128,25 @@ def test_merge_into_one_m4b_keeps_the_book(monkeypatch):
         assert len(page["files"]) == 1 and page["book"]["position_s"] == 3
         assert st["can"] is False and "one file" in st["why_not"]
         assert books.row(b["id"]) is not None
+
+
+def test_merge_leaves_files_that_were_turned_off_out(monkeypatch):
+    """Review 1 Dec 2026: a turned-off file isn't merged, stays in the folder and stays out of the book."""
+    no_matching(monkeypatch)
+    parts_book(3, ".mp3")
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        b = book_named(c, h, "Columbus Day")
+        rel = {f["name"]: f["relpath"] for f in c.get(f"/api/books/{b['id']}/files", headers=h).json()}
+        c.put(f"/api/books/{b['id']}/files", headers=h, json={"order": [], "off": [rel["Part 03.mp3"]]})
+        assert c.post(f"/api/books/{b['id']}/merge", headers=h).status_code == 202
+        end = time.monotonic() + 60
+        while c.get(f"/api/books/{b['id']}/merge", headers=h).json()["state"] == "running" and time.monotonic() < end:
+            time.sleep(0.3)
+        assert c.get(f"/api/books/{b['id']}/merge", headers=h).json()["state"] == "done"
+        folder = store_dir() / "Craig Alanson" / "Columbus Day"
+        assert sorted(p.name for p in folder.iterdir()) == ["Columbus Day.m4b", "Part 03.mp3"]
+        c.post("/api/books/scan", headers=h)
+        page = c.get(f"/api/books/{b['id']}", headers=h).json()
+        assert len(page["files"]) == 1

@@ -1238,6 +1238,16 @@ src/dielify/
   with Josh's OK: the hidden Dielify + Dielify-release copies under Claude's redirected AppData (keys kept in
   E:\Legit\Code\dielify-release-keys), 69 dielify-design-* test copies and pytest-of-josh_ in Temp.
 
+- **1.0.15 tidy-up + review (Josh, 1 Dec: "Tidy-up + review"; built, not released; 358 tests, phone 14/14 flows):**
+  ReachGuard lets /api/health through (a refused phone found "no PC"; now it hears why) and points at PC Settings >
+  People & phones > Who can connect. Code review since v1.0.0 (8 findings, all fixed): folders.flatten_all ran EVERY
+  start (an artist / author folder named like a person, e.g. a kid's name, would be broken up) -> once
+  (settings.folders_flat_v), later starts only finish .dielify-moving-*; Josh's real folders checked: unharmed (no folder
+  named exactly Josh). ReachableService crashed when signed out with the setting on (stopSelf before startForeground).
+  Book merge cleared files_off so turned-off files rejoined the book. rss: the connected peer is checked
+  (DNS rebinding). Book import bytes counted as they arrive (parallel uploads passed 8 GB). A synced-playlist move whose
+  successor is gone goes to the end instead of being dropped. RemoteClient.pending expires after 30 s. Blend refusal text.
+
  garmin/ = Connect IQ app (music controls + ride numbers from
   Activity.getActivityInfo); builds, 5 unit tests pass in the Edge 530 simulator (SDK 9.3.0 + device files + developer
   key in E:\Legit\Code\dielify-build-tools\garmin; device files downloaded by Josh's sign-in into Claude's

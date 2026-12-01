@@ -79,8 +79,11 @@ def flatten_all() -> None:
     from .library import people
     from .paths import safe_name
     s = settings_mod.load()
+    # Once only (review 1 Dec 2026): after that, a folder named like a person is a real artist or author ("Josh",
+    # or a kid's name) and must stay. Later starts only finish a move that was interrupted (.dielify-moving-*).
+    first = int(s.folders_flat_v or 0) < 1
     names = sorted({safe_name(p["store"]) for p in people()} | {safe_name(p["profile"]) for p in people()}
-                   | {safe_name(s.active_profile)})
+                   | {safe_name(s.active_profile)}) if first else []
     roots = [("music", Path(s.library_root) if s.library_root else None),
              ("podcasts", Path(s.podcasts_root) if s.podcasts_root else None),
              ("audiobooks", Path(s.books_root) if s.books_root else None)]
@@ -105,3 +108,5 @@ def flatten_all() -> None:
         else:
             for st in stores:
                 notices.remove(f"{key}:{st}")
+    if first:
+        settings_mod.set_value("folders_flat_v", "1")

@@ -56,15 +56,17 @@ class ReachableService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (!isEnabled(this) || dielify.server.account == null) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        // foreground first, always: a service started with startForegroundService that stops without it crashes the
+        // app (review 1 Dec 2026: signed out with the setting on)
         try {
             val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE else 0
             androidx.core.app.ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
         } catch (e: Exception) {  // Android refused (e.g. started from the background without Unrestricted battery)
             Log.w(TAG, "Couldn't stay reachable: $e")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!isEnabled(this) || dielify.server.account == null) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -190,7 +192,7 @@ class ReachableService : Service() {
 
         /** Start (or keep) it when it's on. [onScreen]: Dielify is on screen now (Android 17 needs that for sound). */
         fun start(c: Context, onScreen: Boolean = false) {
-            if (!isEnabled(c)) return
+            if (!isEnabled(c) || c.dielify.server.account == null) return   // nothing to stay reachable for
             try {
                 ContextCompat.startForegroundService(c, Intent(c, ReachableService::class.java).putExtra(EXTRA_ON_SCREEN, onScreen))
             } catch (e: Exception) {  // started from the background without permission: next time the app opens

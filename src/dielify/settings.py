@@ -49,6 +49,7 @@ class Settings:
     backup_chosen: bool = False
     deps_auto: bool = True         # Dielify updates yt-dlp / ytmusicapi / Deno itself (deps.py)
     setup_done: bool = False       # the first-start wizard was finished (or skipped)
+    folders_flat_v: int = 0        # folders.flatten_all: household subfolders moved up once (1.0.15: not every start)
     books_rematch_v: int = 0       # bookmatch.rematch_once: books matched again once after the series fix (1 Dec)
 
     def __post_init__(self) -> None:

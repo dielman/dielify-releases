@@ -796,10 +796,23 @@ def import_target(profile: str, iid: str, rel: str) -> tuple[Path, int]:
     return dest, IMPORT_MAX_BYTES - imp["bytes"]
 
 
+def import_take(iid: str, nbytes: int) -> bool:
+    """Count bytes as they arrive (several files may be sent at once): False once the import would pass
+    IMPORT_MAX_BYTES. Negative nbytes gives bytes back (a file that failed)."""
+    with _imports_lock:
+        imp = _imports.get(iid)
+        if imp is None:
+            return False
+        if nbytes > 0 and imp["bytes"] + nbytes > IMPORT_MAX_BYTES:
+            return False
+        imp["bytes"] = max(0, imp["bytes"] + nbytes)
+        imp["at"] = time.time()
+        return True
+
+
 def import_received(iid: str, rel: str, nbytes: int) -> dict:
     imp = _imports.get(iid)
-    if imp is not None:
-        imp["bytes"] += nbytes
+    if imp is not None:   # its bytes were counted as they came (import_take)
         imp["at"] = time.time()
         imp["files"].append(rel)
     return {"name": rel, "bytes": nbytes}

@@ -225,12 +225,16 @@ class ReachGuard:
         if scope["type"] in ("http", "websocket"):
             client = (scope.get("client") or ("", 0))[0]
             reach = settings_mod.load().reach
-            if reach != "both" and client and not reach_allows(client, reach):
+            # /api/health still answers (it holds nothing): a phone then finds the PC and gets the reason below, instead
+            # of "Can't reach your PC. Check that Dielify is running" (1.0.15)
+            if (reach != "both" and client and not reach_allows(client, reach)
+                    and scope.get("path") != "/api/health"):
                 if scope["type"] == "websocket":
                     await send({"type": "websocket.close", "code": 1008})
                     return
                 body = (b'{"detail":"This PC only lets in devices on ' +
-                        (b'its home network' if reach == "home" else b'Tailscale') + b' (Settings > Phone apps)"}')
+                        (b'its home network' if reach == "home" else b'Tailscale') +
+                        b'. To change that, on the PC: Settings > People & phones > Who can connect."}')
                 await send({"type": "http.response.start", "status": 403,
                             "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
                 await send({"type": "http.response.body", "body": body})

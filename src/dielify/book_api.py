@@ -643,16 +643,17 @@ async def import_file(import_id: str, request: Request, path: str = Query(min_le
     dropped folder."""
     import anyio
     try:
-        dest, room = books.import_target(s.lib.profile, import_id, path)
+        dest, _room = books.import_target(s.lib.profile, import_id, path)
     except books.BookError as e:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     total, buf = 0, bytearray()
     f = await anyio.to_thread.run_sync(open, dest, "wb")
     try:
         async for chunk in request.stream():
-            total += len(chunk)
-            if total > room:
+            # counted as it arrives, across files sent at the same time (review 1 Dec 2026)
+            if not books.import_take(import_id, len(chunk)):
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "That's more than Dielify takes in one import (8 GB)")
+            total += len(chunk)
             buf += chunk
             if len(buf) >= 4 * 1024 * 1024:
                 data, buf = bytes(buf), bytearray()
@@ -662,6 +663,7 @@ async def import_file(import_id: str, request: Request, path: str = Query(min_le
     except BaseException:
         f.close()
         dest.unlink(missing_ok=True)
+        books.import_take(import_id, -total)   # this file's bytes don't count any more
         raise
     f.close()
     return books.import_received(import_id, dest.name if "/" not in path else path, total)
