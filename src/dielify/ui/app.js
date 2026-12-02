@@ -587,7 +587,8 @@ const bookCard = (b) => h("div", { class: "card", onclick: () => viewBook(b.id) 
   h("div", { class: "t" }, b.title),
   h("div", { class: "s" }, b.authors.join(", ") || "Unknown author",
     b.series.length ? ` · ${b.series[0].name}${b.series[0].seq ? ` #${b.series[0].seq}` : ""}` : ""),
-  b.match_state === "needs" ? h("div", { class: "s warn" }, "Needs a match") : h("div", { class: "s" }, bookBar(b)));
+  b.match_state === "needs" ? h("div", { class: "s warn" }, "Needs a match")
+    : b.match_state === "nomatch" ? h("div", { class: "s warn" }, "Couldn't find it") : h("div", { class: "s" }, bookBar(b)));
 
 // Books tabs (step 2): Home / All books (sort + filters) / Authors / Narrators / Genres / Collections / Stats
 let bookTab = "home";
@@ -713,12 +714,13 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
           return card;
         })));
     }
-    const needs = s.books.filter((b) => b.match_state === "needs");
+    const needs = s.books.filter((b) => b.match_state === "needs" || b.match_state === "nomatch");
     show(...head,
       h("p", { class: "muted small" }, "Drop audiobook files or folders anywhere on this page to add them. Dielify looks up the right book and you pick when it isn't sure."),
       needs.length ? [h("div", { class: "row" }, h("h2", { style: "flex:1" }, "Needs a match"),
           h("button", { class: "primary", onclick: () => reviewMatches() }, "Go through them")),
-        h("p", { class: "muted small" }, "Dielify couldn't tell which book these are. Pick the right one, or keep your files' own details."),
+        h("p", { class: "muted small" }, "Dielify couldn't tell which book these are, or couldn't find them. Pick the right one, or give another title / "
+          + "the Audible link and it looks again. Keep your files' own details only if no shop has it."),
         h("div", { class: "grid" }, needs.map(bookCard))] : null,
       s.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "grid" }, s.continue_listening.map(bookCard))] : null,
       s.continue_series.length ? [h("h2", {}, "Continue series"), h("div", { class: "grid" }, s.continue_series.map((x) => {
@@ -971,7 +973,7 @@ async function viewBook(id, note = null) {
             ibtn("play", resume ? "Resume" : "Play", { class: "primary", onclick: () => playBook(p) }),
             b.finished ? ibtn("check", "Mark not finished", { onclick: () => mark(false) }) : ibtn("check", "Mark finished", { onclick: () => mark(true) }),
             p.can_edit && parent && p.shared_with.length > 1 ? ibtn("person", "Who is this for?", { onclick: () => whoForDialog(p) }) : null,
-            p.can_edit ? ibtn("search", b.match_state === "needs" ? "Pick the right book" : "Match", { class: b.match_state === "needs" ? "attention" : "", onclick: () => matchDialog(id) }) : null,
+            p.can_edit ? ibtn("search", ["needs", "nomatch"].includes(b.match_state) ? "Pick the right book" : "Match", { class: ["needs", "nomatch"].includes(b.match_state) ? "attention" : "", onclick: () => matchDialog(id) }) : null,
             moreButton([
               ["add", "Add to a collection", () => addToCollection(p)],
               p.can_edit ? ["edit", "Edit details", () => editBook(p)] : null,
@@ -996,6 +998,7 @@ async function viewBook(id, note = null) {
         } })) : null,
       note || p.note ? h("p", { class: "warn small" }, note || p.note) : null,
       b.match_state === "needs" && p.can_edit ? h("p", { class: "warn small" }, "Dielify found more than one possible book: pick the right one so it gets the right cover, series and chapters.") : null,
+      b.match_state === "nomatch" && p.can_edit ? h("p", { class: "warn small" }, "Dielify couldn't find this book. Tell it another title or author, or paste its Audible link, and it looks again.") : null,
       p.matched_from ? h("p", { class: "muted small" }, `Details from ${p.matched_from}. Your audio files are unchanged.`) : null,
       p.description ? h("p", { class: "muted pod-about" }, p.description) : null,
       facts.length ? h("p", { class: "muted small" }, facts.join(" · ")) : null,
@@ -1362,7 +1365,7 @@ async function importBooks(files) {
 }
 // After an import: pick the right book if Dielify isn't sure; then (parents) who it's for.
 async function afterImport(p) {
-  if (p.book.match_state === "needs" && p.can_edit) p = (await matchDialog(p.book.id, true)) || p;
+  if (["needs", "nomatch"].includes(p.book.match_state) && p.can_edit) p = (await matchDialog(p.book.id, true)) || p;
   else toast(p.book.match_state === "auto" ? `Added “${p.book.title}” (details from ${p.matched_from})` : `Added “${p.book.title}”`);
   if (p.shared_with.length > 1) await whoForDialog(p, true);
 }
@@ -1447,11 +1450,18 @@ function matchReview(queue, opts = {}) {
             : null,
           h("button", { onclick: () => act(() => api(`/api/books/${queue[i]}/match`, { method: "DELETE" }), "Using your files' own details") },
             "Keep my files' details"))].filter(Boolean));
-      results.replaceChildren(...(data.candidates.length ? data.candidates.map(card)
-        : [h("p", { class: "muted" }, "Nothing found. Try another title or author, or paste the book's Audible link.")]));
+      if (!title.value && !author.value && !ident.value) { title.value = y.title || ""; author.value = (y.authors || [])[0] || ""; }
+      const lost = data.state === "nomatch" || !data.candidates.some((c) => ["ok", "near"].includes((c.checks || {}).title));
+      results.replaceChildren(...[
+        lost ? h("div", { class: "review-lost" }, h("b", {}, "Dielify couldn't find this book"),
+          h("p", { class: "small" }, "Change the title or author below (as the shop would write it), or paste the book's Audible link "
+            + "or ASIN, then Search: Dielify looks again. If no shop sells it (a radio drama, a home recording), keep your files' details.")) : null,
+        ...data.candidates.map(card)].filter(Boolean));
+      if (lost) setTimeout(() => title.focus(), 0);
     };
     const load = async (body = null) => {
       results.replaceChildren(h("p", { class: "muted" }, "Looking it up…"));
+      if (!body) { title.value = ""; author.value = ""; ident.value = ""; }   // the next book starts with its own names
       try {
         data = body ? await api(`/api/books/${queue[i]}/match/search`, { method: "POST", body }) : await api(`/api/books/${queue[i]}/match`);
         if (!body) { title.value = (data.yours && data.yours.title) || ""; author.value = (data.yours && data.yours.authors[0]) || ""; ident.value = ""; }

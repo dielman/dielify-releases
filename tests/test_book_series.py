@@ -112,7 +112,7 @@ def test_search_uses_the_title_without_its_series(monkeypatch):
     books.scan("josh")
     monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: seen.append(t) or [])   # after no_matching's own
     bookmatch.find(books.book_id("josh", "DL"))   # one file in a folder: the folder is the book
-    assert seen == ["Carl's Doomsday Scenario"]
+    assert seen[0] == "Carl's Doomsday Scenario"   # then its other names (file / folder) when nothing came up
 
 
 def test_everything_is_matched_in_one_go_and_old_matches_are_redone(monkeypatch):

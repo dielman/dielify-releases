@@ -3,7 +3,7 @@ on Windows; here a pretend bin), and everyone's place, bookmarks and shelves car
 
 import pytest
 
-from dielify import bookdupes
+from dielify import bookdupes, books
 from test_api import login, make_client, setup  # noqa: F401
 from test_books import no_matching, store_dir, tone  # noqa: F401
 from test_kids_accounts import add_kid, josh_is_the_pc_profile  # noqa: F401
@@ -111,9 +111,10 @@ def test_collection_folder_names(monkeypatch):  # noqa: F811
                for b in c.get("/api/books", headers=h).json()["books"]}
         assert got["Harry Potter and the Philosopher's Stone"][0] == ["J.K. Rowling"]
         assert got["Harry Potter and the Philosopher's Stone"][1] == []                     # "Audio" isn't a series
-        assert got["The Enchanted Wood"][1] == [("The Magic Faraway Tree by Enid Blyton", "1")]
-        assert got["The Magic Faraway Tree"][1] == [("The Magic Faraway Tree by Enid Blyton", "2")]
+        assert got["The Enchanted Wood"][1] == [("The Magic Faraway Tree", "1")]
+        assert got["The Magic Faraway Tree"][1] == [("The Magic Faraway Tree", "2")]
         assert "The Folk of the Faraway Tree" in got                                        # no trailing "mp3"
+        assert got["The Folk of the Faraway Tree"][0] == ["Enid Blyton"]                    # "... by Enid Blyton" folder
         assert "Audible Children's Collection" not in got
 
 
@@ -180,6 +181,22 @@ def test_review_list_confirm_and_rebuild(monkeypatch, josh_is_the_pc_profile):  
         assert [x["title"] for x in r["needs"]] == ["Project Hail Mary"]          # two equal results: you pick
         assert [x["title"] for x in r["check"]] == ["Spell or High Water"] and "longer" in r["check"][0]["doubts"][0]
         assert c.get("/api/books/matching", headers=kid).status_code == 403
+        # a book nothing looks like is asked about too ("don't just abandon it"), and a new title finds it
+        tone(root / "Home recordings" / "Grandpa's stories" / "a.m4b", 5, {"album": "Grandpa's stories"})
+        c.post("/api/books/scan", headers=h)
+        lost = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Grandpa's stories")
+        bookmatch.match_pending()
+        assert books.row(lost)["match_state"] == "nomatch"
+        assert lost in [x["id"] for x in c.get("/api/books/matching", headers=h).json()["needs"]]
+        assert c.get("/api/books", headers=h).json()["needs_match"] == 2
+        before = bookmatch.search_providers
+        monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [cand("audible:au:G1", "Tales from the Hill", 5, "Grandpa")]
+                            if "Tales" in t else before(t, a))
+        got = c.post(f"/api/books/{lost}/match/search", headers=h, json={"title": "Tales from the Hill"}).json()
+        assert got["candidates"][0]["key"] == "audible:au:G1"
+        c.post(f"/api/books/{lost}/match", headers=h, json={"key": "audible:au:G1"})
+        assert lost not in [x["id"] for x in c.get("/api/books/matching", headers=h).json()["needs"]]
+        monkeypatch.setattr(bookmatch, "search_providers", before)
         m = c.get(f"/api/books/{spell}/match", headers=h).json()
         assert m["yours"]["title"] == "Spell or High Water" and m["matched_key"] == "audible:au:SPELL" and m["doubts"]
         assert m["candidates"][0]["checks"]["length"] == "off"
@@ -208,3 +225,45 @@ def test_review_list_confirm_and_rebuild(monkeypatch, josh_is_the_pc_profile):  
             time.sleep(0.1)
         assert c.get(f"/api/books/{phm}", headers=h).json()["book"]["match_state"] == "needs"   # asked again
         assert c.get(f"/api/books/{phm}", headers=h).json()["book"]["position_s"] == 2
+
+
+def test_where_a_book_sits_never_decides_its_match(monkeypatch):  # noqa: F811
+    """Josh, 2 Dec 2026: "I should not need to worry about folder structure for matching to work". The same book,
+    put under unrelated folders, gets the same match; a company in the album-artist tag isn't the author."""
+    from dielify import bookmatch, books
+    root = store_dir()
+    tone(root / "Focus on the Family Radio Theatre" / "Narnia" / "Kids stuff" / "Folk.mp3", 6, {"title": "The Folk of the Faraway Tree"})
+    tone(root / "Folk2.mp3", 6, {"title": "The Folk of the Faraway Tree"})
+    tone(root / "Some Folder" / "CoN1.m4b", 5, {"title": "CoN1 - The Magician's Nephew", "album": "Narnia",
+                                                "artist": "C.S. Lewis", "albumartist": "Focus on the Family Radio Theatre",
+                                                "composer": "C.S. Lewis"})
+    no_matching(monkeypatch)
+    books.scan("josh")
+    with books.connect() as conn:
+        found = [dict(r) for r in conn.execute("SELECT * FROM books")]
+    pick = lambda start: next(r for r in found if r["relpath"].startswith(start))  # noqa: E731
+    rows = {k: pick(k) for k in ("Focus on the Family Radio Theatre", "Folk2", "Some Folder")}
+    deep = books.details(rows["Focus on the Family Radio Theatre"])
+    assert set(deep.get("_guessed") or []) >= {"series"}
+    assert deep["authors"] == []                       # a company folder is no one's name
+    con = books.details(rows["Some Folder"])
+    assert con["authors"] == ["C.S. Lewis"] and con["narrators"] == []
+    result = {"key": "audible:AU:B0FOLK", "source": "Audible (AU)", "title": "The Folk of the Faraway Tree",
+              "authors": ["Enid Blyton"], "narrators": ["Kate Winslet"], "duration_s": 6.0, "series": []}
+    for rel in ("Focus on the Family Radio Theatre", "Folk2"):
+        d = books.details(rows[rel])
+        got = bookmatch.score([result], d, rows[rel]["duration_s"], "")
+        assert got[0]["checks"]["author"] in ("?", "ok") and got[0]["checks"]["series"] != "off", rel
+        assert bookmatch.clear_winner(got), (rel, d.get("title"), got)
+
+
+def test_nothing_close_is_still_asked_about():
+    """A book nothing looks like (Josh, 2 Dec: "If you can't find a book, ask ... don't just abandon it"): "nomatch",
+    which is put to a parent with a search, never quietly given up on."""
+    from dielify import bookmatch
+    far = [{"key": "a", "title": "The Magician's Nephew", "score": 0.0,
+            "checks": {"title": "ok", "author": "ok", "length": "off", "narrators": "off", "series": "?"}}]
+    assert bookmatch.state_after(far) == "nomatch"
+    near = [{"key": "a", "title": "The Magician's Nephew", "score": 0.7,
+             "checks": {"title": "ok", "author": "ok", "length": "near", "narrators": "?", "series": "?"}}]
+    assert bookmatch.state_after(near) == "needs"

@@ -34,6 +34,7 @@ AUDIBLE = (("au", ".com.au"), ("us", ".com"))
 ITUNES_COUNTRY = "AU"
 AUTO_SCORE = 0.9
 AUTO_GAP = 0.1
+AUTO_SCORE_AGREES = 0.8   # every part that can be compared agrees (title, length, and the author or the narrator)
 CHAPTERS_MATCH_S = 15            # Audible's chapters only fit a book whose length is within this
 COVER_HOSTS = ("m.media-amazon.com", "images-na.ssl-images-amazon.com", "mzstatic.com", "covers.openlibrary.org")
 COVER_MAX_BYTES = 15_000_000
@@ -337,10 +338,13 @@ def _title_sim(mine: str | None, c: dict) -> float:
 def checks(c: dict, d: dict, duration_s: float, hint: str = "") -> dict:
     """Each part compared, for the person and for the score: "ok" / "near" / "off" / "?" (not known)."""
     title, authors = d.get("title"), d.get("authors") or []
-    ts = _title_sim(title, c)
+    ts = max([_title_sim(title, c)] + [_title_sim(x, c) * 0.98 for x in d.get("_titles") or []])
     au = max((_sim(a, b) for a in authors for b in c.get("authors") or []), default=None if not authors else 0.0)
     if au is not None and au < 0.6 and any(_sim(a, n) >= 0.85 for a in authors for n in c.get("narrators") or []):
         au = None   # the files' "artist" is the narrator (common in rips): no author to compare
+    guessed = set(d.get("_guessed") or [])   # from where the book sits in the folders: never held against a result
+    if au is not None and au < 0.85 and "authors" in guessed:
+        au = None
     out = {"title": "ok" if ts >= 0.9 else "near" if ts >= 0.7 else "off",
            "author": "?" if au is None or not c.get("authors") else "ok" if au >= 0.85 else "near" if au >= 0.6 else "off"}
     if c.get("duration_s") and duration_s:
@@ -362,6 +366,8 @@ def checks(c: dict, d: dict, duration_s: float, hint: str = "") -> dict:
     for x in d.get("series") or []:
         their_seq = their_seq or _seq_of(c.get("series") or [], x.get("name"))
     out["series"] = "?" if not (my_seq and their_seq) else "ok" if books.seq_value(my_seq) == books.seq_value(their_seq) else "off"
+    if out["series"] == "off" and "series" in guessed:
+        out["series"] = "?"
     out["_ts"], out["_au"] = ts, au or 0.0
     return out
 
@@ -395,7 +401,8 @@ def score(cands: list[dict], d: dict, duration_s: float, hint: str = "") -> list
         else:
             if c.get("duration_s") and duration_s:
                 diff = abs(c["duration_s"] - duration_s) / 60
-                s = 0.6 * _len_score(diff * 60, duration_s) + 0.25 * ts + 0.15 * au
+                # no author to compare (none in the files, or only a guess from the folders): the title counts for it
+                s = 0.6 * _len_score(diff * 60, duration_s) + (0.25 * ts + 0.15 * au if ck["author"] != "?" else 0.4 * ts)
                 reasons.append("same length" if diff <= 1 else f"{round(diff)} min {'longer' if c['duration_s'] > duration_s else 'shorter'}")
             else:
                 s = 0.8 * (0.65 * ts + 0.35 * au)  # without a length it never counts as certain
@@ -437,7 +444,29 @@ def clear_winner(cands: list[dict]) -> dict | None:
     if ck.get("title") != "ok" or ck.get("length") != "ok" or ck.get("narrators") == "off" or ck.get("series") == "off":
         return None
     nxt = cands[1]["score"] if len(cands) > 1 else 0.0
-    return top if top["score"] >= AUTO_SCORE and top["score"] - nxt >= AUTO_GAP else None
+    if top["score"] - nxt < AUTO_GAP:
+        return None
+    if top["score"] >= AUTO_SCORE:
+        return top
+    agrees = "off" not in ck.values() and "near" not in ck.values() and "ok" in (ck.get("author"), ck.get("narrators"))
+    return top if agrees and top["score"] >= AUTO_SCORE_AGREES else None
+
+
+def plausible(cands: list[dict]) -> bool:
+    """Is any result possibly this book (the title close and the length not far off)? If not, there's nothing to ask:
+    the book keeps its files' details ("nomatch") and nobody is bothered with it."""
+    for c in cands:
+        ck = c.get("checks") or {}
+        if ck.get("title") in ("ok", "near") and ck.get("length") != "off" and ck.get("narrators") != "off":
+            return True
+    return False
+
+
+def state_after(cands: list[dict]) -> str:
+    """No clear winner: "needs" (a result might be it: pick one) or "nomatch" (nothing anywhere looks like it: the
+    person is asked for another title / author or a link, so Dielify can look again). Both are put to a parent;
+    only "Keep my files' details" ("kept") ends the asking (Josh, 2 Dec 2026: "don't just abandon it")."""
+    return "needs" if plausible(cands) else "nomatch"
 
 
 def doubts(r: dict) -> list[str]:
@@ -473,10 +502,10 @@ def default_fields(r: dict, d: dict, c: dict) -> list[str]:
         if c.get(f) in (None, "", []):
             continue
         if f in ("title", "authors"):
-            if not meta.get("asin") and (f not in meta or f == "title"):
+            if not meta.get("asin") and (f not in meta or f == "title" or f in (meta.get("_guessed") or [])):
                 out.append(f)  # a better title than a file name; an author from the provider when the files had none
             continue
-        if d.get(f) in (None, "", []) or f in ("series", "genres", "narrators", "description", "abridged", "explicit"):
+        if d.get(f) in (None, "", []) or f in (meta.get("_guessed") or []) or f in ("series", "genres", "narrators", "description", "abridged", "explicit"):
             out.append(f)
     own = len(meta.get("chapters") or [])
     files = len(books.files_of(r["id"]))
@@ -505,8 +534,23 @@ def find(bid: str, title: str | None = None, author: str | None = None, ident: s
         if not any(c.get("exact") and c.get("asin") for c in cands):
             # "Carl's Doomsday Scenario: Dungeon Crawler Carl, Book 2" -> "Carl's Doomsday Scenario"
             plain, _ = books.split_title_series(title or d.get("title") or "")
-            cands += search_providers(plain or "", author if author is not None else (d.get("authors") or [None])[0])
-    hint = " ".join(list(Path(r["relpath"]).parts[-2:]) + (d.get("narrators") or []))   # the book's own names only
+            who = author if author is not None else (d.get("authors") or [None])[0]
+            if author is None and "authors" in (d.get("_guessed") or []):
+                # the author is only a guess from the folders: ask by the title first
+                cands += search_providers(plain or "", None)
+                if not any(_sim(plain, c.get("title")) >= 0.85 for c in cands):
+                    cands += search_providers(plain or "", who)
+            else:
+                cands += search_providers(plain or "", who)
+            if not title and not any(_sim(x, c.get("title")) >= 0.85
+                                     for c in cands for x in [plain] + (d.get("_titles") or [])):
+                for alt in (d.get("_titles") or [])[:3]:   # the files' other names (folder, file name, tags)
+                    if _sim(alt, plain) < 0.85:
+                        cands += search_providers(alt, None)
+                        if any(_sim(alt, c.get("title")) >= 0.85 for c in cands):
+                            break
+    # the book's own names, narrators and genre ("Audio Drama"): never the folders it sits in
+    hint = " ".join([Path(r["relpath"]).name] + (d.get("narrators") or []) + (d.get("genres") or []) + (d.get("_titles") or []))
     found = score(cands, d, r["duration_s"], hint)
     for c in found:
         c["fields"] = default_fields(r, books.details(r), c)
@@ -643,8 +687,9 @@ def match_pending(limit: int = 20) -> int:
             apply(x["id"], win["key"], None, state="auto")
         else:
             with connect() as conn:
-                conn.execute("UPDATE books SET match_state = ? WHERE id = ?", ("needs" if found else "nomatch", x["id"]))
-            if found:
+                state = state_after(found)
+                conn.execute("UPDATE books SET match_state = ? WHERE id = ?", (state, x["id"]))
+            if True:   # needs or nomatch: both are asked about
                 needs[x["store"]] = needs.get(x["store"], 0) + 1
         done += 1
     for store in needs:
@@ -687,11 +732,13 @@ def rematch_once() -> int:
 def notice_needs(store: str) -> None:
     from . import notices
     with connect() as conn:
-        n = conn.execute("SELECT COUNT(*) FROM books WHERE store = ? AND match_state = 'needs'", (store,)).fetchone()[0]
+        n = conn.execute("SELECT COUNT(*) FROM books WHERE store = ? AND match_state IN ('needs', 'nomatch')",
+                         (store,)).fetchone()[0]
     key = f"books-needs-match:{store.casefold()}"
     if n:
         notices.post(key, store, f"{n} audiobook{'s' if n != 1 else ''} need{'' if n != 1 else 's'} a match",
-                     "Dielify found more than one possible book. Open Books > Needs a match and pick the right one.",
+                     "Dielify wasn't sure which book some are, or couldn't find them. Open Books > Needs a match: pick the "
+                     "right one, or give another title or the Audible link so it can look again.",
                      level=notices.INFO, parents_only=True)
     else:
         notices.remove(key)

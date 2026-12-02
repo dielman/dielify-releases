@@ -90,7 +90,9 @@ def split_names(text: str | None) -> list[str]:
     return [p for p in (x.strip() for x in parts) if p]
 
 
-DESCRIBE_V = 4   # bump when describe() reads more: every book is read again once (scan)
+DESCRIBE_V = 5   # bump when describe() reads more: every book is read again once (scan)
+# 5 (2 Dec 2026): where a book sits in the folders is only a guess ("_guessed"); a company in the album-artist tag
+#   isn't the author
 # 3 (2 Dec 2026): books sharing one album tag in a folder (Narnia's 7 radio dramas) are a series, not one title
 
 _ABRIDGED = re.compile(r"\s*[\(\[]\s*(un)?abridged\s*[\)\]]\s*$", re.I)
@@ -197,6 +199,26 @@ def read_abs_metadata(path: Path) -> dict:
     if ser:
         out["series"] = [s for s in ser if s["name"]]
     return out
+
+
+# Album-artist tags that name a company / production, not a person ("Focus on the Family Radio Theatre")
+NOT_A_PERSON = re.compile(r"radio|theat(?:re|er)|production|publishing|publisher|audio\b|audiobooks?\b|records|"
+                          r"studios?|\bbbc\b|various|\bmedia\b|entertainment|\bltd\b|\binc\b|\bllc\b|focus on", re.I)
+PART_LIKE = re.compile(r"^\s*(?:chapter|part|track|disc|cd|kapitel|file|audio)?\s*\d*\s*$|^\s*(?:chapter|part|track|disc|cd)\s*\d+\b", re.I)
+_BY = re.compile(r"^(?P<t>.+?)\s+by\s+(?P<a>[^()\[\]]+?)\s*$", re.I)
+
+
+def _folder_author(parts: tuple[str, ...]) -> tuple[list[str], int | None]:
+    """A guess at the author from the folders a book sits in: the nearest "... by Author" folder, else the top folder
+    (Author/Book). Only a guess: matching never holds it against a result. Returns (authors, index of that folder)."""
+    for i in range(len(parts) - 2, -1, -1):
+        m = _BY.match(parts[i])
+        if m:
+            return split_names(m.group("a")), i
+    top = parts[0].strip()
+    if len(parts) >= 2 and top.casefold() != UNKNOWN.casefold() and top.casefold() not in NOT_AUTHORS and not NOT_A_PERSON.search(top):
+        return split_names(top), 0
+    return [], None
 
 
 def parse_folder_name(name: str) -> dict:
@@ -476,11 +498,16 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
     # 1. folder names
     name = Path(rel).stem if (single and Path(rel).suffix.lower() in AUDIO) else Path(rel).name
     meta: dict = parse_folder_name(name)
-    if (len(parts) >= 2 and parts[0].casefold() != UNKNOWN.casefold() and parts[0].strip().casefold() not in NOT_AUTHORS
-            and not meta.get("authors")):   # the book's own folder name ("Author (Year) Title") knows better
-        meta["authors"] = split_names(parts[0])   # Author/Book (a folder like "DL" or "Downloads" isn't an author)
+    guessed: set[str] = set()   # taken from where the book sits in the folders: a guess, never held against a match
+    if not meta.get("authors"):   # the book's own folder name ("Author (Year) Title") knows better
+        fa, _ = _folder_author(parts)
+        if fa:
+            meta["authors"] = fa
+            guessed.add("authors")
     if len(parts) >= 3 and parts[-2].strip().casefold() not in NOT_SERIES:
-        meta["series"] = [{"name": parts[-2], "seq": meta.pop("series_seq", None)}]
+        m = _BY.match(parts[-2])
+        meta["series"] = [{"name": m.group("t").strip() if m else parts[-2], "seq": meta.pop("series_seq", None)}]
+        guessed.add("series")
     elif "series_seq" in meta:
         meta.pop("series_seq")
     # 2. tags (the first file)
@@ -488,12 +515,22 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
     # a book in its own folder: the album tag or the folder's name (a file's own title is a chapter's); a loose
     # single file (Author/Book.m4b): its album or title tag
     loose = Path(rel).suffix.lower() in AUDIO
-    tag_title = (t.get("album") or (t.get("title") if loose else None)) or None
+    # one file alone in its folder: its own title tag names the book too (unless it's a "Part 1" / "Chapter 3")
+    own_title = t.get("title") if (loose or single) and not PART_LIKE.match(t.get("title") or "") else None
+    tag_title = (t.get("album") or own_title) or None
     if not loose and shared and (t.get("album") or "").strip() in shared and not _names_it(name, t["album"]):
         tag_title = None   # several book folders side by side with one album tag: each folder's name is its title
+    aa = (t.get("albumartist") or "").strip()
+    tag_authors = split_names(t.get("artist") if (not aa or (NOT_A_PERSON.search(aa) and t.get("artist"))) else aa)
+    if not tag_authors and aa and not NOT_A_PERSON.search(aa):
+        tag_authors = split_names(aa)
+    tag_narr = [n for n in split_names(t.get("composer")) if n.casefold().replace(" ", "") not in
+                {a.casefold().replace(" ", "") for a in tag_authors}]   # composer = the author in some rips
+    if tag_authors:
+        guessed.discard("authors")
     for k, v in (("title", tag_title), ("subtitle", t.get("subtitle")),
-                 ("authors", split_names(t.get("albumartist") or t.get("artist"))),
-                 ("narrators", split_names(t.get("composer"))), ("genres", split_names(t.get("genre"))),
+                 ("authors", tag_authors),
+                 ("narrators", tag_narr), ("genres", split_names(t.get("genre"))),
                  ("year", (t.get("date") or "")[:4] if (t.get("date") or "")[:4].isdigit() else None),
                  ("description", _cut(t.get("description"))), ("asin", t.get("asin")), ("isbn", t.get("isbn")),
                  ("language", t.get("language"))):
@@ -501,6 +538,7 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
             meta[k] = v
     if t.get("series"):
         meta["series"] = [{"name": t["series"], "seq": _seq(t.get("series_part"))}]
+        guessed.discard("series")
     if loose and shared and (t.get("album") or "").strip() in shared and not _names_it(files[0].stem, t["album"]):
         # one of several books tagged with the same album: the album is their series, the book is its own title
         # ("CoN2 - The Lion, the Witch and the Wardrobe" -> #2 "The Lion, the Witch and the Wardrobe")
@@ -510,6 +548,7 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
         seq = _seq(m.group(1)) if m else _seq(t.get("track"))
         if not t.get("series"):
             meta["series"] = [{"name": t["album"].strip(), "seq": seq}]
+            guessed.discard("series")
     # the series written into the title, the subtitle or the file name ("Title: Series, Book 6",
     # "Title: Book 3 of Series", Libation's "Title_ Series, Book 8 [ASIN].m4b"), like every other audiobook app
     title_now, from_title = split_title_series(meta.get("title"))
@@ -531,6 +570,7 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
         old = (meta.get("series") or [{}])[0]
         if not old.get("name") or len(parts) < 3:   # a Series folder (Author/Series/Book) still wins
             meta["series"] = [{**found_series, "seq": found_series["seq"] or old.get("seq")}]
+            guessed.discard("series")
     # 3. desc.txt / reader.txt, 4. OPF
     if book_dir is not None:
         for fname, key in (("desc.txt", "description"), ("reader.txt", "narrators")):
@@ -547,14 +587,27 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
                 if in_title and not a.get("series"):
                     a["series"] = [in_title]
             meta.update(a)
+            guessed -= set(a)
         opf = next(iter(sorted(book_dir.glob("*.opf"))), None)
         if opf:
             o = read_opf(opf)
             if o.get("series_name"):
                 meta["series"] = [{"name": o.pop("series_name"), "seq": _seq(o.pop("series_seq", None))}]
+                guessed.discard("series")
             o.pop("series_seq", None)
             meta.update(o)
+            guessed -= set(o)
     meta.setdefault("title", name)
+    # every name the book goes by (tags, file name, folder name): matching tries them all, so it never depends on
+    # which of them holds the real title
+    alts = []
+    for x in (t.get("album"), t.get("title") if not PART_LIKE.match(t.get("title") or "") else None,
+              files[0].stem if single else None, name):
+        x = clean_title(split_title_series(re.sub(r"^[\d\s._-]+", "", (x or "").replace("_", " ")).strip() or x)[0])
+        if x and len(x) > 2 and x.casefold() not in {a.casefold() for a in alts} and not PART_LIKE.match(x):
+            alts.append(x)
+    if alts:
+        meta["_titles"] = alts[:5]
     for a in meta.get("authors") or []:
         m = re.match(rf"^\s*{re.escape(a)}\s*[-–:]\s+(.+)$", meta["title"] or "", re.I)
         if m:
@@ -562,6 +615,8 @@ def describe(root: Path, rel: str, files: list[Path], shared: set[str] | None = 
             break
     meta["title"] = clean_title(meta["title"])
     meta["_v"] = DESCRIBE_V
+    if guessed:
+        meta["_guessed"] = sorted(guessed)
     # chapters: the file's own, else one per file
     starts, at = [], 0.0
     for info in infos:

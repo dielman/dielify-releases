@@ -577,6 +577,16 @@ app).
 
 **Not doing (Josh, 1 Dec):** tempo / workout mixes, Dielify in any browser over Tailscale, **scrobbling (ever)**.
 
+## 1.1.6: audiobooks you can trust (Josh, 2 Dec; built, not published)
+
+- Adding a folder with other files in it: those files are left out, never an error.
+- A dropped folder holding several books keeps its layout; a series sharing one album tag isn't "editions".
+- Matching rebuilt: Audible's catalogue first, every part compared (title, author, length, narrators, series), a
+  review screen, "It's right", and Settings > Audiobooks > Rebuild.
+- **Matching never depends on where a book sits in the folders** (Josh: "That is not a thing"): folder names are
+  only guesses, never held against a result; every name a book has is tried. A book Dielify can't find is asked
+  about (another title / author or a link, and it looks again), never dropped (Josh: "Don't just abandon it"). Checked on a copy of Josh's library: the same 247 matches with every folder path hidden.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,

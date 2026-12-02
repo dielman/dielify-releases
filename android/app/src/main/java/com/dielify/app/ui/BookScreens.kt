@@ -319,6 +319,7 @@ private fun BookTile(vm: AppViewModel, b: BookSummary, size: Dp?, line: String? 
         Text(line ?: b.authors.joinToString(", ").ifEmpty { "Unknown author" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (b.matchState == "needs") Text("Needs a match", style = MaterialTheme.typography.labelSmall, color = Accent)
+        else if (b.matchState == "nomatch") Text("Couldn't find it", style = MaterialTheme.typography.labelSmall, color = Accent)
     }
 }
 
@@ -816,6 +817,7 @@ fun rememberBookImport(vm: AppViewModel, done: () -> Unit): () -> Unit {
                 result.forEach { bp ->
                     vm.messages.tryEmit(when (bp.book.matchState) {
                         "needs" -> "Added “${bp.book.title}”. Dielify isn't sure which book it is: pick the right one on the PC"
+                        "nomatch" -> "Added “${bp.book.title}”. Dielify couldn't find it: give it another title or the Audible link on the PC"
                         "auto" -> "Added “${bp.book.title}” (details from ${bp.matchedFrom})"
                         else -> "Added “${bp.book.title}”"
                     })

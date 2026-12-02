@@ -1389,6 +1389,23 @@ src/dielify/
   Matching + Rebuild. Live trials: build/match_trial.py (kids' folder, his 9 picks, 20 control: all right),
   build/rebuild_trial.py (full rebuild of a copy: 2.7 min, 236 auto + 11 ask, no doubts, shelves unchanged).
 
+- **Matching never depends on folders (Josh, 2 Dec: "I should not need to worry about folder structure for matching
+  to work. That is not a thing"; built, not released):** books.describe marks what it took from where a book sits as
+  meta["_guessed"] (authors from the nearest "... by Author" folder, else the top folder unless NOT_A_PERSON; series
+  from the parent folder, " by X" cut off); bookmatch.checks never counts a guessed author / series as "off", the score
+  uses the title instead of an unknown author, find() searches by the title first when the author is a guess, and the
+  hint (full cast) is the book's own name + narrators + genre only. Album-artist tags naming a company ("Focus on the
+  Family Radio Theatre") aren't the author (artist is); composer = author isn't a narrator. A single file in its own
+  folder uses its title tag (not "Part 1"); meta["_titles"] = every name the book has (tags, file, folder), all
+  compared and searched. clear_winner also takes a match when every comparable part agrees (score >= 0.8, gap 0.1).
+  No result possibly it = "nomatch" (state_after), which is **still asked about** (Josh, 2 Dec: "If you can't find a
+  book, ask ... Don't just abandon it"): counted in needs_match, the notice and /api/books/matching; the review shows
+  "Dielify couldn't find this book" with the title / author fields filled in to change, or a link to paste, and
+  searches again; only "Keep my files' details" (kept) ends the asking. Phone shows "Couldn't find it".
+  DESCRIBE_V 5. Proof on a copy of Josh's library (build/layout_trial.py): matched as they sit and again with every
+  folder path hidden: 239 auto + 8 not on any shop (Narnia radio dramas, Folk of the Faraway Tree 11 h: these 8 are
+  asked about), 0 books different, shelves unchanged.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

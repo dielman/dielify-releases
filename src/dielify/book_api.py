@@ -508,7 +508,7 @@ def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(sess
             cser.append((last, ContinueSeries(series=sm, book=nxt)))
     cser = [c for _, c in sorted(cser, key=lambda x: -x[0])]
     finished = sorted((b for b in sums if b.finished), key=lambda b: -(b.finished_at or 0))
-    needs = sum(1 for r in rows if r["match_state"] == "needs" and _can_edit(s, r))
+    needs = sum(1 for r in rows if r["match_state"] in ("needs", "nomatch") and _can_edit(s, r))
     return BookShelf(continue_listening=cont, continue_series=cser, recently_added=recent, finished=finished,
                      books=ordered, series=ser, collections=_collections(s, {b.id: b for b in sums}), needs_match=needs)
 
@@ -765,7 +765,7 @@ def finish_import(import_id: str, request: Request, s: Session = Depends(session
                 note = bookmatch.apply(bid, win["key"], None, state="auto").get("note")
             else:
                 with books.connect() as conn:
-                    conn.execute("UPDATE books SET match_state = ? WHERE id = ?", ("needs" if found else "nomatch", bid))
+                    conn.execute("UPDATE books SET match_state = ? WHERE id = ?", (bookmatch.state_after(found), bid))
         except Exception:  # noqa: BLE001 - offline: the book is there, matched later
             pass
         pages.append(_page(s, books.row(bid), note))
@@ -935,7 +935,7 @@ def matching(s: Session = Depends(session)) -> Review:
         d = books.details(r)
         item = dict(id=r["id"], title=d.get("title") or "", authors=d.get("authors") or [], duration_s=r["duration_s"],
                     relpath=r["relpath"], cover_url=_cover_url(r), state=r["match_state"])
-        if r["match_state"] in ("needs", "nomatch"):
+        if r["match_state"] in ("needs", "nomatch"):   # nomatch: not found; asked for another title / a link
             needs.append(ReviewItem(**item))
         else:
             why = bookmatch.doubts(r)

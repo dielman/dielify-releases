@@ -117,7 +117,7 @@ def test_matching_takes_a_clear_winner_and_otherwise_lets_you_pick(monkeypatch, 
         assert bookmatch.match_pending() == 5  # every book in the folder was waiting
         page = c.get(f"/api/books/{bid}", headers=h).json()
         assert page["book"]["match_state"] == "needs"
-        assert c.get("/api/books", headers=h).json()["needs_match"] == 1
+        assert c.get("/api/books", headers=h).json()["needs_match"] == 5   # 1 to pick + 4 not found: all asked about
         lst = c.get(f"/api/books/{bid}/match", headers=h).json()
         assert [x["key"] for x in lst["candidates"]][:2] == ["audible:au:B0AAAAAAA1", "audible:au:B0AAAAAAA2"]
         assert "same length" in lst["candidates"][0]["reasons"] and lst["candidates"][2]["reasons"] == ["length not known", "same narrator", "same title", "same author"]
