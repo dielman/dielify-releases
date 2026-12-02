@@ -1369,6 +1369,26 @@ src/dielify/
   sits under Focus on the Family... since the old import); moving the Harry Potter and Faraway Tree folders to the
   top of the audiobooks folder would fix it (Josh's call).
 
+- **Audiobook matching rebuilt + Rebuild (Josh, 2 Dec: "double check everything ... we might need to wipe the
+  audiobook section"; "make the matching ... more user friendly and accurate"; built, not released, 384 tests):**
+  Audit of a copy of his DB (build/books_audit.py): structurally sound (443 files each in one book, shelves fine, no
+  places yet). Match audit (build/match_audit.py): 9 "picked" were Apple Books (Expeditionary Force: all-digit ASINs
+  read as ISBNs before 1.0.10, picks never redone); 17 needs = the kids' folder. bookmatch now: Audible's own catalogue
+  (_from_audible, AUDIBLE_GROUPS: one request with runtime, every narrator, series, cover; num_results 10) instead
+  of one Audnexus call per result; Audnexus 404 -> audible_product; several searches (title+author, title, keywords),
+  Apple / Open Library only when Audible has no close title; JUNK (summaries, analysis, study guides) out; checks()
+  per result: title (_title_forms: without "(Full-Cast Edition)", series parts), author (artist tag = narrator ->
+  unknown), length (relative: _len_score, ok within 5 min or 3%), narrators (FULL_CAST hint from the book's own two
+  path parts / narrators; one-voice result -0.3), series number (-0.3 if it differs); clear_winner also needs title
+  ok, length ok, no narrator / series "off". doubts(r) lists matches worth a look; confirm() ("It's right").
+  API: GET /api/books/matching (needs + check), POST /{id}/match/confirm, Candidates.yours/state/doubts/matched_key,
+  Candidate.checks, POST/GET /api/books/rebuild (reset_for_rebuild: file_meta '{}', matches / covers / series lists
+  forgotten, keep_picks optional; shelves, places, bookmarks, sessions, collections untouched). PC: matchReview queue
+  (your files left, results right with ✓ ≈ ✗ chips, length in words, narrators, "Use this", "It's right", "Keep my
+  files' details", Search / paste a link, Skip, n of N), Books page "Go through them", Settings > Audiobooks >
+  Matching + Rebuild. Live trials: build/match_trial.py (kids' folder, his 9 picks, 20 control: all right),
+  build/rebuild_trial.py (full rebuild of a copy: 2.7 min, 236 auto + 11 ask, no doubts, shelves unchanged).
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

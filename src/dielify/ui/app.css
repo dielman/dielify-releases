@@ -695,3 +695,27 @@ body.live #t-dur { color: var(--accent); font-weight: 700; letter-spacing: .05em
 .dupe-list { overflow-x: hidden; }
 .dupe .row { flex-wrap: wrap; gap: 8px; }
 .dupe-copy > span:last-child { flex: none; }
+
+/* which book is it? (2 Dec 2026) */
+.modal .panel.review-panel { width: min(1100px, 96vw); max-width: none; max-height: 92vh; display: flex; flex-direction: column; }
+.review-head { align-items: center; gap: 10px; margin-bottom: 4px; }
+.review-grid { display: grid; grid-template-columns: 260px 1fr; gap: 18px; min-height: 0; overflow: hidden; }
+.review-yours { background: var(--surface-2); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.review-yours .rc-path { word-break: break-all; margin-top: 6px; }
+.review-doubts { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 170, 0, .12); color: #f5c26b; }
+.review-own { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding-top: 12px; }
+.review-results { overflow-y: auto; max-height: 62vh; display: flex; flex-direction: column; gap: 8px; }
+.review-card { display: grid; grid-template-columns: 72px 1fr auto; gap: 12px; padding: 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid transparent; }
+.review-card.current { border-color: var(--accent); }
+.review-card .rc-art, .review-card .art { width: 72px; height: 72px; border-radius: 6px; object-fit: cover; }
+.rc-title { font-weight: 700; }
+.rc-checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip-check { font-size: 12px; padding: 1px 8px; border-radius: 99px; }
+.chip-check.ok { background: rgba(80, 200, 120, .2); color: #7ee2a0; }
+.chip-check.near { background: rgba(255, 170, 0, .18); color: #f5c26b; }
+.chip-check.off { background: rgba(255, 90, 95, .18); color: #ff8c8f; }
+.rc-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.review-search { margin-top: 10px; flex-wrap: wrap; }
+.review-search input { flex: 1; min-width: 140px; }
+@media (max-width: 760px) { .review-grid { grid-template-columns: 1fr; } }
+.match-fields[hidden] { display: none; }

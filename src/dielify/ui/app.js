@@ -716,7 +716,9 @@ async function viewBooks(q = null, tab = q ? "all" : bookTab) {
     const needs = s.books.filter((b) => b.match_state === "needs");
     show(...head,
       h("p", { class: "muted small" }, "Drop audiobook files or folders anywhere on this page to add them. Dielify looks up the right book and you pick when it isn't sure."),
-      needs.length ? [h("h2", {}, "Needs a match"), h("p", { class: "muted small" }, "Dielify found more than one possible book. Pick the right one."),
+      needs.length ? [h("div", { class: "row" }, h("h2", { style: "flex:1" }, "Needs a match"),
+          h("button", { class: "primary", onclick: () => reviewMatches() }, "Go through them")),
+        h("p", { class: "muted small" }, "Dielify couldn't tell which book these are. Pick the right one, or keep your files' own details."),
         h("div", { class: "grid" }, needs.map(bookCard))] : null,
       s.continue_listening.length ? [h("h2", {}, "Continue listening"), h("div", { class: "grid" }, s.continue_listening.map(bookCard))] : null,
       s.continue_series.length ? [h("h2", {}, "Continue series"), h("div", { class: "grid" }, s.continue_series.map((x) => {
@@ -1366,73 +1368,143 @@ async function afterImport(p) {
 }
 
 // --- picking the right book (Josh's requirement) ---
-function matchDialog(id, importing = false) {
-  return new Promise(async (resolve) => {
-    let list = [], mine = 0, picked = null;
-    const close = (v = null) => { box.remove(); resolve(v); };
-    const results = h("div", { class: "pick match-list" });
-    const title = h("input", { type: "text", placeholder: "Title" });
-    const author = h("input", { type: "text", placeholder: "Author" });
-    const ident = h("input", { type: "text", placeholder: "or an ASIN, ISBN or Audible link" });
-    const fieldsBox = h("div", { class: "match-fields" });
-    const take = h("button", { class: "primary", disabled: true, onclick: async () => {
-      const fields = [...fieldsBox.querySelectorAll("input:checked")].map((i) => i.value);
-      take.disabled = true;
-      try {
-        const p = await api(`/api/books/${id}/match`, { method: "POST", body: { key: picked.key, fields } });
-        toast(`Using “${picked.title}” from ${picked.source}`); refreshBookBadge();
-        close(p); if (!importing) viewBook(id, p.note);
-      } catch (e) { toast(e.message, 6000); take.disabled = false; }
-    } }, "Use this one");
+function matchDialog(id, importing = false) { return matchReview([id], { importing }); }
+
+// --- which book is it? (2 Dec 2026: Josh, "make matching more user friendly and accurate") ------------------------
+// One book at a time: what your files say on the left, the results on the right with each part compared (title,
+// author, length, narrators, series). Goes through a list (Settings > Audiobooks > Matching, the Books page).
+const CHECK_NAMES = { title: "Title", author: "Author", length: "Length", narrators: "Narrator", series: "Series no." };
+const CHECK_MARK = { ok: "✓", near: "≈", off: "✗" };
+function matchReview(queue, opts = {}) {
+  return new Promise((resolve) => {
+    let i = 0, result = null, data = null;
     const NAMES = { cover: "Cover", title: "Title", subtitle: "Subtitle", authors: "Authors", narrators: "Narrators", series: "Series",
       description: "Description", genres: "Genres", publisher: "Publisher", year: "Year", language: "Language", isbn: "ISBN", asin: "ASIN",
       explicit: "Explicit mark", abridged: "Abridged / unabridged", chapters: "Chapters (from Audible)" };
-    const choose = (c, row) => {
-      picked = c;
-      results.querySelectorAll(".pick-row").forEach((r) => r.classList.toggle("on", r === row));
-      const avail = Object.keys(NAMES).filter((k) => (k === "cover" ? c.cover_url : k === "chapters" ? c.asin && c.duration_s : c[k] !== null && c[k] !== undefined && !(Array.isArray(c[k]) && !c[k].length)));
-      fieldsBox.replaceChildren(h("div", { class: "muted small" }, "Take from it:"),
-        ...avail.map((k) => h("label", { class: "chk" }, h("input", { type: "checkbox", value: k, ...(c.fields.includes(k) ? { checked: true } : {}) }), NAMES[k])));
-      take.disabled = false;
+    const head = h("div", { class: "row review-head" });
+    const yours = h("div", { class: "review-yours" });
+    const results = h("div", { class: "review-results" });
+    const title = h("input", { type: "text", placeholder: "Title" });
+    const author = h("input", { type: "text", placeholder: "Author" });
+    const ident = h("input", { type: "text", placeholder: "or paste an Audible link / ASIN / ISBN" });
+    const finish = () => { box.remove(); refreshBookBadge(); if (!opts.importing && view === "books") viewBooks(); resolve(result); };
+    const next = () => { i += 1; if (i >= queue.length) finish(); else load(); };
+    const act = async (fn, msg) => {
+      try { result = await fn(); if (msg) toast(msg); next(); } catch (e) { toast(e.message, 6000); }
+    };
+    const lenWords = (c) => {
+      if (!c.duration_s) return "its length isn't known";
+      const d = Math.round((c.duration_s - data.duration_s) / 60);
+      return `${hrsMin(c.duration_s)} · ${Math.abs(d) <= 1 ? "same length as yours" : `${Math.abs(d)} min ${d > 0 ? "longer" : "shorter"} than yours`}`;
+    };
+    const card = (c) => {
+      const fields = h("div", { class: "match-fields" },
+        ...Object.keys(NAMES).filter((k) => (k === "cover" ? c.cover_url : k === "chapters" ? c.asin && c.duration_s
+          : c[k] !== null && c[k] !== undefined && !(Array.isArray(c[k]) && !c[k].length)))
+          .map((k) => h("label", { class: "chk" }, h("input", { type: "checkbox", value: k, ...(c.fields.includes(k) ? { checked: true } : {}) }), NAMES[k])));
+      fields.hidden = true;   // "Choose what to take" opens it
+      const voices = c.narrators.length > 3 ? `${c.narrators.slice(0, 3).join(", ")} +${c.narrators.length - 3} more` : c.narrators.join(", ");
+      const chips = Object.entries(c.checks || {}).filter(([, v]) => v !== "?").map(([k, v]) =>
+        h("span", { class: `chip-check ${v}` }, `${CHECK_MARK[v] || ""} ${CHECK_NAMES[k] || k}`));
+      const current = data.matched_key === c.key;
+      return h("div", { class: "review-card" + (current ? " current" : "") },
+        art(c.cover_url, "📖", "rc-art"),
+        h("div", { class: "rc-body" },
+          h("div", { class: "rc-title" }, c.title || "?", c.subtitle ? h("span", { class: "muted" }, ` · ${c.subtitle}`) : null,
+            current ? h("span", { class: "tag" }, "what it has now") : null),
+          h("div", { class: "small" }, c.authors.join(", ") || "Author not known", voices ? h("span", { class: "muted" }, ` · read by ${voices}`) : null),
+          h("div", { class: "muted small" }, [lenWords(c),
+            c.series.length ? `${c.series[0].name}${c.series[0].seq ? ` #${c.series[0].seq}` : ""}` : null, c.year,
+            c.abridged === true ? "Abridged" : null, c.language && c.language !== "English" ? c.language : null, c.source].filter(Boolean).join(" · ")),
+          h("div", { class: "rc-checks" }, ...chips),
+          fields),
+        h("div", { class: "rc-actions" },
+          h("span", { class: `score${c.score >= 0.9 ? " good" : ""}`, title: "How sure Dielify is" }, `${Math.round(c.score * 100)}%`),
+          h("button", { class: "primary", onclick: () => act(async () => api(`/api/books/${queue[i]}/match`, { method: "POST",
+            body: { key: c.key, fields: fields.hidden ? null : [...fields.querySelectorAll("input:checked")].map((x) => x.value) } }),
+          `Using “${c.title}”`) }, current ? "Use it again" : "Use this"),
+          h("button", { class: "link small", onclick: () => { fields.hidden = !fields.hidden; } }, "Choose what to take")));
     };
     const paint = () => {
-      picked = null; take.disabled = true; fieldsBox.replaceChildren();
-      results.replaceChildren(...(list.length ? list.map((c) => {
-        const len = c.duration_s ? `${hrsMin(c.duration_s)} · yours ${hrsMin(mine)}${Math.abs(c.duration_s - mine) <= 60 ? " ✓" : ""}` : `yours ${hrsMin(mine)} (its length isn't known)`;
-        const row = h("button", { class: "pick-row match-row", onclick: () => choose(c, row) },
-          art(c.cover_url, "📖", "ep-art"),
-          h("div", {},
-            h("div", { class: "t" }, c.title || "?", c.subtitle ? h("span", { class: "muted" }, ` · ${c.subtitle}`) : null),
-            h("div", { class: "small" }, c.authors.join(", "), c.narrators.length ? ` · read by ${c.narrators.join(", ")}` : ""),
-            h("div", { class: "muted small" }, [len, c.series.length ? `${c.series[0].name}${c.series[0].seq ? ` #${c.series[0].seq}` : ""}` : null,
-              c.year, c.language, c.abridged === true ? "Abridged" : c.abridged === false ? "Unabridged" : null, c.explicit ? "Explicit" : null].filter(Boolean).join(" · ")),
-            h("div", { class: "muted small" }, `${c.source} · ${c.reasons.join(", ")}`)),
-          h("span", { class: `score${c.score >= 0.9 ? " good" : ""}` }, `${Math.round(c.score * 100)}%`));
-        return row;
-      }) : [h("p", { class: "muted" }, "Nothing found. Try another title or author, or paste an ASIN / ISBN / Audible link.")]));
-      if (list.length) choose(list[0], results.querySelector(".pick-row"));
+      const y = data.yours || {};
+      head.replaceChildren(...[h("h2", { style: "flex:1;margin:0" }, "Which book is it?"),
+        queue.length > 1 ? h("span", { class: "muted" }, `${i + 1} of ${queue.length}`) : null,
+        queue.length > 1 ? h("button", { onclick: next }, "Skip") : null,
+        h("button", { onclick: finish }, "Close")].filter(Boolean));
+      yours.replaceChildren(...[h("div", { class: "muted small" }, "YOUR FILES"),
+        h("div", { class: "rc-title" }, y.title || "?"),
+        h("div", { class: "small" }, (y.authors || []).join(", ") || "Author not known"),
+        (y.narrators || []).length ? h("div", { class: "small muted" }, `read by ${y.narrators.join(", ")}`) : null,
+        h("div", { class: "small" }, hrsMin(y.duration_s)),
+        (y.series || []).length ? h("div", { class: "small muted" }, `${y.series[0].name}${y.series[0].seq ? ` #${y.series[0].seq}` : ""}`) : null,
+        y.asin ? h("div", { class: "small muted" }, `Audible id ${y.asin}`) : null,
+        h("div", { class: "small muted rc-path" }, `${y.relpath} (${y.files} file${y.files === 1 ? "" : "s"})`),
+        data.doubts.length ? h("div", { class: "review-doubts" }, h("b", {}, "Why it's worth a look"),
+          ...data.doubts.map((d) => h("div", { class: "small" }, d))) : null,
+        h("div", { class: "review-own" },
+          ["auto", "picked"].includes(data.state) && data.doubts.length
+            ? h("button", { class: "primary", onclick: () => act(() => api(`/api/books/${queue[i]}/match/confirm`, { method: "POST" }), "Kept as it is") }, "It's right")
+            : null,
+          h("button", { onclick: () => act(() => api(`/api/books/${queue[i]}/match`, { method: "DELETE" }), "Using your files' own details") },
+            "Keep my files' details"))].filter(Boolean));
+      results.replaceChildren(...(data.candidates.length ? data.candidates.map(card)
+        : [h("p", { class: "muted" }, "Nothing found. Try another title or author, or paste the book's Audible link.")]));
     };
-    const search = async (body) => {
-      results.replaceChildren(h("p", { class: "muted" }, "Searching…"));
+    const load = async (body = null) => {
+      results.replaceChildren(h("p", { class: "muted" }, "Looking it up…"));
       try {
-        const r = body ? await api(`/api/books/${id}/match/search`, { method: "POST", body }) : await api(`/api/books/${id}/match`);
-        list = r.candidates; mine = r.duration_s; paint();
+        data = body ? await api(`/api/books/${queue[i]}/match/search`, { method: "POST", body }) : await api(`/api/books/${queue[i]}/match`);
+        if (!body) { title.value = (data.yours && data.yours.title) || ""; author.value = (data.yours && data.yours.authors[0]) || ""; ident.value = ""; }
+        paint();
       } catch (e) { results.replaceChildren(h("p", { class: "warn" }, e.message)); }
     };
-    const box = h("div", { class: "modal", onclick: (e) => { if (e.target === box) close(); } },
-      h("div", { class: "panel match-panel" }, h("h2", {}, "Which book is it?"),
-        h("p", { class: "muted small" }, "The best guess is first. Pick one, choose what to take from it. Your audio files never change."),
-        results, fieldsBox,
-        h("form", { class: "row", onsubmit: (e) => { e.preventDefault(); search(ident.value.trim() ? { ident: ident.value.trim() } : { title: title.value.trim() || null, author: author.value.trim() || null }); } },
-          title, author, ident, h("button", {}, "Search again")),
-        h("div", { class: "row", style: "margin-top:10px" }, take,
-          h("button", { onclick: async () => {
-            try { const p = await api(`/api/books/${id}/match`, { method: "DELETE" }); refreshBookBadge(); close(p); if (!importing) viewBook(id); } catch (e) { toast(e.message, 6000); }
-          } }, "Keep my file's details"),
-          h("button", { onclick: () => close() }, importing ? "Later" : "Cancel"))));
+    const box = h("div", { class: "modal" },
+      h("div", { class: "panel review-panel" }, head,
+        h("p", { class: "muted small" }, "Your files are never changed: only the details Dielify shows. ✓ agrees with your files, ≈ nearly, ✗ doesn't."),
+        h("div", { class: "review-grid" }, yours,
+          h("div", {}, results,
+            h("form", { class: "row review-search", onsubmit: (e) => {
+              e.preventDefault();
+              load(ident.value.trim() ? { ident: ident.value.trim() } : { title: title.value.trim() || null, author: author.value.trim() || null });
+            } }, title, author, ident, h("button", {}, "Search"))))));
     document.body.append(box);
-    search(null);
+    load();
   });
+}
+async function reviewMatches() {
+  try {
+    const r = await api("/api/books/matching");
+    const ids = [...r.needs, ...r.check].map((x) => x.id);
+    if (!ids.length) return toast("Every book has its details: nothing to look at");
+    await matchReview(ids);
+    if (view === "settings") viewSettings();
+  } catch (e) { toast(e.message, 6000); }
+}
+
+// --- Rebuild: every book read again and matched again (2 Dec 2026) --------------------------------------------------
+function rebuildBooks() {
+  const keep = h("input", { type: "checkbox", checked: true });
+  const box = modal("Rebuild the audiobooks?",
+    h("p", {}, "Dielify forgets what it worked out about every book (titles from the files, matches, covers) and works it out again: "
+      + "it reads each book's files and looks each one up again. That takes a while; the books stay playable."),
+    h("p", { class: "muted small" }, "Kept: who each book is for, listening places, bookmarks, listening time, collections. Your files are never changed."),
+    h("label", { class: "chk" }, keep, "Keep the books I picked or kept by hand"),
+    h("div", { class: "row", style: "margin-top:12px" },
+      h("button", { class: "primary", onclick: async () => {
+        try { await api("/api/books/rebuild", { method: "POST", body: { keep_picks: keep.checked } }); box.remove(); toast("Rebuilding the audiobooks…"); watchRebuild(); }
+        catch (e) { toast(e.message, 6000); }
+      } }, "Rebuild"),
+      h("button", { onclick: () => box.remove() }, "Cancel")));
+}
+function watchRebuild() {
+  const tick = async () => {
+    let r;
+    try { r = await api("/api/books/rebuild"); } catch { return; }
+    if (view === "settings" && settingsTab === "Audiobooks") viewSettings();
+    if (r.running) setTimeout(tick, 3000);
+    else { toast(`Audiobooks rebuilt: ${r.message}`); refreshBookBadge(); }
+  };
+  setTimeout(tick, 2000);
 }
 
 // --- books on the drive twice (Josh, 2 Dec 2026): keep one copy, the other goes to the Recycle Bin ------------------
@@ -2879,6 +2951,9 @@ async function viewSettings() {
     let sharingInfo = null, dupes = null;
     try { sharingInfo = await api("/api/books/sharing"); } catch { /* fine: no books yet */ }
     try { dupes = await api("/api/books/duplicates"); } catch { /* fine */ }
+    let review = null, rebuildNow = null;
+    try { review = await api("/api/books/matching"); } catch { /* fine */ }
+    try { rebuildNow = await api("/api/books/rebuild"); } catch { /* fine */ }
     const twice = dupes ? dupes.groups.filter((g) => g.kind === "copies") : [];
     const audiobooks = h("div", { class: "panel" }, h("h2", {}, "Audiobooks"),
       // Author/Series/Book inside, or however another app (Libation) keeps them; new books show up by themselves
@@ -2893,6 +2968,17 @@ async function viewSettings() {
           + "Tick each book for the people it's for: kids see only their own." : "Tick each book for the people it's for: kids see only their own.",
         h("button", { class: sharingInfo.waiting ? "primary" : "", onclick: () => sharingDialog(!!sharingInfo.waiting) },
           sharingInfo.waiting ? "Choose for the new books" : "Choose…")) : null,
+      // which book is it (2 Dec 2026)
+      review ? setting("Matching", review.needs.length || review.check.length
+        ? `${review.needs.length} book${review.needs.length === 1 ? " needs" : "s need"} a match`
+          + (review.check.length ? ` · ${review.check.length} matched by itself but worth a look` : "")
+        : "Every book has its details.",
+        review.needs.length || review.check.length ? h("button", { class: "primary", onclick: () => reviewMatches() }, "Review…") : null) : null,
+      setting("Rebuild", rebuildNow && rebuildNow.running
+        ? `${rebuildNow.message} ${rebuildNow.total ? `(${rebuildNow.done} of ${rebuildNow.total})` : ""}`
+        : (rebuildNow && rebuildNow.message ? `${rebuildNow.message}. ` : "") + "Read every book again from its files and look each one up again. "
+          + "Who each book is for, places, bookmarks and collections stay.",
+        rebuildNow && rebuildNow.running ? null : h("button", { onclick: () => rebuildBooks() }, "Rebuild…")),
       // books on the drive twice (Josh, 2 Dec 2026)
       dupes && dupes.groups.length ? setting("Duplicates",
         twice.length ? `${twice.length} book${twice.length === 1 ? " is" : "s are"} on the drive twice: ${gb(dupes.can_free)} can be freed.`

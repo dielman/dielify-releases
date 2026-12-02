@@ -112,7 +112,7 @@ def test_matching_takes_a_clear_winner_and_otherwise_lets_you_pick(monkeypatch, 
         # two editions of the same length: not clear, so the person picks
         monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [
             cand("audible:au:B0AAAAAAA1", "Project Hail Mary", 12),
-            cand("audible:au:B0AAAAAAA2", "Project Hail Mary (Dramatised)", 12, narrators=["A Cast"]),
+            cand("audible:au:B0AAAAAAA2", "Project Hail Mary", 12, narrators=["Ray Porter", "A Cast"]),   # same narrator too: nothing tells them apart
             cand("itunes:1", "Project Hail Mary", None, source="Apple Books", asin=None)] if "Hail" in t else [])
         assert bookmatch.match_pending() == 5  # every book in the folder was waiting
         page = c.get(f"/api/books/{bid}", headers=h).json()
@@ -120,11 +120,11 @@ def test_matching_takes_a_clear_winner_and_otherwise_lets_you_pick(monkeypatch, 
         assert c.get("/api/books", headers=h).json()["needs_match"] == 1
         lst = c.get(f"/api/books/{bid}/match", headers=h).json()
         assert [x["key"] for x in lst["candidates"]][:2] == ["audible:au:B0AAAAAAA1", "audible:au:B0AAAAAAA2"]
-        assert "same length" in lst["candidates"][0]["reasons"] and lst["candidates"][2]["reasons"] == ["length not known", "same title", "same author"]
+        assert "same length" in lst["candidates"][0]["reasons"] and lst["candidates"][2]["reasons"] == ["length not known", "same narrator", "same title", "same author"]
         # pick the second, taking only some fields
         page = c.post(f"/api/books/{bid}/match", headers=h, json={"key": "audible:au:B0AAAAAAA2",
                                                                    "fields": ["narrators", "description"]}).json()
-        assert page["book"]["narrators"] == ["A Cast"] and page["description"] == "A lone astronaut."
+        assert page["book"]["narrators"] == ["Ray Porter", "A Cast"] and page["description"] == "A lone astronaut."
         assert page["book"]["title"] == "Project Hail Mary" and page["matched_from"] == "Audible (AU)"
         assert page["book"]["match_state"] == "picked"
         # undo: the file's own details again
@@ -218,7 +218,7 @@ def test_folder_names_and_scoring():
     assert books.parse_folder_name("1984 - Nineteen")["year"] == "1984" and "series_seq" not in books.parse_folder_name("1984 - Nineteen")
     d = {"title": "Project Hail Mary", "authors": ["Andy Weir"]}
     out = bookmatch.score([cand("audible:au:B1", "Project Hail Mary", 58_200),
-                           cand("audible:us:B2", "Project Hail Mary", 58_210),  # the same edition, US store: dropped
+                           cand("audible:us:B1", "Project Hail Mary", 58_210),  # the same edition, US store: dropped
                            cand("audible:au:B3", "Project Hail Mary", 30_000)], d, 58_190)
     assert [x["key"] for x in out] == ["audible:au:B1", "audible:au:B3"] and out[0]["score"] > 0.95
     assert bookmatch.clear_winner(out)["key"] == "audible:au:B1"

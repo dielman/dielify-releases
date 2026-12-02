@@ -18,6 +18,7 @@ import json
 import logging
 import re
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
@@ -94,18 +95,57 @@ def audible_series(asin: str, region: str) -> list[dict]:
     return [{"name": x["title"], "seq": books._seq(x.get("sequence"))} for x in p.get("series") or [] if x.get("title")]
 
 
-def audible_search(title: str, author: str | None) -> list[dict]:
+AUDIBLE_GROUPS = "product_desc,media,contributors,series,product_attrs,category_ladders"
+
+
+def _from_audible(p: dict, region: str) -> dict | None:
+    """A result from Audible's own catalogue (2 Dec 2026: one request gives length, every narrator, series, cover)."""
+    if not p or not p.get("asin") or not p.get("title"):
+        return None
+    genres = []
+    for ladder in p.get("category_ladders") or []:
+        for rung in ladder.get("ladder") or []:
+            if rung.get("name") and rung["name"] not in genres:
+                genres.append(rung["name"])
+    imgs = p.get("product_images") or {}
+    return {
+        "source": f"Audible ({region.upper()})", "key": f"audible:{region}:{p['asin']}", "asin": p["asin"], "region": region,
+        "title": p.get("title"), "subtitle": p.get("subtitle"),
+        "authors": [a["name"] for a in p.get("authors") or [] if a.get("name")],
+        "narrators": [a["name"] for a in p.get("narrators") or [] if a.get("name")],
+        "series": [{"name": x["title"], "seq": books._seq(x.get("sequence"))} for x in p.get("series") or [] if x.get("title")],
+        "genres": genres[:4], "publisher": p.get("publisher_name"),
+        "year": (p.get("release_date") or p.get("issue_date") or "")[:4] or None,
+        "description": books._cut(re.sub(r"<[^>]+>", " ", p.get("publisher_summary") or p.get("merchandising_summary") or "").strip()),
+        "isbn": None, "language": (p.get("language") or "").capitalize() or None,
+        "abridged": (p.get("format_type") or "").lower() == "abridged" if p.get("format_type") else None,
+        "explicit": bool(p.get("is_adult_product")) if p.get("is_adult_product") is not None else None,
+        "duration_s": (p.get("runtime_length_min") or 0) * 60 or None,
+        "cover_url": imgs.get("500") or next(iter(imgs.values()), None),
+    }
+
+
+def audible_product(asin: str, region: str) -> dict | None:
+    tld = dict(AUDIBLE).get(region, ".com")
+    return _from_audible(_get(f"https://api.audible{tld}/1.0/catalog/products/{asin}",
+                              {"response_groups": AUDIBLE_GROUPS}).get("product") or {}, region)
+
+
+def audible_search(title: str, author: str | None, keywords: str | None = None) -> list[dict]:
+    """Audible's catalogue (Australian store first, then the US one): up to 10 results, each with all its details."""
     out = []
     for region, tld in AUDIBLE:
-        params = {"num_results": 5, "products_sort_by": "Relevance", "title": title}
-        if author:
-            params["author"] = author
-        asins = [p["asin"] for p in _get(f"https://api.audible{tld}/1.0/catalog/products", params).get("products", [])]
-        for a in asins[:5]:
-            c = audnexus_book(a, region)
+        params = {"num_results": 10, "products_sort_by": "Relevance", "response_groups": AUDIBLE_GROUPS}
+        if keywords:
+            params["keywords"] = keywords
+        else:
+            params["title"] = title
+            if author:
+                params["author"] = author
+        for p in _get(f"https://api.audible{tld}/1.0/catalog/products", params).get("products", []):
+            c = _from_audible(p, region)
             if c:
                 out.append(c)
-            time.sleep(0.15)  # Audnexus asks for at most 100 a minute
         if out:
             break  # the Australian store had it
     return out
@@ -169,6 +209,11 @@ def lookup_id(text: str) -> list[dict]:
             regions = ["us", "au"]
         for region in regions:
             c = audnexus_book(asin, region)
+            if not c:
+                try:   # Audnexus doesn't know every book (new releases): Audible's own catalogue does
+                    c = audible_product(asin, region)
+                except requests.RequestException:
+                    c = None
             if c:
                 c["exact"] = True
                 return [c]
@@ -183,14 +228,46 @@ def lookup_id(text: str) -> list[dict]:
     return []
 
 
+JUNK = re.compile(r"\b(summary|analysis|study guide|workbook|sparknotes|cliffsnotes|book review|quiz|trivia|"
+                  r"companion guide|unofficial guide)\b", re.I)
+
+
+def _junk(c: dict, title: str) -> bool:
+    """A summary, study guide or quiz book about the book, not the book (Apple Books' 'Harry Potter ... (Book
+    Analysis)')."""
+    return bool(JUNK.search(f"{c.get('title') or ''} {c.get('subtitle') or ''}")) and not JUNK.search(title or "")
+
+
 def search_providers(title: str, author: str | None) -> list[dict]:
-    """Every provider, best first is worked out by score(). A provider that fails is left out."""
+    """Audible first, asked several ways (title + author, title alone, keywords); Apple Books and Open Library only
+    when Audible has nothing with this title. Summaries / study guides are left out. A provider that fails is left out."""
     out: list[dict] = []
-    for fn in (audible_search, itunes_search, openlibrary_search):
+    seen: set = set()
+
+    def add(found):
+        for c in found:
+            if c["key"] not in seen and not _junk(c, title):
+                seen.add(c["key"])
+                out.append(c)
+
+    tries = [(title, author, None)]
+    if author:
+        tries.append((title, None, None))
+    tries.append((title, None, f"{title} {author or ''}".strip()))
+    for t, a, kw in tries:
         try:
-            out += fn(title, author)
+            add(audible_search(t, a, kw))
         except Exception as e:  # noqa: BLE001 - the others still count
-            log.info("Books: %s failed: %s", fn.__name__, e)
+            log.info("Books: Audible search failed: %s", e)
+            break
+        if any(_sim(title, c.get("title")) >= 0.85 for c in out):
+            break   # found it: no need to ask again
+    if not any(_sim(title, c.get("title")) >= 0.85 for c in out):
+        for fn in (itunes_search, openlibrary_search):
+            try:
+                add(fn(title, author))
+            except Exception as e:  # noqa: BLE001
+                log.info("Books: %s failed: %s", fn.__name__, e)
     return out
 
 
@@ -223,35 +300,124 @@ def _dur_score(diff_min: float) -> float:
     return 0.0
 
 
-def score(cands: list[dict], d: dict, duration_s: float) -> list[dict]:
-    """Score and sort results for a book (d = its details now). Each gets score (0-1) and reasons (words)."""
+FULL_CAST = re.compile(r"full[ -]?cast|dramati[sz]|radio theat|audio drama|radio play|various artists|bbc radio", re.I)
+
+
+def _seq_of(series: list[dict], name: str | None = None) -> str | None:
+    for x in series or []:
+        if x.get("seq") and (name is None or books.series_key(x.get("name") or "") == books.series_key(name)):
+            return str(x["seq"])
+    return None
+
+
+_EDITION = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]")
+
+
+def _title_forms(t: str | None) -> list[str]:
+    """A result's title as it may be written: as is, without "(Full-Cast Edition)" and the like, without its series
+    ("Confessions of a Trash Droid, Book 7: Absolute Zero" -> "Absolute Zero"), the part after a colon."""
+    t = t or ""
+    forms = [t, _EDITION.sub("", t)]
+    plain, _ = books.split_title_series(t)
+    if plain:
+        forms.append(plain)
+    if ":" in t:
+        forms += [t.split(":", 1)[1], _EDITION.sub("", t.split(":", 1)[1])]
+    forms.append(re.sub(r",?\s*(?:book|volume|vol\.?|part)\s*\d+(?:\.\d+)?\s*$", "", _EDITION.sub("", t), flags=re.I))
+    return [x.strip() for x in forms if x and x.strip()]
+
+
+def _title_sim(mine: str | None, c: dict) -> float:
+    ts = 0.0
+    for f in _title_forms(c.get("title")) + [f"{c.get('title')} {c.get('subtitle') or ''}"]:
+        ts = max(ts, _sim(mine, f), _sim(_EDITION.sub("", mine or ""), f))
+    return ts
+
+
+def checks(c: dict, d: dict, duration_s: float, hint: str = "") -> dict:
+    """Each part compared, for the person and for the score: "ok" / "near" / "off" / "?" (not known)."""
     title, authors = d.get("title"), d.get("authors") or []
+    ts = _title_sim(title, c)
+    au = max((_sim(a, b) for a in authors for b in c.get("authors") or []), default=None if not authors else 0.0)
+    if au is not None and au < 0.6 and any(_sim(a, n) >= 0.85 for a in authors for n in c.get("narrators") or []):
+        au = None   # the files' "artist" is the narrator (common in rips): no author to compare
+    out = {"title": "ok" if ts >= 0.9 else "near" if ts >= 0.7 else "off",
+           "author": "?" if au is None or not c.get("authors") else "ok" if au >= 0.85 else "near" if au >= 0.6 else "off"}
+    if c.get("duration_s") and duration_s:
+        diff = abs(c["duration_s"] - duration_s)
+        out["length"] = "ok" if diff <= max(300, 0.03 * duration_s) else "near" if diff <= 0.1 * duration_s else "off"
+    else:
+        out["length"] = "?"
+    mine = d.get("narrators") or []
+    theirs = c.get("narrators") or []
+    cast = bool(FULL_CAST.search(" ".join([hint, " ".join(mine)])))
+    if cast:   # a full-cast / dramatised recording: one with many voices
+        out["narrators"] = "ok" if len(theirs) >= 3 or FULL_CAST.search(f"{c.get('title')} {c.get('subtitle') or ''}") else "off"
+    elif mine and theirs:
+        out["narrators"] = "ok" if max(_sim(a, b) for a in mine for b in theirs) >= 0.85 else "off"
+    else:
+        out["narrators"] = "?"
+    my_seq = _seq_of(d.get("series") or [])
+    their_seq = None
+    for x in d.get("series") or []:
+        their_seq = their_seq or _seq_of(c.get("series") or [], x.get("name"))
+    out["series"] = "?" if not (my_seq and their_seq) else "ok" if books.seq_value(my_seq) == books.seq_value(their_seq) else "off"
+    out["_ts"], out["_au"] = ts, au or 0.0
+    return out
+
+
+def _len_score(diff_s: float, duration_s: float) -> float:
+    """1 within 0.5% (or a minute), falling to 0.6 at 3% and 0 at 10%: Audible's listed lengths and the files'
+    differ by a few minutes on long books (8.5 h full-cast Harry Potter: 11 min, 2%)."""
+    share = diff_s / max(duration_s, 1)
+    if diff_s <= 60 or share <= 0.005:
+        return 1.0
+    if share <= 0.03:
+        return 1.0 - 0.4 * (share - 0.005) / 0.025
+    if share <= 0.10:
+        return 0.6 * (0.10 - share) / 0.07
+    return 0.0
+
+
+def score(cands: list[dict], d: dict, duration_s: float, hint: str = "") -> list[dict]:
+    """Score and sort results for a book (d = what its files say; hint = its folder / file names). Each result gets a
+    score (0-1), reasons (words) and checks (each part compared: title, author, length, narrators, series)."""
     seen = set()
     out = []
     for c in cands:
         reasons = []
+        ck = checks(c, d, duration_s, hint)
+        ts, au = ck.pop("_ts"), ck.pop("_au")
         if c.get("exact") or (d.get("asin") and c.get("asin") == d.get("asin")) or (d.get("isbn") and c.get("isbn") == d.get("isbn")):
             s = 1.0
             reasons.append("same ASIN" if c.get("asin") and c.get("asin") == d.get("asin") else
                            "same ISBN" if c.get("isbn") and c.get("isbn") == d.get("isbn") else "the one you asked for")
         else:
-            ts = max(_sim(title, c.get("title")), _sim(title, f"{c.get('title')} {c.get('subtitle') or ''}"))
-            au = max((_sim(a, b) for a in authors for b in c.get("authors") or []), default=0.0)
             if c.get("duration_s") and duration_s:
                 diff = abs(c["duration_s"] - duration_s) / 60
-                s = 0.7 * _dur_score(diff) + 0.2 * ts + 0.1 * au
+                s = 0.6 * _len_score(diff * 60, duration_s) + 0.25 * ts + 0.15 * au
                 reasons.append("same length" if diff <= 1 else f"{round(diff)} min {'longer' if c['duration_s'] > duration_s else 'shorter'}")
             else:
                 s = 0.8 * (0.65 * ts + 0.35 * au)  # without a length it never counts as certain
                 reasons.append("length not known")
+            if ck["narrators"] == "ok":
+                s += 0.05
+                reasons.append("full cast" if FULL_CAST.search(hint + " ".join(d.get("narrators") or [])) else "same narrator")
+            elif ck["narrators"] == "off":
+                cast = bool(FULL_CAST.search(hint + " " + " ".join(d.get("narrators") or [])))
+                s -= 0.3 if cast else 0.15   # Stephen Fry's reading isn't the full-cast edition (2 Dec 2026)
+                reasons.append("not the full cast" if cast else "other narrator")
+            if ck["series"] == "off":
+                s -= 0.3    # book 4 of a series isn't book 5
+                reasons.append("another book of the series")
             if ts >= 0.95:
                 reasons.append("same title")
             if au >= 0.95:
                 reasons.append("same author")
-        c = {**c, "score": round(max(0.0, min(1.0, s)), 3), "reasons": reasons}
-        dup = (_norm(c.get("title")), _norm((c.get("authors") or [""])[0]), round((c.get("duration_s") or 0) / 120))
-        if dup in seen and c["source"].startswith("Audible"):
-            continue  # the same edition from another Audible store
+        c = {**c, "score": round(max(0.0, min(1.0, s)), 3), "reasons": reasons, "checks": ck}
+        dup = c.get("asin") or c["key"]
+        if dup in seen:
+            continue  # the same edition twice (another store, another search)
         seen.add(dup)
         out.append(c)
     out.sort(key=lambda c: c["score"], reverse=True)
@@ -259,14 +425,41 @@ def score(cands: list[dict], d: dict, duration_s: float) -> list[dict]:
 
 
 def clear_winner(cands: list[dict]) -> dict | None:
+    """Taken without asking only when it's certain: the same ASIN / ISBN, or a high score well ahead of the next with
+    the title right, the length within 5 min (or 3%), and no narrator or series that disagrees."""
     if not cands:
         return None
     top = cands[0]
     if top["score"] >= 1.0 and any(r.startswith("same AS") or r.startswith("same IS") or r == "the one you asked for"
                                    for r in top["reasons"]):
         return top
+    ck = top.get("checks") or {}
+    if ck.get("title") != "ok" or ck.get("length") != "ok" or ck.get("narrators") == "off" or ck.get("series") == "off":
+        return None
     nxt = cands[1]["score"] if len(cands) > 1 else 0.0
     return top if top["score"] >= AUTO_SCORE and top["score"] - nxt >= AUTO_GAP else None
+
+
+def doubts(r: dict) -> list[str]:
+    """Why a book's details might be wrong (an automatic match to look at): words for the person; [] = fine."""
+    chosen = json.loads(r.get("chosen") or "{}")
+    m = chosen.get("matched")
+    if not m or r.get("match_state") not in ("auto", "picked") or chosen.get("confirmed"):
+        return []
+    meta = json.loads(r.get("file_meta") or "{}")
+    c = next((x for x in json.loads(r.get("candidates") or "[]") if x.get("key") == m.get("key")), None)
+    out = []
+    if meta.get("asin") and c and c.get("asin") and c["asin"] != meta["asin"]:
+        out.append(f"your files say Audible {meta['asin']}, the match is {c['asin']}")
+    if c and c.get("duration_s") and r.get("duration_s"):
+        diff = abs(c["duration_s"] - r["duration_s"])
+        if diff > max(600, 0.05 * r["duration_s"]):
+            out.append(f"{round(diff / 60)} min {'longer' if c['duration_s'] > r['duration_s'] else 'shorter'} than your files")
+    elif c is not None and not c.get("duration_s") and not (meta.get("asin") and c.get("asin") == meta.get("asin")):
+        out.append(f"matched from {m.get('source')}, which doesn't know the length")
+    if meta.get("asin") and not (m.get("source") or "").startswith("Audible"):
+        out.append(f"your files have an Audible id ({meta['asin']}) but the details came from {m.get('source')}")
+    return out
 
 
 def default_fields(r: dict, d: dict, c: dict) -> list[str]:
@@ -313,7 +506,8 @@ def find(bid: str, title: str | None = None, author: str | None = None, ident: s
             # "Carl's Doomsday Scenario: Dungeon Crawler Carl, Book 2" -> "Carl's Doomsday Scenario"
             plain, _ = books.split_title_series(title or d.get("title") or "")
             cands += search_providers(plain or "", author if author is not None else (d.get("authors") or [None])[0])
-    found = score(cands, d, r["duration_s"])
+    hint = " ".join(list(Path(r["relpath"]).parts[-2:]) + (d.get("narrators") or []))   # the book's own names only
+    found = score(cands, d, r["duration_s"], hint)
     for c in found:
         c["fields"] = default_fields(r, books.details(r), c)
     with connect() as conn:
@@ -385,6 +579,39 @@ def apply(bid: str, key: str, fields: list[str] | None = None, state: str = "pic
     chosen["matched"] = {"source": c["source"], "key": c["key"]}
     books.set_chosen(bid, chosen, state)
     return {"note": note}
+
+
+def confirm(bid: str) -> None:
+    """The person says the match is right: it stays, and isn't listed as worth a look any more."""
+    r = books.row(bid)
+    if r is None:
+        raise MatchError("That book isn't here any more")
+    chosen = json.loads(r["chosen"] or "{}")
+    chosen["confirmed"] = True
+    books.set_chosen(bid, chosen, "picked" if r["match_state"] == "auto" else r["match_state"])
+
+
+def reset_for_rebuild(store: str, keep_picks: bool = True) -> int:
+    """Forget what was worked out about every book (details read from the files, matches, covers fetched, series
+    lists) so the next scan reads them all again and matching starts over. Your order / files turned off stay; hand
+    picks stay when keep_picks. Who it's for, places, bookmarks, listening time and collections aren't touched.
+    Returns how many books will be matched again."""
+    n = 0
+    with connect() as conn:
+        rows = [dict(x) for x in conn.execute("SELECT id, chosen, match_state FROM books WHERE store = ?", (store,))]
+        for r in rows:
+            chosen = json.loads(r["chosen"] or "{}")
+            if keep_picks and r["match_state"] in ("picked", "kept"):
+                conn.execute("UPDATE books SET file_meta = '{}' WHERE id = ?", (r["id"],))
+                continue
+            keep = {k: v for k, v in chosen.items() if k in ("file_order", "files_off")}
+            conn.execute("UPDATE books SET file_meta = '{}', chosen = ?, candidates = NULL, match_state = 'none', "
+                         "matched_at = NULL WHERE id = ?", (json.dumps(keep), r["id"]))
+            (books.covers_dir() / f"{r['id']}-m.jpg").unlink(missing_ok=True)
+            n += 1
+        conn.execute("DELETE FROM book_series_catalog")
+    log.info("Books: rebuilding %d books' details from scratch", n)
+    return n
 
 
 def unmatch(bid: str) -> None:

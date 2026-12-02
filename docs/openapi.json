@@ -5716,6 +5716,104 @@
         ]
       }
     },
+    "/api/books/matching": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Matching",
+        "description": "Books to look at (parents): the ones Dielify couldn't decide, and automatic matches that don't add up.",
+        "operationId": "matching_api_books_matching_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/books/rebuild": {
+      "get": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Rebuild State",
+        "operationId": "rebuild_state_api_books_rebuild_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Rebuild",
+        "description": "Read every book again from its files and match it again (parents). Who each book is for, places, bookmarks,\nlistening time and collections stay; hand picks stay unless keep_picks is false.",
+        "operationId": "rebuild_api_books_rebuild_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RebuildIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RebuildState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/books/{book_id}": {
       "get": {
         "tags": [
@@ -6945,6 +7043,54 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Candidates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/{book_id}/match/confirm": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Confirm Match",
+        "description": "It's right: the details it has stay, and it stops being listed as worth a look.",
+        "operationId": "confirm_match_api_books__book_id__match_confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "book_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Book Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookPage"
                 }
               }
             }
@@ -10726,6 +10872,15 @@
             "title": "Reasons",
             "default": []
           },
+          "checks": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Checks",
+            "description": "title / author / length / narrators / series: ok, near, off or ? (not known)",
+            "default": {}
+          },
           "fields": {
             "items": {
               "type": "string"
@@ -10756,6 +10911,49 @@
             "type": "number",
             "title": "Duration S",
             "description": "Your files' length, to compare"
+          },
+          "yours": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/YourFiles"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "none | auto | picked | needs | nomatch | kept"
+          },
+          "doubts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Doubts",
+            "description": "Why the details it has now might be wrong",
+            "default": []
+          },
+          "matched_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Matched Key",
+            "description": "The result it was matched to"
           }
         },
         "type": "object",
@@ -15205,6 +15403,46 @@
         ],
         "title": "RatingList"
       },
+      "RebuildIn": {
+        "properties": {
+          "keep_picks": {
+            "type": "boolean",
+            "title": "Keep Picks",
+            "description": "Keep the books you picked or kept by hand",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "RebuildIn"
+      },
+      "RebuildState": {
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "title": "Running"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "running"
+        ],
+        "title": "RebuildState"
+      },
       "Recap": {
         "properties": {
           "period": {
@@ -15603,6 +15841,92 @@
           "songs"
         ],
         "title": "RestoredPerson"
+      },
+      "Review": {
+        "properties": {
+          "needs": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "type": "array",
+            "title": "Needs",
+            "description": "Dielify couldn't tell which book it is: pick one"
+          },
+          "check": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "type": "array",
+            "title": "Check",
+            "description": "Matched by itself, but something doesn't add up: worth a look"
+          }
+        },
+        "type": "object",
+        "required": [
+          "needs",
+          "check"
+        ],
+        "title": "Review"
+      },
+      "ReviewItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors",
+            "default": []
+          },
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          },
+          "relpath": {
+            "type": "string",
+            "title": "Relpath"
+          },
+          "cover_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Url"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "doubts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Doubts",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "duration_s",
+          "relpath",
+          "state"
+        ],
+        "title": "ReviewItem"
       },
       "RssLink": {
         "properties": {
@@ -17642,6 +17966,70 @@
           "watch_url"
         ],
         "title": "VideoInfo"
+      },
+      "YourFiles": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authors",
+            "default": []
+          },
+          "narrators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Narrators",
+            "default": []
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesRef"
+            },
+            "type": "array",
+            "title": "Series",
+            "default": []
+          },
+          "asin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asin"
+          },
+          "relpath": {
+            "type": "string",
+            "title": "Relpath"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "duration_s": {
+            "type": "number",
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "relpath",
+          "files",
+          "duration_s"
+        ],
+        "title": "YourFiles",
+        "description": "What the book's own files say (to compare results with)."
       },
       "YtArtist": {
         "properties": {

@@ -19,6 +19,8 @@ from . import bookdupes, bookseries, bookauthors, booklog, bookmatch, books
 from .custom_api import Session, _quiet, media_session, session
 from .library import people
 
+import logging
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/books", tags=["books"])
 
 
@@ -120,6 +122,8 @@ class Candidate(BaseModel):
     cover_url: str | None = None
     score: float = 0
     reasons: list[str] = []
+    checks: dict[str, str] = Field({}, description="title / author / length / narrators / series: ok, near, off or ? "
+                                                    "(not known)")
     fields: list[str] = Field([], description="What taking it changes, unless you choose otherwise")
 
 
@@ -217,9 +221,52 @@ class SearchIn(BaseModel):
     ident: str | None = Field(None, max_length=500, description="An ASIN, ISBN or Audible link")
 
 
+class YourFiles(BaseModel):
+    """What the book's own files say (to compare results with)."""
+    title: str
+    authors: list[str] = []
+    narrators: list[str] = []
+    series: list[SeriesRef] = []
+    asin: str | None = None
+    relpath: str
+    files: int
+    duration_s: float
+
+
 class Candidates(BaseModel):
     candidates: list[Candidate]
     duration_s: float = Field(description="Your files' length, to compare")
+    yours: YourFiles | None = None
+    state: str | None = Field(None, description="none | auto | picked | needs | nomatch | kept")
+    doubts: list[str] = Field([], description="Why the details it has now might be wrong")
+    matched_key: str | None = Field(None, description="The result it was matched to")
+
+
+class ReviewItem(BaseModel):
+    id: str
+    title: str
+    authors: list[str] = []
+    duration_s: float
+    relpath: str
+    cover_url: str | None = None
+    state: str
+    doubts: list[str] = []
+
+
+class Review(BaseModel):
+    needs: list[ReviewItem] = Field(description="Dielify couldn't tell which book it is: pick one")
+    check: list[ReviewItem] = Field(description="Matched by itself, but something doesn't add up: worth a look")
+
+
+class RebuildIn(BaseModel):
+    keep_picks: bool = Field(True, description="Keep the books you picked or kept by hand")
+
+
+class RebuildState(BaseModel):
+    running: bool
+    done: int = 0
+    total: int = 0
+    message: str = ""
 
 
 class MatchIn(BaseModel):
@@ -876,6 +923,69 @@ def remove_duplicates(body: DupeRemove, s: Session = Depends(session)) -> DupeRe
     return DupeRemoved(freed=freed, removed=n)
 
 
+@router.get("/matching", response_model=Review)
+def matching(s: Session = Depends(session)) -> Review:
+    """Books to look at (parents): the ones Dielify couldn't decide, and automatic matches that don't add up."""
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do that")
+    with books.connect() as conn:
+        rows = [dict(x) for x in conn.execute("SELECT * FROM books WHERE store = ? ORDER BY relpath", (s.lib.store,))]
+    needs, check = [], []
+    for r in rows:
+        d = books.details(r)
+        item = dict(id=r["id"], title=d.get("title") or "", authors=d.get("authors") or [], duration_s=r["duration_s"],
+                    relpath=r["relpath"], cover_url=_cover_url(r), state=r["match_state"])
+        if r["match_state"] in ("needs", "nomatch"):
+            needs.append(ReviewItem(**item))
+        else:
+            why = bookmatch.doubts(r)
+            if why:
+                check.append(ReviewItem(**item, doubts=why))
+    return Review(needs=needs, check=check)
+
+
+_rebuild = {"running": False, "done": 0, "total": 0, "message": ""}
+
+
+@router.get("/rebuild", response_model=RebuildState)
+def rebuild_state(s: Session = Depends(session)) -> RebuildState:
+    return RebuildState(**_rebuild)
+
+
+@router.post("/rebuild", response_model=RebuildState, status_code=202)
+def rebuild(body: RebuildIn, s: Session = Depends(session)) -> RebuildState:
+    """Read every book again from its files and match it again (parents). Who each book is for, places, bookmarks,
+    listening time and collections stay; hand picks stay unless keep_picks is false."""
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do that")
+    if _rebuild["running"]:
+        return RebuildState(**_rebuild)
+    store = s.lib.store
+    total = bookmatch.reset_for_rebuild(store, body.keep_picks)
+    _rebuild.update(running=True, done=0, total=total, message="Reading your audiobooks again…")
+
+    def run():
+        try:
+            books.scan(store)
+            _rebuild["message"] = "Looking up each book…"
+            while True:
+                n = bookmatch.match_pending()
+                with books.connect() as conn:
+                    left = conn.execute("SELECT COUNT(*) FROM books WHERE store = ? AND match_state = 'none'", (store,)).fetchone()[0]
+                _rebuild["done"] = max(0, _rebuild["total"] - left)
+                if n == 0 or left == 0:
+                    break
+            _rebuild["message"] = "Done"
+        except Exception as e:  # noqa: BLE001 - shown on the Settings page
+            log.warning("Rebuilding the audiobooks failed: %s", e)
+            _rebuild["message"] = f"Stopped: {e}. It carries on with the next scan."
+        finally:
+            _rebuild["running"] = False
+    import threading
+    threading.Thread(target=run, name="books-rebuild", daemon=True).start()
+    return RebuildState(**_rebuild)
+
+
 # --- one book ---------------------------------------------------------------------------------------------
 
 @router.get("/{book_id}", response_model=BookPage)
@@ -1130,8 +1240,15 @@ def drop_progress(book_id: str, s: Session = Depends(session)) -> Response:
 # --- matching -------------------------------------------------------------------------------------------
 
 def _cands(r: dict, found: list[dict]) -> Candidates:
+    d = books.details({**r, "chosen": "{}"})
+    chosen = json.loads(r.get("chosen") or "{}")
+    yours = YourFiles(title=d.get("title") or "", authors=d.get("authors") or [], narrators=d.get("narrators") or [],
+                      series=[SeriesRef(name=x["name"], seq=x.get("seq")) for x in d.get("series") or [] if x.get("name")],
+                      asin=d.get("asin"), relpath=r["relpath"], files=len(books.files_of(r["id"])), duration_s=r["duration_s"])
     return Candidates(candidates=[Candidate(**{k: v for k, v in c.items() if k in Candidate.model_fields}) for c in found],
-                      duration_s=r["duration_s"])
+                      duration_s=r["duration_s"], yours=yours, state=r.get("match_state"), doubts=bookmatch.doubts(r),
+                      matched_key=(chosen.get("matched") or {}).get("key"))
+
 
 
 @router.get("/{book_id}/match", response_model=Candidates)
@@ -1176,6 +1293,16 @@ def take_match(book_id: str, body: MatchIn, s: Session = Depends(session)) -> Bo
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from e
     bookmatch.notice_needs(r["store"])
     return _page(s, books.row(book_id), note)
+
+
+@router.post("/{book_id}/match/confirm", response_model=BookPage)
+def confirm_match(book_id: str, s: Session = Depends(session)) -> BookPage:
+    """It's right: the details it has stay, and it stops being listed as worth a look."""
+    r = _book(s, book_id)
+    if not _can_edit(s, r):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can change this book")
+    bookmatch.confirm(book_id)
+    return _page(s, books.row(book_id))
 
 
 @router.delete("/{book_id}/match", response_model=BookPage)

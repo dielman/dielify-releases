@@ -115,3 +115,96 @@ def test_collection_folder_names(monkeypatch):  # noqa: F811
         assert got["The Magic Faraway Tree"][1] == [("The Magic Faraway Tree by Enid Blyton", "2")]
         assert "The Folk of the Faraway Tree" in got                                        # no trailing "mp3"
         assert "Audible Children's Collection" not in got
+
+
+def test_matching_looks_at_narrators_series_and_leaves_out_junk():
+    """2 Dec 2026: length alone picked Stephen Fry's reading for a full-cast Harry Potter; summaries came up as
+    results; book 4 of a series could be taken for book 5."""
+    from dielify import bookmatch
+
+    def c(key, title, mins, narrators, series=None):
+        return {"source": "Audible (AU)", "key": key, "title": title, "subtitle": None, "authors": ["J.K. Rowling"],
+                "narrators": narrators, "series": series or [], "asin": key.split(":")[-1], "duration_s": mins * 60}
+    mine = {"title": "Harry Potter and the Philosopher's Stone", "authors": ["J.K. Rowling"], "narrators": ["Various Artists"]}
+    out = bookmatch.score([c("audible:au:FRY", "Harry Potter and the Philosopher's Stone", 505, ["Stephen Fry"]),
+                           c("audible:au:CAST", "Harry Potter and the Philosopher's Stone", 521,
+                             ["Hugh Laurie", "Matthew Macfadyen", "Riz Ahmed", "Michelle Gomez"])],
+                          mine, 510 * 60, hint="Harry Potter - Full Cast Audio Editions/J.K. Rowling (1997) ...")
+    assert out[0]["key"] == "audible:au:CAST" and out[0]["checks"]["narrators"] == "ok"
+    assert out[1]["checks"]["narrators"] == "off"
+    assert bookmatch.clear_winner(out) is None or bookmatch.clear_winner(out)["key"] == "audible:au:CAST"
+
+    # the series number decides between two books of one series of the same length
+    mine = {"title": "Gate", "authors": ["Matt Dinniman"], "series": [{"name": "Dungeon Crawler Carl", "seq": "4"}]}
+    out = bookmatch.score([c("audible:au:B5", "Gate", 600, [], [{"name": "Dungeon Crawler Carl", "seq": "5"}]),
+                           c("audible:au:B4", "Gate", 600, [], [{"name": "Dungeon Crawler Carl", "seq": "4"}])], mine, 600 * 60)
+    assert out[0]["key"] == "audible:au:B4" and out[1]["checks"]["series"] == "off"
+
+    # a summary / study guide is never a result
+    assert bookmatch._junk({"title": "Harry Potter and the Chamber of Secrets by J.K. Rowling (Book Analysis)"}, "Harry Potter")
+    assert not bookmatch._junk({"title": "The Summary of Everything"}, "The Summary of Everything")
+
+    # a length 30 min out is never taken by itself, however good the title
+    mine = {"title": "Spell or High Water", "authors": ["Scott Meyer"]}
+    out = bookmatch.score([c("audible:au:X", "Spell or High Water", 600, [])], {**mine}, 630 * 60)
+    out[0]["authors"] = ["Scott Meyer"]
+    assert out[0]["checks"]["length"] == "near" and bookmatch.clear_winner(out) is None
+
+
+def test_review_list_confirm_and_rebuild(monkeypatch, josh_is_the_pc_profile):  # noqa: F811
+    """Settings > Audiobooks > Matching (books to pick, automatic matches worth a look) and Rebuild (2 Dec 2026)."""
+    import time
+    from dielify import bookmatch
+    no_matching(monkeypatch)
+    root = store_dir()
+    tone(root / "Andy Weir" / "Project Hail Mary" / "a.m4b", 4, {"album": "Project Hail Mary", "artist": "Andy Weir"})
+    tone(root / "Scott Meyer" / "Spell or High Water" / "a.m4b", 6, {"album": "Spell or High Water", "artist": "Scott Meyer"})
+    with make_client() as c:
+        h = login(c)
+        kid = add_kid(c)
+        c.post("/api/books/scan", headers=h)
+        ids = {b["title"]: b["id"] for b in c.get("/api/books", headers=h).json()["books"]}
+        phm, spell = ids["Project Hail Mary"], ids["Spell or High Water"]
+
+        def cand(key, title, secs, author):
+            return {"source": "Audible (AU)", "key": key, "title": title, "authors": [author], "narrators": [],
+                    "series": [], "asin": key.split(":")[-1], "duration_s": secs, "region": "au"}
+        # Spell matched by itself long ago to a recording far longer than the files: worth a look
+        monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [cand("audible:au:SPELL", "Spell or High Water", 3000, "Scott Meyer")]
+                            if "Spell" in t else [cand("audible:au:P1", "Project Hail Mary", 4, "Andy Weir"),
+                                                  cand("audible:au:P2", "Project Hail Mary", 4, "Andy Weir")])
+        bookmatch.find(spell)
+        bookmatch.apply(spell, "audible:au:SPELL", None, state="auto")
+        bookmatch.match_pending()
+        r = c.get("/api/books/matching", headers=h).json()
+        assert [x["title"] for x in r["needs"]] == ["Project Hail Mary"]          # two equal results: you pick
+        assert [x["title"] for x in r["check"]] == ["Spell or High Water"] and "longer" in r["check"][0]["doubts"][0]
+        assert c.get("/api/books/matching", headers=kid).status_code == 403
+        m = c.get(f"/api/books/{spell}/match", headers=h).json()
+        assert m["yours"]["title"] == "Spell or High Water" and m["matched_key"] == "audible:au:SPELL" and m["doubts"]
+        assert m["candidates"][0]["checks"]["length"] == "off"
+        c.post(f"/api/books/{spell}/match/confirm", headers=h)                    # "It's right"
+        assert c.get("/api/books/matching", headers=h).json()["check"] == []
+
+        # Rebuild: everything read and matched again; who it's for and places stay; hand picks stay if asked
+        c.put(f"/api/books/{phm}/shelf", headers=h, json={"people": ["josh", "emma"]})
+        c.put(f"/api/books/{phm}/progress", headers=h, json={"position_s": 2})
+        c.post(f"/api/books/{phm}/match", headers=h, json={"key": "audible:au:P1"})   # a hand pick
+        st = c.post("/api/books/rebuild", headers=h, json={"keep_picks": True}).json()
+        assert st["total"] == 0          # both are hand picks (Spell was confirmed): kept, nothing to match again
+        for _ in range(100):
+            st = c.get("/api/books/rebuild", headers=h).json()
+            if not st["running"]:
+                break
+            time.sleep(0.1)
+        assert st["message"] == "Done"
+        page = c.get(f"/api/books/{phm}", headers=h).json()
+        assert page["book"]["match_state"] == "picked" and page["book"]["position_s"] == 2
+        assert phm in [b["id"] for b in c.get("/api/books", headers=kid).json()["books"]]
+        c.post("/api/books/rebuild", headers=h, json={"keep_picks": False})
+        for _ in range(100):
+            if not c.get("/api/books/rebuild", headers=h).json()["running"]:
+                break
+            time.sleep(0.1)
+        assert c.get(f"/api/books/{phm}", headers=h).json()["book"]["match_state"] == "needs"   # asked again
+        assert c.get(f"/api/books/{phm}", headers=h).json()["book"]["position_s"] == 2
