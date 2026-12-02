@@ -1389,6 +1389,10 @@ src/dielify/
   Matching + Rebuild. Live trials: build/match_trial.py (kids' folder, his 9 picks, 20 control: all right),
   build/rebuild_trial.py (full rebuild of a copy: 2.7 min, 236 auto + 11 ask, no doubts, shelves unchanged).
 
+- **Published v1.1.6** (2 Dec; Josh: "Publish"; 386 tests, release checks clean (224 phone libraries); installer 99 MB,
+  APK 9.5 MB; tag on 04413ff; not yet tried by Josh; phone emulator flows not rerun: the phone change was two labels):
+  folder-import fix, series-not-editions fix, matching rebuilt + review screen + Rebuild, matching never depends on
+  folders, books not found are asked about (all below).
 - **Matching never depends on folders (Josh, 2 Dec: "I should not need to worry about folder structure for matching
   to work. That is not a thing"; built, not released):** books.describe marks what it took from where a book sits as
   meta["_guessed"] (authors from the nearest "... by Author" folder, else the top folder unless NOT_A_PERSON; series

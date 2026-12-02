@@ -577,7 +577,7 @@ app).
 
 **Not doing (Josh, 1 Dec):** tempo / workout mixes, Dielify in any browser over Tailscale, **scrobbling (ever)**.
 
-## 1.1.6: audiobooks you can trust (Josh, 2 Dec; built, not published)
+## 1.1.6: audiobooks you can trust (Josh, 2 Dec; published 2 Dec)
 
 - Adding a folder with other files in it: those files are left out, never an error.
 - A dropped folder holding several books keeps its layout; a series sharing one album tag isn't "editions".
