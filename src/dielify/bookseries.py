@@ -94,15 +94,63 @@ def members(name: str, asins: list[str]) -> list[dict]:
 
 
 def _title_key(t: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
+    """A title without the series written into it or edition words: "The Ghost Brigades: Old Man's War Book 2",
+    "Old Man's War (Unabridged)" and "Old Man's War: Book 1" are the book's own title."""
+    t = books.clean_title(t or "") or ""
+    plain, _ = books.split_title_series(t)
+    t = plain or t
+    t = re.sub(r"\s*[:\-–]\s*(?:book|volume|vol\.?|part)\s*\d+(?:\.\d+)?\s*$", "", t, flags=re.I)
+    t = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]\s*", " ", t)
+    return re.sub(r"[^a-z0-9]+", " ", t.lower().replace("'", "").replace("’", "")).strip()
 
 
-def missing(name: str, have: list[dict]) -> list[dict]:
-    """The series' books that aren't among `have` (books.details() of yours in the series), in series order."""
+def _real_date(m: dict) -> str:
+    d = str(m.get("released") or "")
+    return d if d[:4].isdigit() and int(d[:4]) < 2100 else "9999"   # Audible's "2200-01-01" = not a real date
+
+
+def _one_per_book(members: list[dict]) -> list[dict]:
+    """Audible lists a series' re-releases as more members (Old Man's War: 2007, 2017, 2025 "Book 1", ...): one per
+    book, by its number (or its own title when unnumbered). The first real release is the one shown, titled plainly."""
+    groups: dict[str, list[dict]] = {}
+    for m in members:
+        key = f"#{books.seq_value(m['seq'])}" if m.get("seq") else f"t:{_title_key(m['title'])}"
+        groups.setdefault(key, []).append(m)
+    out = []
+    for g in groups.values():
+        first = min(g, key=lambda m: (_real_date(m), m["title"]))
+        plain = books.clean_title(books.split_title_series(first["title"])[0] or first["title"])
+        plain = re.sub(r"\s*[:\-–]\s*(?:book|volume|vol\.?|part)\s*\d+(?:\.\d+)?\s*$", "", plain or "", flags=re.I)
+        out.append({**first, "title": plain or first["title"], "editions": [m["asin"] for m in g]})
+    return out
+
+
+def missing(name: str, have: list[dict], names: list[str] | None = None) -> list[dict]:
+    """The series' books that aren't among `have` (books.details() of yours in the series), in series order. A book
+    counts as yours by any of its editions' Audible ids, its title, or its number in the series (re-releases under new
+    ids and titles: Josh, 2 Dec 2026). `names` = other names the series goes by (merged series), asked too."""
     asins = [d.get("asin") for d in have if d.get("asin")]
     ours_asin = {a.upper() for a in asins}
     ours_title = {_title_key(d.get("title") or "") for d in have}
-    out = [m for m in members(name, asins)
-           if m["asin"].upper() not in ours_asin and _title_key(m["title"]) not in ours_title]
+    want = books.series_key(name)
+    ours_seq = set()
+    for d in have:
+        for x in d.get("series") or []:
+            if x.get("seq") and books.series_key(x.get("name") or "") == want:
+                ours_seq.add(books.seq_value(x["seq"]))
+    found: list[dict] = []
+    seen_names = set()
+    for n in [name] + list(names or []):
+        k = books.series_key(n)
+        if k in seen_names:
+            continue
+        seen_names.add(k)
+        found += members(n, asins)
+    out = []
+    for m in _one_per_book(found):
+        if ({a.upper() for a in m["editions"]} & ours_asin or _title_key(m["title"]) in ours_title
+                or (m.get("seq") and books.seq_value(m["seq"]) in ours_seq)):
+            continue
+        out.append(m)
     out.sort(key=lambda m: (books.seq_value(m["seq"]), m["title"].casefold()))
     return out

@@ -24,6 +24,8 @@ def test_shared_rules_fixture_matches_the_pc():
     fx = json.loads((Path(__file__).parent / "fixtures" / "shared_rules.json").read_text(encoding="utf-8"))
     assert all(artist_key(n) == k for n, k in fx["artist_key"].items())
     assert all(split_artists(t) == p for t, p in fx["split_artists"].items())
+    from dielify.books import series_key
+    assert all(series_key(n) == k for n, k in fx["series_key"].items())
 
 
 def test_no_two_api_types_share_a_name():

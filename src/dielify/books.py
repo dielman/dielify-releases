@@ -737,6 +737,8 @@ def details(r: dict) -> dict:
     d = {**meta, **{k: v for k, v in chosen.items() if v not in (None, "", [])}}
     for k in ("authors", "narrators", "genres", "series", "chapters"):
         d.setdefault(k, [])
+    if d["series"]:
+        d["series"] = _merged_series(r.get("store") or "", d["series"])
     d["title"] = d.get("title") or "Untitled"
     return d
 
@@ -911,8 +913,80 @@ def forget_progress(profile: str, bid: str) -> None:
         conn.execute("DELETE FROM book_progress WHERE profile = ? AND book_id = ? AND finished = 0", (profile, bid))
 
 
+# Words that don't make a series another one: "The Captive's War" = "Captive's War", "Lock In Series" = "Lock In",
+# "Harry Potter (Full-Cast Editions)" = "Harry Potter", "Ascend Online [publication order]" = "Ascend Online"
+_SERIES_EXTRA = re.compile(r"\s*[\(\[][^\)\]]*[\)\]]\s*")
+
+
 def series_key(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", name.casefold()).strip()
+    """Two spellings of one series give the same key (Audible's "Old Man's War" / "Old Man’s War", re-releases)."""
+    k = _SERIES_EXTRA.sub(" ", name or "").casefold().replace("&", " and ")
+    k = re.sub(r"[^a-z0-9]+", " ", k.replace("'", "").replace("’", "")).strip()
+    k = re.sub(r"^the\s+", "", k)
+    k = re.sub(r"\s+(?:series|saga|books|novels|collection|sequence|cycle)$", "", k)
+    return k or re.sub(r"[^a-z0-9]+", " ", (name or "").casefold()).strip()
+
+
+_merges: dict[str, tuple[float, dict[str, str]]] = {}
+
+
+def series_merges(store: str) -> dict[str, str]:
+    """Series put together by hand: key -> the series' name (cached 30 s; merge / unmerge clear it)."""
+    k = (store or "").casefold()
+    got = _merges.get(k)
+    if got and time.time() - got[0] < 30:
+        return got[1]
+    with connect() as conn:
+        m = {r["from_key"]: r["to_name"] for r in conn.execute(
+            "SELECT from_key, to_name FROM book_series_merge WHERE store = ? COLLATE NOCASE", (store,))}
+    _merges[k] = (time.time(), m)
+    return m
+
+
+def merge_series(store: str, names: list[str], into: str) -> None:
+    """These series are one: every book of them shows as `into` (its numbers stay)."""
+    into = into.strip()
+    with connect() as conn:
+        for n in names:
+            fk = series_key(n)
+            if fk and fk != series_key(into):
+                conn.execute("INSERT OR REPLACE INTO book_series_merge (store, from_key, to_name, merged_at) VALUES (?, ?, ?, ?)",
+                             (store, fk, into, time.time()))
+        # anything merged into one of these now goes to `into` too
+        for n in names:
+            conn.execute("UPDATE book_series_merge SET to_name = ? WHERE store = ? COLLATE NOCASE AND to_name = ?", (into, store, n))
+    _merges.pop((store or "").casefold(), None)
+
+
+def unmerge_series(store: str, into: str) -> int:
+    with connect() as conn:
+        n = conn.execute("DELETE FROM book_series_merge WHERE store = ? COLLATE NOCASE AND to_name = ?", (store, into)).rowcount
+    _merges.pop((store or "").casefold(), None)
+    return n
+
+
+def merged_from(store: str, into: str) -> list[str]:
+    """The series keys put into this one by hand."""
+    return [k for k, v in series_merges(store).items() if series_key(v) == series_key(into)]
+
+
+def _merged_series(store: str, series: list[dict]) -> list[dict]:
+    """A book's series with the hand merges applied and doubles gone (Harry Potter + Harry Potter (Full-Cast
+    Editions) = one); "was" keeps the name the files / match gave (to ask Audible by)."""
+    m = series_merges(store) if store else {}
+    out, seen = [], {}
+    for x in series or []:
+        name = x.get("name") or ""
+        to = m.get(series_key(name))
+        y = {**x, "name": to, "was": name} if to else dict(x)
+        k = series_key(y.get("name") or "")
+        if k in seen:
+            if not seen[k].get("seq") and y.get("seq"):
+                seen[k]["seq"] = y["seq"]
+            continue
+        seen[k] = y
+        out.append(y)
+    return out
 
 
 def seq_value(seq) -> float:

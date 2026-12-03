@@ -114,6 +114,14 @@ private fun BookSummary.label(): String = when {
     else -> hoursMin(durationS)
 }
 private fun BookSummary.progress(): Float = if (durationS > 0 && !finished) (positionS / durationS).toFloat().coerceIn(0f, 1f) else 0f
+/** Two spellings of one series are one (the PC's books.series_key): "Old Man's War" / "Old Man’s War", "X Series". */
+internal fun seriesKey(name: String?): String {
+    var k = (name ?: "").replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]\\s*"), " ").lowercase().replace("&", " and ").replace(Regex("['’]"), "")
+    k = k.replace(Regex("[^a-z0-9]+"), " ").trim().replace(Regex("^the\\s+"), "")
+        .replace(Regex("\\s+(?:series|saga|books|novels|collection|sequence|cycle)$"), "")
+    return k.ifEmpty { (name ?: "").lowercase() }
+}
+
 private fun BookSummary.seriesLine(): String? = series.firstOrNull()?.let { s -> if (s.seq != null) "${s.name} #${s.seq}" else s.name }
 
 // --- the Books tab -------------------------------------------------------------------------------------------
@@ -683,12 +691,12 @@ fun BookSeriesScreen(vm: AppViewModel, page: Screen.BookSeriesPage) {
                 }
                 // yours and the ones you don't have, in series order (Josh, 2 Dec 2026)
                 val seqOf = { q: String? -> q?.toDoubleOrNull() ?: 1e6 }
-                val rows: List<Pair<Double, Any>> = (s.books.map { b -> seqOf(b.series.firstOrNull { it.name.equals(s.name, true) }?.seq) to b } +
+                val rows: List<Pair<Double, Any>> = (s.books.map { b -> seqOf(b.series.firstOrNull { seriesKey(it.name) == seriesKey(s.name) }?.seq) to b } +
                     s.missing.map { m -> seqOf(m.seq) to m }).sortedBy { it.first }
                 items(rows.size, key = { i -> (rows[i].second as? com.dielify.app.net.BookSummary)?.id ?: ("m" + (rows[i].second as com.dielify.app.net.MissingBook).asin) }) { i ->
                     when (val x = rows[i].second) {
                         is com.dielify.app.net.BookSummary ->
-                            BookRow(vm, x, lead = x.series.firstOrNull { it.name.equals(s.name, true) }?.seq?.let { "#$it" } ?: "–")
+                            BookRow(vm, x, lead = x.series.firstOrNull { seriesKey(it.name) == seriesKey(s.name) }?.seq?.let { "#$it" } ?: "–")
                         is com.dielify.app.net.MissingBook -> MissingBookRow(x)
                     }
                 }

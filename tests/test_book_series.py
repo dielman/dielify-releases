@@ -139,3 +139,42 @@ def test_everything_is_matched_in_one_go_and_old_matches_are_redone(monkeypatch)
     calls = []
     monkeypatch.setattr(bookmatch, "match_pending", lambda limit=20: (calls.append(1), 20 if len(calls) < 3 else 5)[1])
     assert bookmatch.Matcher().match_pending() == 45 and len(calls) == 3
+
+
+def test_re_releases_and_merged_series_are_one(monkeypatch):
+    """Josh, 2 Dec 2026: Audible re-releases books (Old Man's War: 2007, 2017, 2025 "Book 1"...) and spells the series
+    two ways; he owns them all. One series, nothing he has listed as missing; a hand merge for the rest."""
+    from dielify import bookseries
+    no_matching(monkeypatch)
+    root = store_dir()
+    for n, (t, q) in enumerate((("Old Man's War", "Old Man's War"), ("The Ghost Brigades", "Old Man’s War"),
+                                ("The Last Colony", "The Old Man's War Series"))):
+        tone(root / "John Scalzi" / t / "a.m4b", 3, {"album": t, "artist": "John Scalzi"})
+        tone(root / "John Scalzi" / "Starship" / "a.m4b", 3, {"album": "Starship Unrelated", "artist": "John Scalzi"})
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        ids = {b["title"]: b["id"] for b in c.get("/api/books", headers=h).json()["books"]}
+        for n, (t, q) in enumerate((("Old Man's War", "Old Man's War"), ("The Ghost Brigades", "Old Man’s War"),
+                                    ("The Last Colony", "The Old Man's War Series"))):
+            books.edit(ids[t], {"series": [{"name": q, "seq": str(n + 1)}]})
+        books.edit(ids["Starship Unrelated"], {"series": [{"name": "Colonial Union Re-release", "seq": "4"}]})
+        cat = [{"asin": a, "seq": q, "title": t, "authors": ["John Scalzi"], "released": r, "cover": None, "link": None}
+               for a, q, t, r in (("A1", "1", "Old Man's War", "2007-10-02"), ("A1b", "1", "Old Man's War: Book 1", "2025-01-10"),
+                                  ("A1c", "1", "Old Man's War (Unabridged)", "2200-01-01"),
+                                  ("A2b", "2", "The Ghost Brigades: Old Man's War Book 2", "2025-11-28"),
+                                  ("A3", "3", "The Last Colony", "2008-10-13"), ("A4", "4", "Zoe's Tale", "2008-09-10"),
+                                  ("A45", "4.5", "The Sagan Diary", "2008-04-21"))]
+        monkeypatch.setattr(bookseries, "members", lambda name, asins: cat)
+        names = [x["name"] for x in c.get("/api/books", headers=h).json()["series"]]
+        assert len([n for n in names if books.series_key(n) == "old mans war"]) == 1      # one series, three spellings
+        p = c.get("/api/books/series", headers=h, params={"name": "Old Man's War"}).json()
+        assert [b["title"] for b in p["books"]] == ["Old Man's War", "The Ghost Brigades", "The Last Colony"]
+        assert [(m["seq"], m["title"]) for m in p["missing"]] == [("4", "Zoe's Tale"), ("4.5", "The Sagan Diary")]
+        # a re-release under another series name: merged by hand, its number keeps its place; Unmerge splits it again
+        p = c.post("/api/books/series/merge", headers=h, json={"names": ["Colonial Union Re-release"], "into": p["name"]}).json()
+        assert [b["title"] for b in p["books"]] == ["Old Man's War", "The Ghost Brigades", "The Last Colony", "Starship Unrelated"]
+        assert p["merged"] == ["Colonial Union Re-release"] and [m["seq"] for m in p["missing"]] == ["4.5"]
+        assert c.get(f"/api/books/{ids['Starship Unrelated']}", headers=h).json()["book"]["series"][0]["name"] == p["name"]
+        p = c.request("DELETE", "/api/books/series/merge", headers=h, params={"name": p["name"]}).json()
+        assert len(p["books"]) == 3 and p["merged"] == []

@@ -50,6 +50,8 @@ const $ = (id) => document.getElementById(id);
 
 // --- icons (Material Symbols paths, drawn inline: no fonts or files to load) ------------------
 const ICONS = {
+  merge: "M17 20.41L18.41 19 15 15.59 13.59 17 17 20.41zM7.5 8H11v5.59L5.59 19 7 20.41l6-6V8h3.5L12 3.5 7.5 8z",
+  split: "M14 4l2.29 2.29-2.88 2.88 1.42 1.42 2.88-2.88L20 10V4zm-4 0H4v6l2.29-2.29 4.71 4.7V20h2v-8.41l-5.29-5.3z",
   home: "M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z",
   explore: "M12 10.9c-.61 0-1.1.49-1.1 1.1s.49 1.1 1.1 1.1c.61 0 1.1-.49 1.1-1.1s-.49-1.1-1.1-1.1zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.19 12.19L6 18l3.81-8.19L18 6l-3.81 8.19z",
   library: "M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-1 9h-4v4h-2v-4H9V9h4V5h2v4h4v2z",
@@ -1161,10 +1163,17 @@ async function viewSeries(name) {
         h("div", {}, h("div", { class: "muted small" }, "SERIES"), h("h1", {}, s.name),
           h("div", { class: "muted" }, `${first.authors.join(", ")} · ${(s.missing || []).length ? `${s.books.length} of ${s.books.length + s.missing.length} books` : `${s.books.length} book${s.books.length === 1 ? "" : "s"}`}`),
           h("div", { class: "muted small" }, allDone ? "You've finished every book" : startAt ? `Play series starts at “${startAt.title}”${startAt.position_s > 5 ? `, where you stopped` : ""}` : ""),
+          (s.merged || []).length ? h("div", { class: "muted small" }, `Also listed as ${s.merged.join(", ")}`) : null,
           h("div", { class: "row", style: "margin-top:12px" },
-            ibtn("play", "Play series", { class: "primary", onclick: () => playSeries(s) })))),
+            ibtn("play", "Play series", { class: "primary", onclick: () => playSeries(s) }),
+            s.can_merge ? moreButton([
+              ["merge", "Merge with another series…", () => mergeSeriesDialog(s)],
+              (s.merged || []).length ? ["split", "Unmerge", async () => {
+                try { await api(`/api/books/series/merge?name=${encodeURIComponent(s.name)}`, { method: "DELETE" }); toast("Unmerged"); viewSeries(s.name); }
+                catch (e) { toast(e.message, 6000); }
+              }] : null]) : null))),
       h("div", { class: "episodes" }, [
-        ...s.books.map((b) => ({ seq: (b.series.find((x) => x.name.toLowerCase() === s.name.toLowerCase()) || {}).seq, b })),
+        ...s.books.map((b) => ({ seq: (b.series.find((x) => seriesKey(x.name) === seriesKey(s.name)) || {}).seq, b })),
         ...(s.missing || []).map((m) => ({ seq: m.seq, m })),
       ].sort((x, y) => seqNum(x.seq) - seqNum(y.seq)).map(({ seq, b, m }) => b
         ? h("div", { class: `episode${b.finished ? " played" : ""}`, onclick: () => viewBook(b.id) },
@@ -1182,6 +1191,46 @@ async function viewSeries(name) {
             h("div", { class: "muted small ep-meta" }, [m.released ? `Out ${m.released.slice(0, 4)}` : "", m.authors.join(", ")].filter(Boolean).join(" · "),
               m.link ? [" · ", h("button", { class: "link small", onclick: (e) => { e.stopPropagation(); openLink(m.link); } }, "On Audible")] : null))))));
   } catch (e) { failed(e); }
+}
+
+// Two spellings of one series are one (books.series_key): "Old Man's War" / "Old Man’s War", "The X" / "X Series"
+function seriesKey(name) {
+  let k = (name || "").replace(/\s*[([][^)\]]*[)\]]\s*/g, " ").toLowerCase().replace(/&/g, " and ").replace(/['’]/g, "");
+  k = k.replace(/[^a-z0-9]+/g, " ").trim().replace(/^the\s+/, "").replace(/\s+(?:series|saga|books|novels|collection|sequence|cycle)$/, "");
+  return k || (name || "").toLowerCase();
+}
+// Merge (Josh, 2 Dec 2026: Audible re-releases books under other series names): pick the series that are really this one
+async function mergeSeriesDialog(s) {
+  let all = [];
+  try { all = (await api("/api/books")).series; } catch (e) { return toast(e.message, 6000); }
+  const mine = new Set((s.books[0] || {}).authors || []);
+  const others = all.filter((x) => seriesKey(x.name) !== seriesKey(s.name))
+    .map((x) => ({ ...x, near: (x.authors || []).some((a) => mine.has(a)) }))
+    .sort((a, b) => (b.near - a.near) || a.name.localeCompare(b.name));
+  const picked = new Set();
+  const find = h("input", { type: "search", placeholder: "Find a series" });
+  const list = h("div", { class: "merge-list" });
+  const paint = () => {
+    const q = find.value.trim().toLowerCase();
+    list.replaceChildren(...others.filter((x) => !q || x.name.toLowerCase().includes(q) || (x.authors || []).join(" ").toLowerCase().includes(q))
+      .slice(0, 200).map((x) => h("label", { class: "merge-row" },
+        h("input", { type: "checkbox", checked: picked.has(x.name), onchange: (e) => { if (e.target.checked) picked.add(x.name); else picked.delete(x.name); } }),
+        h("span", {}, x.name), h("span", { class: "muted small" }, ` · ${(x.authors || []).join(", ")} · ${x.books} book${x.books === 1 ? "" : "s"}`))));
+  };
+  find.oninput = paint;
+  const box = modal(`Merge into “${s.name}”`,
+    h("p", { class: "muted small" }, "Tick the series that are really this one (a re-release under another name, a second name for it). "
+      + "Their books join this series in their own number's place. Your files aren't changed; Unmerge splits them again."),
+    find, list,
+    h("div", { class: "row" }, h("span", { style: "flex:1" }),
+      h("button", { onclick: () => box.remove() }, "Cancel"),
+      h("button", { class: "primary", onclick: async () => {
+        if (!picked.size) return toast("Tick at least one series");
+        try { await api("/api/books/series/merge", { method: "POST", body: { names: [...picked], into: s.name } }); box.remove(); toast("Merged"); viewSeries(s.name); }
+        catch (e) { toast(e.message, 6000); }
+      } }, "Merge")));
+  paint();
+  setTimeout(() => find.focus(), 0);
 }
 
 // --- playing books: each file of a book is one item; positions are seconds into the whole book ---

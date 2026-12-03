@@ -702,6 +702,9 @@ body.live #t-dur { color: var(--accent); font-weight: 700; letter-spacing: .05em
 .review-grid { display: grid; grid-template-columns: 260px 1fr; gap: 18px; min-height: 0; overflow: hidden; }
 .review-yours { background: var(--surface-2); border-radius: var(--r-md); padding: 14px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
 .review-yours .rc-path { word-break: break-all; margin-top: 6px; }
+.merge-list { max-height: 50vh; overflow: auto; margin: 8px 0; display: flex; flex-direction: column; gap: 2px; }
+.merge-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.merge-row:hover { background: rgba(255, 255, 255, .05); }
 .review-lost { padding: 10px 12px; border-radius: 8px; background: rgba(255, 170, 0, .12); color: #f5c26b; }
 .review-lost p { margin: 4px 0 0; color: var(--fg, inherit); }
 .review-doubts { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 170, 0, .12); color: #f5c26b; }

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.1.5"
+    "version": "1.1.6"
   },
   "paths": {
     "/api/auth/login": {
@@ -5301,6 +5301,101 @@
         "summary": "Series Page",
         "description": "A series' books in order (2.5 between 2 and 3; unnumbered last), and where Play series starts.",
         "operationId": "series_page_api_books_series_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/books/series/merge": {
+      "post": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Merge Series",
+        "description": "These series are one (parents): every book of them shows under `into`, in its own number's place. For\nre-releases under another series name, or two names for one series.",
+        "operationId": "merge_series_api_books_series_merge_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeriesMergeIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "books"
+        ],
+        "summary": "Unmerge Series",
+        "description": "Split a merged series back into the names its books had.",
+        "operationId": "unmerge_series_api_books_series_merge_delete",
         "security": [
           {
             "HTTPBearer": []
@@ -16145,6 +16240,33 @@
         "type": "object",
         "title": "SearchIn"
       },
+      "SeriesMergeIn": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Names",
+            "description": "Series to put into `into`"
+          },
+          "into": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Into",
+            "description": "The series they all belong to (its name is kept)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "names",
+          "into"
+        ],
+        "title": "SeriesMergeIn"
+      },
       "SeriesPage": {
         "properties": {
           "name": {
@@ -16179,6 +16301,20 @@
             "title": "Missing",
             "description": "The series' books you don't have (Audible; empty if unknown)",
             "default": []
+          },
+          "merged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Merged",
+            "description": "Other series put into this one by hand (Merge); Unmerge splits them",
+            "default": []
+          },
+          "can_merge": {
+            "type": "boolean",
+            "title": "Can Merge",
+            "default": false
           }
         },
         "type": "object",

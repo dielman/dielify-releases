@@ -184,6 +184,13 @@ class SeriesPage(BaseModel):
     books: list[BookSummary] = Field(description="In series order (unnumbered last)")
     start_book: str | None = Field(None, description="Play series starts here: the first book you haven't finished")
     missing: list[MissingBook] = Field([], description="The series' books you don't have (Audible; empty if unknown)")
+    merged: list[str] = Field([], description="Other series put into this one by hand (Merge); Unmerge splits them")
+    can_merge: bool = False
+
+
+class SeriesMergeIn(BaseModel):
+    names: list[str] = Field(min_length=1, max_length=50, description="Series to put into `into`")
+    into: str = Field(min_length=1, max_length=300, description="The series they all belong to (its name is kept)")
 
 
 class ProgressIn(BaseModel):
@@ -652,12 +659,37 @@ def series_page(name: str = Query(min_length=1, max_length=300), s: Session = De
     bs = [x[2] for x in out]
     start = next((b.id for b in bs if not b.finished), bs[0].id)
     real = next((x.name for b in bs for x in b.series if books.series_key(x.name) == want), name)
+    # the names this series also goes by: what the files / matches said before a merge (Audible is asked by each)
+    also = sorted({x.get("was") for d in have for x in d["series"] if x.get("was") and books.series_key(x.get("name") or "") == want})
+    merged = books.merged_from(s.lib.store, real)
     missing = [] if s.kid else [MissingBook(asin=m["asin"], title=m["title"], subtitle=m.get("subtitle"), seq=m.get("seq"),
                                             authors=m.get("authors") or [], released=m.get("released"),
                                             cover_url=m.get("cover") if str(m.get("cover") or "").startswith("https://") else None,
                                             link=m.get("link"))
-                                for m in bookseries.missing(real, have)]
-    return SeriesPage(name=real, books=bs, start_book=start, missing=missing)
+                                for m in bookseries.missing(real, have, also)]
+    return SeriesPage(name=real, books=bs, start_book=start, missing=missing, merged=also or merged, can_merge=not s.kid)
+
+
+@router.post("/series/merge", response_model=SeriesPage)
+def merge_series(body: SeriesMergeIn, s: Session = Depends(session)) -> SeriesPage:
+    """These series are one (parents): every book of them shows under `into`, in its own number's place. For
+    re-releases under another series name, or two names for one series."""
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do that")
+    books.merge_series(s.lib.store, body.names, body.into)
+    return series_page(body.into, s)
+
+
+@router.delete("/series/merge", response_model=SeriesPage)
+def unmerge_series(name: str = Query(min_length=1, max_length=300), s: Session = Depends(session)) -> SeriesPage:
+    """Split a merged series back into the names its books had."""
+    if s.kid:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a parent can do that")
+    books.unmerge_series(s.lib.store, name)
+    try:
+        return series_page(name, s)
+    except HTTPException:   # the name only existed as the merge's: its books are back under their own names
+        return SeriesPage(name=name, books=[])
 
 
 @router.get("/household", response_model=list[HouseholdBook])

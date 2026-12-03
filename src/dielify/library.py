@@ -518,6 +518,15 @@ CREATE TABLE IF NOT EXISTS premium_state (
     changed_at REAL,
     checked_at REAL
 );
+-- Series put together by hand (Josh, 2 Dec 2026: Audible re-releases books under other series names): a series' key
+-- -> the series it belongs to. books.details() shows the target's name everywhere.
+CREATE TABLE IF NOT EXISTS book_series_merge (
+    store      TEXT NOT NULL COLLATE NOCASE,
+    from_key   TEXT NOT NULL,
+    to_name    TEXT NOT NULL,
+    merged_at  REAL NOT NULL,
+    PRIMARY KEY (store, from_key)
+);
 -- A series' books on Audible (bookseries.py), for the ones you don't have; kept a week.
 CREATE TABLE IF NOT EXISTS book_series_catalog (
     series_key TEXT PRIMARY KEY,

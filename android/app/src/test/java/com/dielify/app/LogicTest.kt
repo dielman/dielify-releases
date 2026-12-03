@@ -64,6 +64,8 @@ class LogicTest {
             assertEquals("artist key of \"$name\"", key.jsonPrimitive.content, Ratings.artistKey(name))
         for ((text, parts) in shared["split_artists"]!!.jsonObject)
             assertEquals("artists in \"$text\"", parts.jsonArray.map { it.jsonPrimitive.content }, Ratings.splitArtists(text))
+        for ((name, key) in shared["series_key"]!!.jsonObject)
+            assertEquals("series key of \"$name\"", key.jsonPrimitive.content, com.dielify.app.ui.seriesKey(name))
         assertEquals("tr-12", Ratings.songKey(null, 12))
         assertEquals("abc", Ratings.songKey("abc", 12))
     }
