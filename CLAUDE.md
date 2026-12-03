@@ -1410,7 +1410,9 @@ src/dielify/
   folder path hidden: 239 auto + 8 not on any shop (Narnia radio dramas, Folk of the Faraway Tree 11 h: these 8 are
   asked about), 0 books different, shelves unchanged.
 
-- **Series as one + the book you're up to (Josh, 2-3 Dec; built, not released):** (1) Audible lists re-releases as
+- **Published v1.1.7** (4 Dec; Josh: "Publish 1.1.7"; 388 tests, release checks passed; installer 99 MB, APK 9.5 MB; tag
+  on ea26935; not yet tried by Josh): the series + place fixes below.
+- **Series as one + the book you're up to (Josh, 2-3 Dec; released as 1.1.7):** (1) Audible lists re-releases as
   more books of a series (Old Man's War): bookseries._one_per_book keeps one per number / title (earliest real
   release), a book you own counts by any edition, title or number; books.series_key drops "(...)", "The", "Series"...
   (shared_rules.json "series_key", mirrored in app.js / BookScreens.kt); parents merge series by hand (table
