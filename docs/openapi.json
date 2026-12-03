@@ -16291,7 +16291,7 @@
               }
             ],
             "title": "Start Book",
-            "description": "Play series starts here: the first book you haven't finished"
+            "description": "Play series starts here: the book you're up to (part way through, else the one after the last you finished)"
           },
           "missing": {
             "items": {
@@ -16388,7 +16388,7 @@
               }
             ],
             "title": "Next Book",
-            "description": "The first book you haven't finished"
+            "description": "The book you're up to: part way through, else the one after the last you finished"
           }
         },
         "type": "object",

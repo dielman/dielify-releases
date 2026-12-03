@@ -178,3 +178,20 @@ def test_re_releases_and_merged_series_are_one(monkeypatch):
         assert c.get(f"/api/books/{ids['Starship Unrelated']}", headers=h).json()["book"]["series"][0]["name"] == p["name"]
         p = c.request("DELETE", "/api/books/series/merge", headers=h, params={"name": p["name"]}).json()
         assert len(p["books"]) == 3 and p["merged"] == []
+
+
+def test_the_book_you_are_up_to():
+    """Continue series / Play series start at the book you're in, not the first unfinished (Josh, 3 Dec: book 1 marked
+    finished by mistake showed book 2, though he was in book 3)."""
+    from dielify.book_api import BookSummary, up_to
+
+    def b(i, pos=0.0, fin=False, at=None):
+        return BookSummary.model_construct(id=f"b{i}", title=f"Book {i}", position_s=pos, finished=fin, listened_at=at)
+
+    assert up_to([b(1), b(2), b(3)]).id == "b1"                                   # nothing heard: the first
+    assert up_to([b(1, fin=True), b(2), b(3, pos=500, at=10)]).id == "b3"         # part way through 3: 3
+    assert up_to([b(1, fin=True), b(2, fin=True), b(3)]).id == "b3"               # after the last finished
+    assert up_to([b(1, fin=True), b(2), b(3, fin=True), b(4)]).id == "b4"         # a skipped book doesn't pull back
+    assert up_to([b(1, fin=True), b(2), b(3, fin=True)]).id == "b2"               # ... unless it's all that's left
+    assert up_to([b(1, pos=9, at=1), b(2, pos=9, at=5)]).id == "b2"               # two started: the last heard
+    assert up_to([b(1, fin=True), b(2, fin=True)]) is None

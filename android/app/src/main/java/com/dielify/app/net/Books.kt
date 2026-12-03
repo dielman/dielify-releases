@@ -160,3 +160,16 @@ fun chaptersFrom(text: String?): List<BookChapter> = text.orEmpty().lines().mapN
     val i = l.indexOf('\t')
     if (i < 0) null else l.substring(0, i).toDoubleOrNull()?.let { BookChapter(l.substring(i + 1), it) }
 }
+
+/** The book of a series / collection (in order) you're up to, as the PC works it out (book_api.up_to): the one you're
+ *  part way through (the last heard), else the one after the last you finished, else the first not finished; -1 = all done. */
+fun upTo(bs: List<BookSummary>): Int {
+    val started = bs.indices.filter { bs[it].positionS > 0 && !bs[it].finished }
+    if (started.isNotEmpty()) return started.maxBy { bs[it].listenedAt ?: 0.0 }
+    val lastDone = bs.indexOfLast { it.finished }
+    if (lastDone >= 0) {
+        val after = (lastDone + 1 until bs.size).firstOrNull { !bs[it].finished }
+        if (after != null) return after
+    }
+    return bs.indexOfFirst { !it.finished }
+}

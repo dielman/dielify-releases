@@ -59,7 +59,7 @@ class SeriesSummary(BaseModel):
     books: int
     cover_url: str | None = None
     authors: list[str] = []
-    next_book: str | None = Field(None, description="The first book you haven't finished")
+    next_book: str | None = Field(None, description="The book you're up to: part way through, else the one after the last you finished")
 
 
 class ContinueSeries(BaseModel):
@@ -182,7 +182,7 @@ class MissingBook(BaseModel):
 class SeriesPage(BaseModel):
     name: str
     books: list[BookSummary] = Field(description="In series order (unnumbered last)")
-    start_book: str | None = Field(None, description="Play series starts here: the first book you haven't finished")
+    start_book: str | None = Field(None, description="Play series starts here: the book you're up to (part way through, else the one after the last you finished)")
     missing: list[MissingBook] = Field([], description="The series' books you don't have (Audible; empty if unknown)")
     merged: list[str] = Field([], description="Other series put into this one by hand (Merge); Unmerge splits them")
     can_merge: bool = False
@@ -415,6 +415,20 @@ def _finished_at(r: dict, p: dict) -> float | None:
     return src.get("finished_at") if src.get("finished") else None
 
 
+def up_to(bs: list[BookSummary]) -> BookSummary | None:
+    """The book of a series (in order) you're up to: the one you're part way through (the last heard, if several),
+    else the one after the last book you finished, else the first you haven't finished. None = all finished."""
+    started = [b for b in bs if b.position_s > 0 and not b.finished]
+    if started:
+        return max(started, key=lambda b: b.listened_at or 0)
+    done = [i for i, b in enumerate(bs) if b.finished]
+    if done:
+        after = next((b for b in bs[done[-1] + 1:] if not b.finished), None)
+        if after is not None:
+            return after
+    return next((b for b in bs if not b.finished), None)
+
+
 def series_groups(sums: list[BookSummary]) -> list[tuple[str, list[BookSummary]]]:
     """Books by series, in series order. "Confessions of A Trash Droid" and "Confessions of a Trash Droid" are one
     series (books.series_key), shown with the spelling most of its books use."""
@@ -506,7 +520,7 @@ def shelf(q: str | None = Query(None, max_length=200), s: Session = Depends(sess
                                           books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
     ser, cser = [], []
     for name, bs in series_groups(sums):
-        nxt = next((b for b in bs if not b.finished), None)
+        nxt = up_to(bs)
         sm = SeriesSummary(name=name, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
                            next_book=nxt.id if nxt else None)
         ser.append(sm)
@@ -560,9 +574,11 @@ def author_page(name: str = Query(min_length=1, max_length=300), s: Session = De
     real = next(a for a in mine[0].authors if bookauthors.key(a) == k)
     mine.sort(key=lambda b: ((b.series[0].name.casefold() if b.series else "~" + b.title.casefold()),
                              books.seq_value(b.series[0].seq) if b.series else 0, b.title.casefold()))
-    series = [SeriesSummary(name=n, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
-                            next_book=next((b.id for b in bs if not b.finished), None))
-              for n, bs in series_groups(mine)]
+    series = []
+    for n, bs in series_groups(mine):
+        nxt = up_to(bs)
+        series.append(SeriesSummary(name=n, books=len(bs), cover_url=bs[0].cover_url, authors=bs[0].authors,
+                                    next_book=nxt.id if nxt else None))
     i = bookauthors.info(real)
     if i is None:
         bookauthors.refresh_soon([real])
@@ -657,7 +673,7 @@ def series_page(name: str = Query(min_length=1, max_length=300), s: Session = De
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Series not found")
     out.sort(key=lambda x: (x[0], x[1]))
     bs = [x[2] for x in out]
-    start = next((b.id for b in bs if not b.finished), bs[0].id)
+    start = (up_to(bs) or bs[0]).id
     real = next((x.name for b in bs for x in b.series if books.series_key(x.name) == want), name)
     # the names this series also goes by: what the files / matches said before a merge (Audible is asked by each)
     also = sorted({x.get("was") for d in have for x in d["series"] if x.get("was") and books.series_key(x.get("name") or "") == want})

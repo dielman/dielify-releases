@@ -4,6 +4,8 @@ import com.dielify.app.net.JamSongIn
 import com.dielify.app.net.Ratings
 import com.dielify.app.net.Server
 import com.dielify.app.net.pairCode
+import com.dielify.app.net.BookSummary
+import com.dielify.app.net.upTo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -76,5 +78,17 @@ class LogicTest {
         // defaults aren't encoded (Server.json); the PC needs "type" (the 10 Nov 2026 bug)
         val sent = Server.json.encodeToString(JamSongIn.serializer(), JamSongIn(id = "abc"))
         assertTrue(sent, sent.contains("\"type\":\"song\""))
+    }
+
+    @Test fun theBookYouAreUpTo() {  // same rule as book_api.up_to (tests/test_book_series.py)
+        fun b(i: Int, pos: Double = 0.0, fin: Boolean = false, at: Double? = null) =
+            BookSummary(id = "b$i", title = "Book $i", durationS = 1000.0, addedAt = 0.0, matchState = "matched", positionS = pos, finished = fin, listenedAt = at)
+        org.junit.Assert.assertEquals(0, upTo(listOf(b(1), b(2), b(3))))
+        org.junit.Assert.assertEquals(2, upTo(listOf(b(1, fin = true), b(2), b(3, pos = 500.0, at = 10.0))))
+        org.junit.Assert.assertEquals(2, upTo(listOf(b(1, fin = true), b(2, fin = true), b(3))))
+        org.junit.Assert.assertEquals(3, upTo(listOf(b(1, fin = true), b(2), b(3, fin = true), b(4))))
+        org.junit.Assert.assertEquals(1, upTo(listOf(b(1, fin = true), b(2), b(3, fin = true))))
+        org.junit.Assert.assertEquals(1, upTo(listOf(b(1, pos = 9.0, at = 1.0), b(2, pos = 9.0, at = 5.0))))
+        org.junit.Assert.assertEquals(-1, upTo(listOf(b(1, fin = true))))
     }
 }

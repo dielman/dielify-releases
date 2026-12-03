@@ -686,7 +686,7 @@ fun BookSeriesScreen(vm: AppViewModel, page: Screen.BookSeriesPage) {
                             else -> ""
                         }, Modifier.padding(top = 4.dp))
                         Spacer(Modifier.height(14.dp))
-                        BigPlay(label = "Play series") { vm.playBooks(s.books.map { it.id }, "the ${s.name} series") }
+                        BigPlay(label = "Play series") { vm.playBooks(s.books.map { it.id }, "the ${s.name} series", s.startBook) }
                     }
                 }
                 // yours and the ones you don't have, in series order (Josh, 2 Dec 2026)

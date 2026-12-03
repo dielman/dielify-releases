@@ -1,6 +1,7 @@
 package com.dielify.app.ui
 
 import android.app.Application
+import com.dielify.app.net.upTo
 import android.content.ComponentName
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -842,11 +843,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Play books one after another (Play series / Play collection) from the first one you haven't finished. */
-    fun playBooks(ids: List<String>, label: String) = viewModelScope.launch {
+    fun playBooks(ids: List<String>, label: String, startId: String? = null) = viewModelScope.launch {
         val pages = runCatching { ids.map { server.book(it) } }.getOrElse {
             messages.tryEmit(it.message ?: "Couldn't load the books"); return@launch
         }
-        val start = pages.indexOfFirst { !it.book.finished }.let { if (it < 0) 0 else it }
+        val start = pages.indexOfFirst { it.book.id == startId }.takeIf { it >= 0 }
+            ?: upTo(pages.map { it.book }).takeIf { it >= 0 } ?: 0
         val rest = pages.drop(start)
         if (rest.isEmpty()) return@launch
         playBook(rest.first(), more = rest.drop(1).map { p -> p.copy(book = p.book.copy(positionS = 0.0)) })

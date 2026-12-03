@@ -587,6 +587,13 @@ app).
   only guesses, never held against a result; every name a book has is tried. A book Dielify can't find is asked
   about (another title / author or a link, and it looks again), never dropped (Josh: "Don't just abandon it"). Checked on a copy of Josh's library: the same 247 matches with every folder path hidden.
 
+## 1.1.7: series as one, your place kept (Josh, 2-3 Dec; built, not released)
+
+- Re-released books (Audible's Old Man's War) no longer split or pad a series; parents can merge two series by hand.
+- The phone keeps your place in a book (and an episode) when you move to something else part way through; before, a
+  book could be marked finished.
+- Continue series and Play series start at the book you're up to: part way through, else after the last you finished.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,

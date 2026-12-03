@@ -608,11 +608,17 @@ class PlaybackService : MediaLibraryService() {
         player.skipSilenceEnabled = ep && prefs.getBoolean(POD_SKIP_SILENCE, false)
     }
 
-    private fun saveEpisode(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false) {
+    private fun saveEpisode(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false, atMs: Long? = null) {
         val id = MediaItems.episodeId(item) ?: return
         val dur = player.duration.takeIf { it > 0 && item == player.currentMediaItem }?.let { it / 1000.0 }
             ?: item?.mediaMetadata?.durationMs?.let { it / 1000.0 }
-        val pos = if (ended) (dur ?: 0.0) else player.currentPosition / 1000.0
+        // an episode just left: its own place, not the position of what plays now
+        val pos = when {
+            ended -> dur ?: 0.0
+            atMs != null -> atMs / 1000.0
+            item == player.currentMediaItem -> player.currentPosition / 1000.0
+            else -> return
+        }
         if (ended) com.dielify.app.saved.EpisodeStore.played(id)
         scope.launch { runCatching { dielify.server.episodeProgress(id, pos, dur, if (ended) true else null) } }
     }
@@ -628,12 +634,17 @@ class PlaybackService : MediaLibraryService() {
         return (bookHeardMs / 1000.0).also { bookHeardMs = 0 }
     }
 
-    private fun saveBook(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false) {
+    /** Saves your place in [item]'s book. [atMs] = where in that file you were (a file you just left: the player has
+     *  moved on, so its position is gone); otherwise the player's position, or the file's end when [ended]. */
+    private fun saveBook(player: Player, item: MediaItem? = player.currentMediaItem, ended: Boolean = false, atMs: Long? = null) {
         val id = MediaItems.bookId(item) ?: return
         val offset = MediaItems.bookOffset(item)
         val here = item == player.currentMediaItem
         val fileLen = (if (here) player.duration.takeIf { it > 0 } else null) ?: item?.mediaMetadata?.durationMs ?: 0L
-        val pos = offset + (if (ended || !here) fileLen else player.currentPosition) / 1000.0
+        // never the file's end unless it was heard to the end: leaving a book part way (another book, a chapter in
+        // another file, a new list) used to save "the end", i.e. finished (Josh, 3 Dec)
+        val ms = when { ended -> fileLen; atMs != null -> atMs; here -> player.currentPosition; else -> return }
+        val pos = offset + ms / 1000.0
         val length = item?.mediaMetadata?.extras?.getDouble(MediaItems.BOOK_LENGTH, 0.0) ?: 0.0
         // the last file heard to the end = the book is finished (the PC also works it out from the place)
         val finished = if (ended && length > 0 && pos >= length - 30) true else null
@@ -693,7 +704,7 @@ class PlaybackService : MediaLibraryService() {
                 if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && old.mediaItem != new.mediaItem) {
                     saveEpisode(player, old.mediaItem, ended = true)
                     saveBook(player, old.mediaItem, ended = true)
-                } else if (old.mediaItem != new.mediaItem) { saveEpisode(player, old.mediaItem); saveBook(player, old.mediaItem) }
+                } else if (old.mediaItem != new.mediaItem) { saveEpisode(player, old.mediaItem, atMs = old.positionMs); saveBook(player, old.mediaItem, atMs = old.positionMs) }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying && MediaItems.isBook(player.currentMediaItem)) bookListened(player)  // starts the clock

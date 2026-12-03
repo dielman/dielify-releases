@@ -542,7 +542,7 @@ fun TvBook(vm: AppViewModel, nav: TvNav, p: TvPage.Book) {
                             TvButton("Play series", Icons.Filled.PlayArrow) {
                                 nav.playAnd {
                                     vm.viewModelScopeLaunch {
-                                        runCatching { vm.server.bookSeries(s.name) }.getOrNull()?.let { ser -> vm.playBooks(ser.books.map { it.id }, "the ${ser.name} series") }
+                                        runCatching { vm.server.bookSeries(s.name) }.getOrNull()?.let { ser -> vm.playBooks(ser.books.map { it.id }, "the ${ser.name} series", ser.startBook) }
                                     }
                                 }
                             }

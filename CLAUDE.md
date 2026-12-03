@@ -1410,6 +1410,20 @@ src/dielify/
   folder path hidden: 239 auto + 8 not on any shop (Narnia radio dramas, Folk of the Faraway Tree 11 h: these 8 are
   asked about), 0 books different, shelves unchanged.
 
+- **Series as one + the book you're up to (Josh, 2-3 Dec; built, not released):** (1) Audible lists re-releases as
+  more books of a series (Old Man's War): bookseries._one_per_book keeps one per number / title (earliest real
+  release), a book you own counts by any edition, title or number; books.series_key drops "(...)", "The", "Series"...
+  (shared_rules.json "series_key", mirrored in app.js / BookScreens.kt); parents merge series by hand (table
+  book_series_merge, POST/DELETE /api/books/series/merge, PC series page More > Merge / Unmerge). (2) Real data (3 Dec,
+  build/place_probe.py): the phone saved the END of a book file whenever you left it other than by hearing it out
+  (another book, a chapter in another file, a new list): Convergence (one file) went 0 -> finished after 73 s, so
+  Continue series offered book 2 though Josh was in book 3. PlaybackService.saveBook/saveEpisode now take the left
+  file's own place (PositionInfo.positionMs); episodes had the mirror bug (the new item's position was saved).
+  book_api.up_to (= net/Books.kt upTo): the book you're part way through (last heard), else the one after the last
+  finished, else the first unfinished; used by next_book, Continue series, start_book, and phone/TV Play series
+  (playBooks(startId)). Josh's Convergence is still marked finished on his PC (his to change: book page > Mark not
+  finished, if he hasn't heard it).
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table
