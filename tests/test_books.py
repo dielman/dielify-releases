@@ -246,3 +246,54 @@ def test_import_cap_counts_files_sent_at_once(monkeypatch):
     assert books.import_take(iid, 60) and not books.import_take(iid, 60)   # a second file sent meanwhile
     books.import_take(iid, -60)                                               # the first one failed: given back
     assert books.import_take(iid, 90)
+
+
+def test_a_recording_no_shop_sells_gets_the_books_details(monkeypatch, library):
+    """Josh, 4 Dec 2026: Focus on the Family's Narnia radio dramas aren't sold anywhere; the novels are. The book's
+    details come from the novel; the recording's narrators, length and chapters stay."""
+    no_matching(monkeypatch)
+    novel = [cand("audible:au:B0NOVEL001", "Project Hail Mary: Unabridged", 16 * 3600, narrators=["Someone Else"],
+                  series=[{"name": "Hail Mary (Publication Order)", "seq": "1"}], description="The novel."),
+             cand("audible:au:B0NOVEL002", "Project Hail Mary: Abridged", 6 * 3600, narrators=["Someone Else"],
+                  series=[{"name": "Hail Mary (Publication Order)", "seq": "1"}], description=None)]
+    assert bookmatch._tidy(dict(novel[0]))["title"] == "Project Hail Mary"
+    with make_client() as c:
+        h = login(c)
+        c.post("/api/books/scan", headers=h)
+        bid = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Project Hail Mary")
+        monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [bookmatch._tidy(dict(x)) for x in novel] if "Hail" in t else [])
+        bookmatch.match_pending()
+        page = c.get(f"/api/books/{bid}", headers=h).json()
+        assert page["book"]["match_state"] == "auto" and "recording isn't sold there" in page["matched_from"]
+        assert page["book"]["title"] == "Project Hail Mary" and page["description"] == "The novel."   # unabridged, described
+        assert page["book"]["series"] == [{"name": "Hail Mary", "seq": "1"}]
+        assert page["book"]["narrators"] == ["Ray Porter"] and 11 < page["book"]["duration_s"] < 13   # the recording's own
+        assert [ch["title"] for ch in page["chapters"]] == ["Opening Credits", "Chapter 1", "Chapter 2"]
+        assert c.get("/api/books/matching", headers=h).json()["check"] == []   # not "worth a look"
+        lst = c.get(f"/api/books/{bid}/match", headers=h).json()["candidates"]
+        assert lst[0]["book_only"] and "narrators" not in lst[0]["fields"] and "chapters" not in lst[0]["fields"]
+
+        # a result that might be this very recording: the person picks, nothing taken by itself
+        from dielify.library import connect
+        c.delete(f"/api/books/{bid}/match", headers=h)
+        with connect() as conn:
+            conn.execute("UPDATE books SET match_state = 'none' WHERE id = ?", (bid,))
+        mine = cand("itunes:9", "Project Hail Mary", None, source="Apple Books", asin=None)   # length not known
+        monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [mine] + [bookmatch._tidy(dict(x)) for x in novel] if "Hail" in t else [])
+        bookmatch.match_pending()
+        assert c.get(f"/api/books/{bid}", headers=h).json()["book"]["match_state"] == "needs"
+
+        # kept before (nothing was found then): tried once more after updating; only the book's details change it
+        monkeypatch.setattr(bookmatch, "search_providers", lambda t, a: [bookmatch._tidy(dict(x)) for x in novel] if "Hail" in t else [])
+        c.delete(f"/api/books/{bid}/match", headers=h)
+        settings_mod.set_value("books_rematch_v", 2)
+        assert bookmatch.rematch_once() >= 1
+        bookmatch.match_pending(limit=100)
+        assert c.get(f"/api/books/{bid}", headers=h).json()["book"]["match_state"] == "auto"
+        # ... and a kept book with no such result stays kept
+        dcc = next(b["id"] for b in c.get("/api/books", headers=h).json()["books"] if b["title"] == "Dungeon Crawler Carl")
+        c.delete(f"/api/books/{dcc}/match", headers=h)
+        settings_mod.set_value("books_rematch_v", 2)
+        bookmatch.rematch_once()
+        bookmatch.match_pending(limit=100)
+        assert c.get(f"/api/books/{dcc}", headers=h).json()["book"]["match_state"] == "kept"

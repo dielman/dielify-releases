@@ -1469,9 +1469,13 @@ function matchReview(queue, opts = {}) {
             c.series.length ? `${c.series[0].name}${c.series[0].seq ? ` #${c.series[0].seq}` : ""}` : null, c.year,
             c.abridged === true ? "Abridged" : null, c.language && c.language !== "English" ? c.language : null, c.source].filter(Boolean).join(" · ")),
           h("div", { class: "rc-checks" }, ...chips),
+          c.book_only ? h("div", { class: "small", style: "margin-top:6px" }, h("b", {}, "Same book, another recording. "),
+            "Takes the book's title, author, series and description; your recording's narrators, length and chapters stay.")
+            : null,
           fields),
         h("div", { class: "rc-actions" },
-          h("span", { class: `score${c.score >= 0.9 ? " good" : ""}`, title: "How sure Dielify is" }, `${Math.round(c.score * 100)}%`),
+          c.book_only ? h("span", { class: "score", title: "The same book; your recording isn't sold there" }, "Book")
+            : h("span", { class: `score${c.score >= 0.9 ? " good" : ""}`, title: "How sure Dielify is" }, `${Math.round(c.score * 100)}%`),
           h("button", { class: "primary", onclick: () => act(async () => api(`/api/books/${queue[i]}/match`, { method: "POST",
             body: { key: c.key, fields: fields.hidden ? null : [...fields.querySelectorAll("input:checked")].map((x) => x.value) } }),
           `Using “${c.title}”`) }, current ? "Use it again" : "Use this"),
@@ -1504,7 +1508,8 @@ function matchReview(queue, opts = {}) {
       results.replaceChildren(...[
         lost ? h("div", { class: "review-lost" }, h("b", {}, "Dielify couldn't find this book"),
           h("p", { class: "small" }, "Change the title or author below (as the shop would write it), or paste the book's Audible link "
-            + "or ASIN, then Search: Dielify looks again. If no shop sells it (a radio drama, a home recording), keep your files' details.")) : null,
+            + "or ASIN, then Search: Dielify looks again. If no shop sells your recording (a radio drama), search for the book itself: "
+            + "Dielify takes the book's details and keeps your recording's own.")) : null,
         ...data.candidates.map(card)].filter(Boolean));
       if (lost) setTimeout(() => title.focus(), 0);
     };

@@ -594,6 +594,15 @@ app).
   book could be marked finished.
 - Continue series and Play series start at the book you're up to: part way through, else after the last you finished.
 
+## Next release (built 4 Dec, not published)
+
+- **Recordings no shop sells** (Josh, 4 Dec: Focus on the Family's Narnia radio dramas): when no result is your
+  recording but one is surely the same book (title and author right, series number not different), Dielify takes the
+  book's details (title, author, series, description, genres) and keeps your recording's narrators, length, chapters
+  and cover. Done by itself; shown in the review as "Same book, another recording". Books kept with their files'
+  details because nothing was found are tried once more. Trial on a copy of Josh's library: all 8 (Narnia 1-7 as The
+  Chronicles of Narnia, The Folk of the Faraway Tree) matched.
+
 ## Not on the road to 1.0
 
 Lyrics (removed in 0.9.9, Josh). Hi-res audio (YouTube's limit is ~256k), an AI DJ voice, karaoke voice removal,

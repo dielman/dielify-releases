@@ -1426,6 +1426,17 @@ src/dielify/
   (playBooks(startId)). Josh's Convergence is still marked finished on his PC (his to change: book page > Mark not
   finished, if he hasn't heard it).
 
+- **Recordings no shop sells (Josh, 4 Dec: "the radio theatre versions arent on audible, how do we match them?"; built,
+  not released, 389 tests):** checked live: Focus on the Family's Narnia isn't on Audible AU / US / UK (only the novels
+  and BBC's). bookmatch: same_book(checks) (title ok, series not off, author ok or series ok) + not same_recording
+  (length off or narrators off) -> candidate book_only; book_winner() when no result could be the recording: the best
+  book-only result (series ok, unabridged, described, Audible) taken by match_pending and import; BOOK_FIELDS only
+  (title, subtitle, authors, series without "(... Order)", description, genres, language, explicit; cover only when
+  the book has none); chosen.matched.book_only, no doubts; matched_from says "the book's details; your recording isn't
+  sold there". _tidy: Audible AU titles "X: Abridged" -> "X" + abridged. REMATCH_V 3: kept books never matched are tried
+  once ("_was_kept": only a book-only result changes them, else kept again). PC review card "Same book, another
+  recording". Trial (build/bookonly_trial.py, copy of Josh's DB): 8 of 8.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

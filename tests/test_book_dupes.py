@@ -1,6 +1,8 @@
 """Audiobooks on the drive twice (Josh, 2 Dec 2026): found, the tidy copy suggested, the other moved out (Recycle Bin
 on Windows; here a pretend bin), and everyone's place, bookmarks and shelves carried over to the copy that stays."""
 
+import json
+
 import pytest
 
 from dielify import bookdupes, books
@@ -176,6 +178,8 @@ def test_review_list_confirm_and_rebuild(monkeypatch, josh_is_the_pc_profile):  
                                                   cand("audible:au:P2", "Project Hail Mary", 4, "Andy Weir")])
         bookmatch.find(spell)
         bookmatch.apply(spell, "audible:au:SPELL", None, state="auto")
+        r0 = books.row(spell)   # matched before 1.1.8 (whole recording taken): no "book only" mark
+        ch = json.loads(r0["chosen"]); ch["matched"].pop("book_only", None); books.set_chosen(spell, ch, "auto")
         bookmatch.match_pending()
         r = c.get("/api/books/matching", headers=h).json()
         assert [x["title"] for x in r["needs"]] == ["Project Hail Mary"]          # two equal results: you pick

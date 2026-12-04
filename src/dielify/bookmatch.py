@@ -56,6 +56,19 @@ def _get(url: str, params: dict | None = None) -> dict:
 
 # --- providers -------------------------------------------------------------------------------------------
 
+_FORMAT_TAIL = re.compile(r"\s*[:(\[-]\s*(un)?abridged\s*[)\]]?\s*$", re.I)
+
+
+def _tidy(c: dict) -> dict:
+    """Audible Australia writes the format into the title ("Prince Caspian: Abridged"): take it out, into abridged."""
+    m = _FORMAT_TAIL.search(c.get("title") or "")
+    if m and c["title"][:m.start()].strip():
+        c["title"] = c["title"][:m.start()].strip()
+        if c.get("abridged") is None:
+            c["abridged"] = not m.group(1)
+    return c
+
+
 def _from_audnexus(b: dict, region: str) -> dict | None:
     if not b or b.get("error") or not b.get("asin"):
         return None
@@ -65,7 +78,7 @@ def _from_audnexus(b: dict, region: str) -> dict | None:
         if sr and sr.get("name"):
             series.append({"name": sr["name"], "seq": books._seq(sr.get("position"))})
     year = (b.get("releaseDate") or "")[:4] or None
-    return {
+    return _tidy({
         "source": f"Audible ({region.upper()})", "key": f"audible:{region}:{b['asin']}", "asin": b["asin"], "region": region,
         "title": b.get("title"), "subtitle": b.get("subtitle"),
         "authors": [a["name"] for a in b.get("authors") or [] if a.get("name")],
@@ -77,7 +90,7 @@ def _from_audnexus(b: dict, region: str) -> dict | None:
         "abridged": (b.get("formatType") or "").lower() == "abridged" if b.get("formatType") else None,
         "explicit": bool(b.get("isAdult")) if b.get("isAdult") is not None else None,
         "duration_s": (b.get("runtimeLengthMin") or 0) * 60 or None, "cover_url": b.get("image"),
-    }
+    })
 
 
 def audnexus_book(asin: str, region: str) -> dict | None:
@@ -109,7 +122,7 @@ def _from_audible(p: dict, region: str) -> dict | None:
             if rung.get("name") and rung["name"] not in genres:
                 genres.append(rung["name"])
     imgs = p.get("product_images") or {}
-    return {
+    return _tidy({
         "source": f"Audible ({region.upper()})", "key": f"audible:{region}:{p['asin']}", "asin": p["asin"], "region": region,
         "title": p.get("title"), "subtitle": p.get("subtitle"),
         "authors": [a["name"] for a in p.get("authors") or [] if a.get("name")],
@@ -123,7 +136,7 @@ def _from_audible(p: dict, region: str) -> dict | None:
         "explicit": bool(p.get("is_adult_product")) if p.get("is_adult_product") is not None else None,
         "duration_s": (p.get("runtime_length_min") or 0) * 60 or None,
         "cover_url": imgs.get("500") or next(iter(imgs.values()), None),
-    }
+    })
 
 
 def audible_product(asin: str, region: str) -> dict | None:
@@ -421,7 +434,10 @@ def score(cands: list[dict], d: dict, duration_s: float, hint: str = "") -> list
                 reasons.append("same title")
             if au >= 0.95:
                 reasons.append("same author")
-        c = {**c, "score": round(max(0.0, min(1.0, s)), 3), "reasons": reasons, "checks": ck}
+        c = {**c, "score": round(max(0.0, min(1.0, s)), 3), "reasons": reasons, "checks": ck,
+             "book_only": same_book(ck) and not same_recording(ck)}
+        if c["book_only"]:
+            c["reasons"] = reasons + ["same book, another recording"]
         dup = c.get("asin") or c["key"]
         if dup in seen:
             continue  # the same edition twice (another store, another search)
@@ -429,6 +445,38 @@ def score(cands: list[dict], d: dict, duration_s: float, hint: str = "") -> list
         out.append(c)
     out.sort(key=lambda c: c["score"], reverse=True)
     return out
+
+
+def same_book(ck: dict) -> bool:
+    """The same book (title right, the author right or the series number agreeing, no other book of the series),
+    whatever the recording."""
+    return (ck.get("title") == "ok" and ck.get("series") != "off"
+            and (ck.get("author") == "ok" or (ck.get("author") == "?" and ck.get("series") == "ok")))
+
+
+def same_recording(ck: dict) -> bool:
+    """Could be this very recording: the length not far off and no narrator that disagrees."""
+    return ck.get("length") != "off" and ck.get("narrators") != "off"
+
+
+# a recording no shop sells (Focus on the Family's Narnia radio dramas, a BBC broadcast, a home recording): the book's
+# details come from an edition that is sold; the recording's own narrators, length, chapters (and cover) stay (Josh, 4 Dec)
+_ORDER = re.compile(r"\s*\([^()]*\border\)\s*$", re.I)   # "(Author's Preferred Order)", "(Publication Order)"
+BOOK_FIELDS = ("title", "subtitle", "authors", "series", "description", "genres", "language", "explicit")
+
+
+def book_winner(cands: list[dict]) -> dict | None:
+    """No result is this recording, but one is surely the same book: the best of those (unabridged, with a series and
+    a description, from Audible first)."""
+    if any(c.get("checks", {}).get("title") in ("ok", "near") and same_recording(c.get("checks") or {}) for c in cands):
+        return None   # a result might be this very recording: the person picks
+    books_ = [c for c in cands if c.get("book_only")
+              and "ok" in ((c.get("checks") or {}).get("author"), (c.get("checks") or {}).get("series"))]
+    if not books_:
+        return None
+    return max(books_, key=lambda c: ((c.get("checks") or {}).get("series") == "ok", bool(c.get("series")),
+                                      c.get("abridged") is not True, bool(c.get("description")),
+                                      (c.get("source") or "").startswith("Audible"), c.get("score") or 0))
 
 
 def clear_winner(cands: list[dict]) -> dict | None:
@@ -459,6 +507,8 @@ def plausible(cands: list[dict]) -> bool:
         ck = c.get("checks") or {}
         if ck.get("title") in ("ok", "near") and ck.get("length") != "off" and ck.get("narrators") != "off":
             return True
+        if c.get("book_only"):
+            return True
     return False
 
 
@@ -478,6 +528,8 @@ def doubts(r: dict) -> list[str]:
     meta = json.loads(r.get("file_meta") or "{}")
     c = next((x for x in json.loads(r.get("candidates") or "[]") if x.get("key") == m.get("key")), None)
     out = []
+    if m.get("book_only"):
+        return out   # only the book's details were taken: the recording was never meant to agree
     if meta.get("asin") and c and c.get("asin") and c["asin"] != meta["asin"]:
         out.append(f"your files say Audible {meta['asin']}, the match is {c['asin']}")
     if c and c.get("duration_s") and r.get("duration_s"):
@@ -495,6 +547,15 @@ def default_fields(r: dict, d: dict, c: dict) -> list[str]:
     """What a match takes unless the person says otherwise: empty fields and the cover; chapters only when the
     lengths match and the book has no real chapters of its own; the title only when it came from file names."""
     meta = json.loads(r.get("file_meta") or "{}")
+    if c.get("book_only"):
+        out = ["cover"] if c.get("cover_url") and not r.get("cover") else []   # the recording's own cover stays
+        for f in BOOK_FIELDS:
+            if c.get(f) in (None, "", []):
+                continue
+            if f in ("title", "authors") and meta.get("asin"):
+                continue
+            out.append(f)
+        return out
     out = ["cover"] if c.get("cover_url") else []
     for f in FIELDS:
         if f in ("cover", "chapters"):
@@ -603,6 +664,8 @@ def apply(bid: str, key: str, fields: list[str] | None = None, state: str = "pic
             continue
         if c.get(f) not in (None, "", []):
             chosen[f] = c[f]
+    if c.get("book_only") and chosen.get("series"):
+        chosen["series"] = [{**x, "name": _ORDER.sub("", x.get("name") or "") or x.get("name")} for x in chosen["series"]]
     note = None
     if "cover" in fields and c.get("cover_url"):
         try:
@@ -621,6 +684,8 @@ def apply(bid: str, key: str, fields: list[str] | None = None, state: str = "pic
         except requests.RequestException:
             note = "Audible's chapters couldn't be fetched; your file's chapters stay"
     chosen["matched"] = {"source": c["source"], "key": c["key"]}
+    if c.get("book_only"):
+        chosen["matched"]["book_only"] = True
     books.set_chosen(bid, chosen, state)
     return {"note": note}
 
@@ -682,7 +747,19 @@ def match_pending(limit: int = 20) -> int:
         except Exception as e:  # noqa: BLE001 - offline / providers down: tried again next time
             log.info("Books: matching %s failed: %s", x["id"], e)
             break
-        win = clear_winner(found)
+        was_kept = json.loads(books.row(x["id"])["chosen"] or "{}").pop("_was_kept", False)
+        win = clear_winner(found) or book_winner(found)
+        if was_kept:
+            # "keep my files' details" before: only a book found for sure changes it; otherwise it stays as it was
+            r = books.row(x["id"])
+            chosen = json.loads(r["chosen"] or "{}")
+            chosen.pop("_was_kept", None)
+            books.set_chosen(x["id"], chosen, "kept")
+            # a recording match was there before (and turned down, or not found); the book's details are new
+            if win and win.get("book_only"):
+                apply(x["id"], win["key"], None, state="auto")
+            done += 1
+            continue
         if win:
             apply(x["id"], win["key"], None, state="auto")
         else:
@@ -697,7 +774,7 @@ def match_pending(limit: int = 20) -> int:
     return done
 
 
-REMATCH_V = 2
+REMATCH_V = 3   # 3: recordings no shop sells get the book's details (4 Dec 2026)
 
 
 def rematch_once() -> int:
@@ -715,6 +792,10 @@ def rematch_once() -> int:
         chosen = json.loads(r["chosen"] or "{}")
         meta = json.loads(r["file_meta"] or "{}")
         src = (chosen.get("matched") or {}).get("source") or ""
+        if r["match_state"] == "kept" and not chosen.get("matched") and REMATCH_V >= 3:
+            books.set_chosen(r["id"], {**chosen, "_was_kept": True}, "none")
+            n += 1
+            continue
         if r["match_state"] in ("needs", "nomatch") or (r["match_state"] == "auto" and meta.get("asin") and not src.startswith("Audible")):
             keep = {k: v for k, v in chosen.items() if k in ("file_order", "files_off")}
             if r["match_state"] == "auto":

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Dielify",
-    "version": "1.1.6"
+    "version": "1.1.7"
   },
   "paths": {
     "/api/auth/login": {
@@ -10984,6 +10984,12 @@
             "title": "Fields",
             "description": "What taking it changes, unless you choose otherwise",
             "default": []
+          },
+          "book_only": {
+            "type": "boolean",
+            "title": "Book Only",
+            "description": "The same book in another recording (no shop sells yours): taking it takes the book's details only; your narrators, length and chapters stay",
+            "default": false
           }
         },
         "type": "object",

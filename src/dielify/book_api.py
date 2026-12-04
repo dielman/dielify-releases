@@ -125,6 +125,15 @@ class Candidate(BaseModel):
     checks: dict[str, str] = Field({}, description="title / author / length / narrators / series: ok, near, off or ? "
                                                     "(not known)")
     fields: list[str] = Field([], description="What taking it changes, unless you choose otherwise")
+    book_only: bool = Field(False, description="The same book in another recording (no shop sells yours): taking it "
+                                               "takes the book's details only; your narrators, length and chapters stay")
+
+
+def _matched_from(chosen: dict) -> str | None:
+    m = chosen.get("matched") or {}
+    if not m.get("source"):
+        return None
+    return f"{m['source']} (the book's details; your recording isn't sold there)" if m.get("book_only") else m["source"]
 
 
 class Bookmark(BaseModel):
@@ -489,7 +498,7 @@ def _page(s: Session, r: dict, note: str | None = None) -> BookPage:
         chapters=[Chapter(title=c.get("title") or "", start_s=c.get("start_s") or 0) for c in d["chapters"]],
         files=[BookFile(idx=f["idx"], start_s=f["start_s"], duration_s=f["duration_s"],
                         stream_url=f"/api/books/{r['id']}/files/{f['idx']}/stream") for f in books.files_of(r["id"])],
-        matched_from=(chosen.get("matched") or {}).get("source"), can_edit=can, shared_with=shared,
+        matched_from=_matched_from(chosen), can_edit=can, shared_with=shared,
         file_details={k: v for k, v in json.loads(r.get("file_meta") or "{}").items() if k != "chapters"}, note=note,
         bookmarks=[Bookmark(**b) for b in booklog.bookmarks(s.lib.profile, r["id"])],
         collections=[c["id"] for c in booklog.collections(s.lib.profile) if r["id"] in c["books"]],
@@ -808,7 +817,7 @@ def finish_import(import_id: str, request: Request, s: Session = Depends(session
         note = None
         try:
             found = bookmatch.find(bid)
-            win = bookmatch.clear_winner(found)
+            win = bookmatch.clear_winner(found) or bookmatch.book_winner(found)
             if win:
                 note = bookmatch.apply(bid, win["key"], None, state="auto").get("note")
             else:
