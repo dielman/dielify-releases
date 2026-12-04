@@ -1365,9 +1365,8 @@ src/dielify/
   NOT_SERIES ("Audio", "mp3"...); a trailing "mp3" and "Author - " come off titles; DESCRIBE_V 4 (every book re-read
   once). bookdupes editions need lengths within 15% (EDITION_SHARE) and never single files side by side.
   Dry run on a copy of Josh's DB (build/dupe_trial2.py): only the 17 books of that folder change, all right; groups =
-  DCC 3-8 + Thrawn copies, 3 real editions. Left: "The Folk of the Faraway Tree" keeps the wrong author (its folder
-  sits under Focus on the Family... since the old import); moving the Harry Potter and Faraway Tree folders to the
-  top of the audiobooks folder would fix it (Josh's call).
+  DCC 3-8 + Thrawn copies, 3 real editions. (The Folk of the Faraway Tree's wrong author from
+  its folder was fixed by 1.1.6's "never depends on folders": it reads Enid Blyton; no folder moves needed.)
 
 - **Audiobook matching rebuilt + Rebuild (Josh, 2 Dec: "double check everything ... we might need to wipe the
   audiobook section"; "make the matching ... more user friendly and accurate"; built, not released, 384 tests):**
