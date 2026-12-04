@@ -594,7 +594,7 @@ app).
   book could be marked finished.
 - Continue series and Play series start at the book you're up to: part way through, else after the last you finished.
 
-## Next release (built 4 Dec, not published)
+## 1.1.8: recordings no shop sells (Josh, 4 Dec; published 4 Dec)
 
 - **Recordings no shop sells** (Josh, 4 Dec: Focus on the Family's Narnia radio dramas): when no result is your
   recording but one is surely the same book (title and author right, series number not different), Dielify takes the

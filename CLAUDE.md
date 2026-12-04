@@ -1425,8 +1425,10 @@ src/dielify/
   (playBooks(startId)). Josh's Convergence is still marked finished on his PC (his to change: book page > Mark not
   finished, if he hasn't heard it).
 
-- **Recordings no shop sells (Josh, 4 Dec: "the radio theatre versions arent on audible, how do we match them?"; built,
-  not released, 389 tests):** checked live: Focus on the Family's Narnia isn't on Audible AU / US / UK (only the novels
+- **Published v1.1.8** (4 Dec; Josh: "Yes"; 389 tests, release checks passed; installer 99 MB, APK 9.5 MB; tag on
+  446c677; not yet tried by Josh): recordings no shop sells (below).
+- **Recordings no shop sells (Josh, 4 Dec: "the radio theatre versions arent on audible, how do we match them?"; released
+  as 1.1.8, 389 tests):** checked live: Focus on the Family's Narnia isn't on Audible AU / US / UK (only the novels
   and BBC's). bookmatch: same_book(checks) (title ok, series not off, author ok or series ok) + not same_recording
   (length off or narrators off) -> candidate book_only; book_winner() when no result could be the recording: the best
   book-only result (series ok, unabridged, described, Audible) taken by match_pending and import; BOOK_FIELDS only
