@@ -1438,6 +1438,16 @@ src/dielify/
   once ("_was_kept": only a book-only result changes them, else kept again). PC review card "Same book, another
   recording". Trial (build/bookonly_trial.py, copy of Josh's DB): 8 of 8.
 
+- **TCL TV stuck on 0.9.14 + Update loop (Josh, 6 Dec; fixed on the TV, app/PC change built, not released):** Josh
+  removed the kids profile, but Update kept opening "Install unknown apps". Cause (adb): the TV has an orphaned
+  **managed work profile** (user 11 "new_user", QUIET_MODE, no profile owner, created ~676 days ago, i.e. from the
+  TV's own setup), with its own copy of Dielify; the TV's Settings list showed ONLY that copy (briefcase badge), so
+  his switch allowed user 11, never user 0 (appops get --user 0: default). Also the PC hadn't updated it since 0.9.14:
+  port 5555 was closed until Josh toggled USB debugging (the TV then forgot this PC: Allow again). Fixed on the TV:
+  `appops set --user 0 com.dielify.app REQUEST_INSTALL_PACKAGES allow` + adb install 1.1.8. Code: AppUpdater.
+  hasOtherProfile (userProfiles > 1) -> TV update screen says to pick the copy without the badge, and after a
+  fruitless trip explains the work profile; tvupdate.allow_self_update sets that appop on every adb connection.
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table

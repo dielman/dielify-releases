@@ -157,6 +157,13 @@ class AppUpdater(private val context: Context, private val server: Server) {
             um.hasUserRestriction(android.os.UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
     }
 
+    /** Another profile on this device has its own copy of Dielify (Josh's TCL, 6 Dec: a work profile left by a kids
+     * setup, switched off). That TV's "Install unknown apps" list then showed only the other copy (briefcase badge),
+     * so switching it on never allowed this one and Update kept sending him back to the switch. */
+    fun hasOtherProfile(): Boolean = runCatching {
+        (context.getSystemService(android.os.UserManager::class.java)?.userProfiles?.size ?: 1) > 1
+    }.getOrDefault(false)
+
     fun openInstallPermission(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${BuildConfig.APPLICATION_ID}"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

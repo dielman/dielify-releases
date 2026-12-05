@@ -43,6 +43,7 @@ fun TvUpdates(vm: AppViewModel) {
     val blocked = remember(s, resumed) { vm.updater.installBlocked() }
     // set once Allow updates has opened TV Settings: still not allowed after that = the switch was greyed out
     val askedOnce = remember { booleanArrayOf(false) }
+    val otherProfile = remember { vm.updater.hasOtherProfile() }
     // a check from before this TV signed in only asked GitHub; ask the PC again each time Settings opens
     LaunchedEffect(Unit) { vm.updater.check(force = true) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -54,13 +55,20 @@ fun TvUpdates(vm: AppViewModel) {
                 "Dielify ${s.release.version} is ready, but this TV doesn't let apps install updates (switched off " +
                     "for the whole TV, e.g. by a kids profile). Your PC installs it when the TV is on Wi-Fi " +
                     "(Settings > People & phones > Update TVs now); on a cable, install it from a USB stick."
+            else if (!allowed && askedOnce[0] && otherProfile)
+                "Dielify ${s.release.version} is ready, but Dielify still isn't allowed to install it. This TV has a " +
+                    "second profile (a work profile, often left behind by a kids setup) with its own copy of Dielify, " +
+                    "and the TV's list may show only that copy (with a briefcase badge): switching it on doesn't " +
+                    "help. Remove that profile in the TV's Settings, or let your PC install the update " +
+                    "(Settings > People & phones > Update TVs now; the TV's USB debugging must be on)."
             else if (!allowed && askedOnce[0])
                 "Dielify ${s.release.version} is ready, but Dielify still isn't allowed to install it. If the switch " +
                     "was greyed out (\"disabled by admin\", e.g. by a kids profile), this TV can't install updates itself: " +
                     "your PC installs them when the TV is on Wi-Fi, otherwise use a USB stick."
             else if (!allowed)
                 "Dielify ${s.release.version} is ready from your PC. First let Dielify install updates: press " +
-                    "Allow updates, switch Dielify on, then press Back."
+                    "Allow updates, switch Dielify on" + (if (otherProfile) " (the one without a briefcase badge)" else "") +
+                    ", then press Back."
             else "Dielify ${s.release.version} is available" +
                 (if (s.release.fromPc) " from your PC" else "") + " (${s.release.size / 1_000_000} MB)"
             is UpdateState.Downloading -> "Downloading ${s.release.version}… ${(s.fraction * 100).toInt()}%"

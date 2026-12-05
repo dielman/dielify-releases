@@ -46,6 +46,8 @@ def test_an_older_tv_gets_the_update(fake):
     assert tvupdate.update_all() == {"192.168.1.26": "Updated to 0.9.10"}
     assert any("install" in c for c in fake.calls)
     assert tvupdate.known()["192.168.1.26"]["version_code"] == 910
+    # the TV may install its own updates from now on (Josh's TCL, 6 Dec: its Settings showed a work profile's copy)
+    assert any(c[-3:] == ("com.dielify.app", "REQUEST_INSTALL_PACKAGES", "allow") for c in fake.calls)
     fake.calls.clear()
     assert tvupdate.update_all() == {"192.168.1.26": "Up to date (0.9.10)"}   # nothing installed twice
     assert not any("install" in c for c in fake.calls)

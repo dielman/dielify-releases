@@ -124,6 +124,13 @@ def installed_code(adb: str, target: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def allow_self_update(adb: str, target: str) -> None:
+    """Let Dielify on the TV install its own updates (the "Install unknown apps" switch), for the TV's own user.
+    Josh's TCL (6 Dec) had a leftover work profile, and its Settings listed only that profile's copy of Dielify, so
+    the switch he turned on never reached his. Harmless where a kids profile blocks installs anyway."""
+    _run(adb, "-s", target, "shell", "appops", "set", PACKAGE, "REQUEST_INSTALL_PACKAGES", "allow", timeout=20)
+
+
 def update_tv(ip: str, adb: str | None = None, app: dict | None = None) -> str:
     """Bring one TV up to the app this PC carries. Returns what happened, in words."""
     adb = adb or find_adb()
@@ -152,6 +159,8 @@ def update_tv(ip: str, adb: str | None = None, app: dict | None = None) -> str:
             result = "The TV isn't connected: open Dielify on it (and turn on USB debugging in Developer options "                      "if it's on Wi-Fi)"
     else:
         have = installed_code(adb, target)
+        if have is not None:
+            allow_self_update(adb, target)
         if have is None:
             result = "The TV didn't answer (allow this PC on the TV, or try again)"
         elif have >= app["version_code"]:
