@@ -612,3 +612,10 @@ audiobooks, a second PC / second household.
 
 - ~~Where the child uses Dielify~~: her phone, at home (Josh, 9 Nov).
 - ~~The defaults in the parent controls table above~~: decided 10 Nov, see 0.9.11.
+
+## 1.1.9: fixes (Josh, 6 Dec; published 6 Dec)
+
+- YouTube Music lookups retry on a connection YouTube dropped (TV: "Loading the mix failed ... 10054"; the queue's
+  sign-in check paused downloads 5 min each time, ~50 times since 4 Dec).
+- TV updates: the update screen explains a second (work) profile's copy of Dielify in Install unknown apps; the PC
+  lets every TV it reaches over adb install its own updates.
