@@ -1438,7 +1438,8 @@ src/dielify/
   once ("_was_kept": only a book-only result changes them, else kept again). PC review card "Same book, another
   recording". Trial (build/bookonly_trial.py, copy of Josh's DB): 8 of 8.
 
-- **TCL TV stuck on 0.9.14 + Update loop (Josh, 6 Dec; fixed on the TV, app/PC change built, not released):** Josh
+- **Published v1.1.9** (6 Dec; Josh: "Publish"; 391 tests; tag on da9dc3e; not yet tried by Josh): the two fixes below.
+- **TCL TV stuck on 0.9.14 + Update loop (Josh, 6 Dec; fixed on the TV, app/PC change released in 1.1.9):** Josh
   removed the kids profile, but Update kept opening "Install unknown apps". Cause (adb): the TV has an orphaned
   **managed work profile** (user 11 "new_user", QUIET_MODE, no profile owner, created ~676 days ago, i.e. from the
   TV's own setup), with its own copy of Dielify; the TV's Settings list showed ONLY that copy (briefcase badge), so
@@ -1448,7 +1449,7 @@ src/dielify/
   hasOtherProfile (userProfiles > 1) -> TV update screen says to pick the copy without the badge, and after a
   fruitless trip explains the work profile; tvupdate.allow_self_update sets that appop on every adb connection.
 
-- **"Loading the mix failed: ConnectionError ... 10054" on the TV (Josh, 6 Dec; built, not released, 391 tests):**
+- **"Loading the mix failed: ConnectionError ... 10054" on the TV (Josh, 6 Dec; released in 1.1.9, 391 tests):**
   Josh's real server.log (build/log_10054.ps1, read-only): ~50 since 4 Dec 12:03, mostly the queue's sign-in check
   (each paused downloads 300 s), also watch-playlist lookups. ytmusicapi's own requests session had no retries and
   YouTube Music's calls are POSTs (httpclient.retrying_session only retries GETs), so a call on a connection YouTube had
