@@ -527,11 +527,13 @@ class YTMusicAdapter:
         self._auth = auth
         self._delay = request_delay_s
         self._last_call = 0.0
+        from .httpclient import retrying_session, youtube_session
         try:
-            self._yt = YTMusic(auth=auth, language=language) if auth else YTMusic(language=language)
+            session = youtube_session()  # survives connections YouTube dropped (10054)
+            self._yt = YTMusic(auth=auth, language=language, requests_session=session) if auth else \
+                YTMusic(language=language, requests_session=session)
         except Exception as e:  # ytmusicapi rejects malformed auth here
             raise NotSignedIn(f"The saved sign-in isn't usable: {_short_error(e)}") from e
-        from .httpclient import retrying_session
         self._http = retrying_session()
 
     # Gentle pacing so traffic looks like a person, not a bot.

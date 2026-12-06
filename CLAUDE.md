@@ -1448,6 +1448,13 @@ src/dielify/
   hasOtherProfile (userProfiles > 1) -> TV update screen says to pick the copy without the badge, and after a
   fruitless trip explains the work profile; tvupdate.allow_self_update sets that appop on every adb connection.
 
+- **"Loading the mix failed: ConnectionError ... 10054" on the TV (Josh, 6 Dec; built, not released, 391 tests):**
+  Josh's real server.log (build/log_10054.ps1, read-only): ~50 since 4 Dec 12:03, mostly the queue's sign-in check
+  (each paused downloads 300 s), also watch-playlist lookups. ytmusicapi's own requests session had no retries and
+  YouTube Music's calls are POSTs (httpclient.retrying_session only retries GETs), so a call on a connection YouTube had
+  dropped failed. httpclient.youtube_session (any method, connect 2 / read 1, timeout 30 like ytmusicapi) passed as
+  YTMusic(requests_session=...). tests/test_httpclient.py (a server that resets the first connection).
+
 ## Backlog (Josh, 8 Nov; after Phase 8 item 6)
 
 - **Published v0.8.11 (9 Nov; not yet confirmed by Josh on device): ratings + ban.** `ratings.py` (table
